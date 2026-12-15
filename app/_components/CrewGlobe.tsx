@@ -1,13 +1,13 @@
 'use client'
 // 🌍 Crew globe — a spinning 3D globe that plays both rosters: each crew member
 // flies their real legs (curved arcs), waits at layovers, and comes home to Doha,
-// where Ginger (the AI agent) sits at HQ minding your tasks.
+// where Ginger (the AI agent, a husky) sits at HQ minding your tasks.
 // Plain canvas + maths (orthographic projection), no 3D library needed.
-// Uniforms are drawn in a burgundy cabin-crew style; no airline logos.
+// Uniforms are drawn in cabin-crew style (his dark grey, hers burgundy); no airline logos.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
 
-type P2 = [number, number]
+export type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
 type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null }
 type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number; tz: string }
@@ -32,12 +32,15 @@ const HAIR = '#2A1A12'
 const BURGUNDY = '#5E0B2E'
 const BURGUNDY_LIGHT = '#7D1A44'
 const CREAM = '#EFE3CF'
-const male = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
+// His uniform is dark grey, hers burgundy.
+const CHARCOAL = '#34373E'
+const CHARCOAL_LIGHT = '#4B4F58'
+export const male = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
 <ellipse cx="32" cy="81" rx="16" ry="3" fill="rgba(0,0,0,.35)"/>
-<path d="M12 80 L14 56 Q16 48 32 47 Q48 48 50 56 L52 80 Z" fill="${BURGUNDY}"/>
+<path d="M12 80 L14 56 Q16 48 32 47 Q48 48 50 56 L52 80 Z" fill="${CHARCOAL}"/>
 <path d="M24 48 L32 62 L40 48 Z" fill="#fff"/>
-<path d="M30.5 51 L33.5 51 L34.5 66 L32 69 L29.5 66 Z" fill="${BURGUNDY_LIGHT}"/>
-<path d="M24 48 L32 62 L28 64 L20 52 Z M40 48 L32 62 L36 64 L44 52 Z" fill="${BURGUNDY_LIGHT}"/>
+<path d="M30.5 51 L33.5 51 L34.5 66 L32 69 L29.5 66 Z" fill="${CHARCOAL_LIGHT}"/>
+<path d="M24 48 L32 62 L28 64 L20 52 Z M40 48 L32 62 L36 64 L44 52 Z" fill="${CHARCOAL_LIGHT}"/>
 <rect x="38" y="58" width="7" height="2" rx="1" fill="#D9B45A"/>
 <rect x="28" y="40" width="8" height="8" fill="${SKIN}"/>
 <circle cx="32" cy="29" r="14" fill="${SKIN}"/>
@@ -45,7 +48,7 @@ const male = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
 <circle cx="27" cy="30" r="1.6" fill="#2b2b2b"/><circle cx="37" cy="30" r="1.6" fill="#2b2b2b"/>
 <path d="M28 35 Q32 38 36 35" stroke="#9a5a3c" stroke-width="1.4" fill="none" stroke-linecap="round"/>
 </svg>`
-const female = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
+export const female = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
 <ellipse cx="32" cy="81" rx="16" ry="3" fill="rgba(0,0,0,.35)"/>
 <circle cx="44" cy="24" r="6" fill="${HAIR}"/>
 <path d="M13 80 L15 57 Q17 48 32 47 Q47 48 49 57 L51 80 Z" fill="${BURGUNDY}"/>
@@ -62,22 +65,28 @@ const female = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84">
 <path d="M29 36 Q32 38.5 35 36" stroke="#C2566A" stroke-width="1.6" fill="none" stroke-linecap="round"/>
 <circle cx="24.5" cy="34" r="1.8" fill="#F3A9A9" opacity=".6"/><circle cx="39.5" cy="34" r="1.8" fill="#F3A9A9" opacity=".6"/>
 </svg>`
-const ginger = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+// Ginger, the AI agent at Doha HQ: a husky face with blue eyes and a headset.
+export const ginger = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <ellipse cx="32" cy="61" rx="15" ry="2.5" fill="rgba(0,0,0,.35)"/>
-<path d="M14 24 L12 6 L26 16 Z M50 24 L52 6 L38 16 Z" fill="#E8893B"/>
-<path d="M16 20 L15 10 L23 16 Z M48 20 L49 10 L41 16 Z" fill="#F6C9A3"/>
-<ellipse cx="32" cy="34" rx="20" ry="18" fill="#F0974A"/>
-<path d="M20 22 Q24 26 22 30 M32 17 L32 24 M44 22 Q40 26 42 30" stroke="#C96A24" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-<ellipse cx="32" cy="42" rx="10" ry="7" fill="#FFF3E6"/>
-<ellipse cx="25" cy="34" rx="2.6" ry="3.2" fill="#2b2b2b"/><ellipse cx="39" cy="34" rx="2.6" ry="3.2" fill="#2b2b2b"/>
-<circle cx="26" cy="33" r=".9" fill="#fff"/><circle cx="40" cy="33" r=".9" fill="#fff"/>
-<path d="M30 39 L34 39 L32 41 Z" fill="#E86B7A"/>
-<path d="M29 43 Q32 45 35 43" stroke="#7a4a2a" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-<path d="M12 32 Q12 12 32 12 Q52 12 52 32" stroke="#2E2E38" stroke-width="3" fill="none"/>
-<rect x="8" y="29" width="7" height="11" rx="3" fill="#2E2E38"/><rect x="49" y="29" width="7" height="11" rx="3" fill="#2E2E38"/>
-<path d="M11 40 Q12 50 24 49" stroke="#2E2E38" stroke-width="2" fill="none"/><circle cx="25" cy="49" r="2.2" fill="#D97757"/>
+<path d="M13 28 L15 5 L28 17 Z M51 28 L49 5 L36 17 Z" fill="#4A505B"/>
+<path d="M17 22 L18 11 L25 18 Z M47 22 L46 11 L39 18 Z" fill="#EADCD3"/>
+<ellipse cx="32" cy="34" rx="21" ry="19" fill="#5A616D"/>
+<path d="M13 35 Q13 23 23 24 Q29 25 32 32 Q35 25 41 24 Q51 23 51 35 Q51 51 32 53 Q13 51 13 35 Z" fill="#F5F2ED"/>
+<path d="M29 16 Q32 22 32 30 Q32 22 35 16 Q32 14 29 16 Z" fill="#454B55"/>
+<circle cx="24" cy="23" r="2.2" fill="#F5F2ED"/><circle cx="40" cy="23" r="2.2" fill="#F5F2ED"/>
+<circle cx="24.5" cy="32" r="3.4" fill="#6FB9E8"/><circle cx="39.5" cy="32" r="3.4" fill="#6FB9E8"/>
+<circle cx="24.5" cy="32" r="1.5" fill="#1d1d22"/><circle cx="39.5" cy="32" r="1.5" fill="#1d1d22"/>
+<circle cx="25.4" cy="31" r=".7" fill="#fff"/><circle cx="40.4" cy="31" r=".7" fill="#fff"/>
+<ellipse cx="32" cy="41" rx="4" ry="2.8" fill="#1d1d22"/>
+<path d="M32 43.5 L32 46 M27.5 46 Q32 50 36.5 46" stroke="#1d1d22" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M30 47.5 Q32 52 34 47.5 Z" fill="#E86B7A"/>
+<path d="M11 33 Q11 10 32 10 Q53 10 53 33" stroke="#2E2E38" stroke-width="3" fill="none"/>
+<rect x="7" y="30" width="7" height="11" rx="3" fill="#2E2E38"/><rect x="50" y="30" width="7" height="11" rx="3" fill="#2E2E38"/>
+<path d="M10 41 Q11 50 22 50" stroke="#2E2E38" stroke-width="2" fill="none"/><circle cx="23" cy="50" r="2.2" fill="#D97757"/>
 </svg>`
-const toImg = (svg: string) => {
+// Ready-to-use image address for <img> tags (the Ask Ginger bar, panels).
+export const gingerSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ginger)
+export const toImg = (svg: string) => {
   const i = new Image()
   i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   return i
@@ -87,7 +96,7 @@ const toImg = (svg: string) => {
 type V3 = [number, number, number]
 const vec = ([lat, lon]: P2): V3 => [Math.cos(lat * DEG) * Math.cos(lon * DEG), Math.cos(lat * DEG) * Math.sin(lon * DEG), Math.sin(lat * DEG)]
 const toLL = ([x, y, z]: V3): P2 => [Math.asin(Math.max(-1, Math.min(1, z))) / DEG, Math.atan2(y, x) / DEG]
-function slerp(a: P2, b: P2, f: number): P2 {
+export function slerp(a: P2, b: P2, f: number): P2 {
   const A = vec(a), B = vec(b)
   const d = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])))
   if (d < 1e-6) return a
@@ -99,11 +108,11 @@ const landDots: P2[] = LAND_DOTS.split(';').flatMap(row => {
   return lons.split(',').map(l => [Number(lat), Number(l)] as P2)
 })
 
-type Where =
+export type Where =
   | { mode: 'fly'; leg: Leg; f: number }
   | { mode: 'away'; stay: Stay }
   | { mode: 'home' }
-function whereIs(d: CrewGlobeData, person: string, t: number): Where {
+export function whereIs(d: CrewGlobeData, person: string, t: number): Where {
   for (const leg of d.legs) if (leg.person === person && t >= leg.start && t < leg.end) return { mode: 'fly', leg, f: (t - leg.start) / (leg.end - leg.start) }
   for (const s of d.stays) if (s.person === person && t >= s.start && t < s.end) return { mode: 'away', stay: s }
   return { mode: 'home' }
@@ -111,11 +120,11 @@ function whereIs(d: CrewGlobeData, person: string, t: number): Where {
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
 // 24-hour clock in any time zone, e.g. "Tue 21:25".
-const clock = (ms: number, tz: string) =>
+export const clock = (ms: number, tz: string) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
-const dohaDate = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().slice(0, 10)
+export const dohaDate = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().slice(0, 10)
 // "in 29h 05m" — always in hours, as crew count rest.
-const countdown = (ms: number) => {
+export const countdown = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60_000))
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
@@ -422,7 +431,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
           {data.people.length === 0 && <div>Send a roster to Ginger with the caption &quot;roster&quot; to see your flights here.</div>}
         </div>
         <div className="cg-ginger">
-          <span style={{ fontWeight: 700, color: '#F0974A' }}>🐱 Ginger · Doha HQ</span>
+          <span style={{ fontWeight: 700, color: '#F0974A' }}><img src={gingerSrc} alt="" width={14} height={14} style={{ verticalAlign: -2 }} /> Ginger · Doha HQ</span>
           {data.ginger.map((l, i) => <div key={i}>{l}</div>)}
         </div>
       </div>
