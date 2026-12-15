@@ -21,11 +21,24 @@ export type GlobeLeg = {
   end: number
   flight: string | null
 }
-export type GlobeStay = { person: string; at: [number, number]; code: string; city: string; start: number; end: number }
+export type GlobeStay = { person: string; at: [number, number]; code: string; city: string; start: number; end: number; tz: string }
+// A duty = one flight's working day: from sign-on until the plane lands.
+export type GlobeDuty = {
+  person: string
+  signOn: number
+  end: number
+  estimated: boolean // no report time on the roster → estimated sign-on
+  where: string // city where you sign on
+  tz: string // that city's time zone, so the sign-on shows in local time
+  flight: string | null
+  route: string // e.g. "DOH → HND"
+}
 export type GlobeData = {
   people: GlobePerson[]
   legs: GlobeLeg[]
   stays: GlobeStay[]
+  duties: GlobeDuty[]
+  standby: { person: string; date: string; code: string }[]
   together: { start: number; end: number }[]
   range: [number, number]
   ginger: string[]
@@ -44,11 +57,46 @@ function km(a: [number, number], b: [number, number]) {
 // Block time estimate: cruise ~830 km/h plus ~40 min for taxi, climb and descent.
 const flightMs = (a: [number, number], b: [number, number]) => (km(a, b) / 830 + 0.66) * HOUR
 
-export function globeData(rows: Rec[]): GlobeData {
+// "Clifford (you)" / "Chiung-Yi (wife)" for the owner; flipped for a crew login,
+// so his wife sees "Chiung-Yi (you)" / "Clifford (husband)".
+const OTHER_SIDE: Record<string, string> = { wife: 'husband', husband: 'wife', girlfriend: 'boyfriend', boyfriend: 'girlfriend' }
+export function personLabel(p: { person: string; role: string | null }, i: number, crew = false, all: { role: string | null }[] = []): string {
+  if (!crew) return p.role ? `${p.person} (${p.role})` : i === 0 ? `${p.person} (you)` : p.person
+  if (p.role) return `${p.person} (you)`
+  if (i !== 0) return p.person
+  const partnerRole = all.find(x => x.role)?.role ?? ''
+  return `${p.person} (${OTHER_SIDE[partnerRole] ?? partnerRole ?? 'partner'})`.replace(' ()', '')
+}
+
+// Each station's time zone (e.g. HND → Asia/Tokyo), from Open-Meteo's free
+// lookup, cached for a week. If the lookup fails we fall back to a whole-hour
+// zone from the longitude, which is right for most places.
+const tzCache = new Map<string, string>()
+async function stationTz(lat: number, lon: number): Promise<string> {
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`
+  const hit = tzCache.get(key)
+  if (hit) return hit
+  try {
+    const r = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1`,
+      { next: { revalidate: 7 * 86_400 }, signal: AbortSignal.timeout(4000) },
+    )
+    const tz = r.ok ? String((await r.json()).timezone || '') : ''
+    if (tz && tz !== 'GMT') { tzCache.set(key, tz); return tz }
+  } catch {}
+  const off = Math.round(lon / 15)
+  return off === 0 ? 'UTC' : `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` // Etc/ signs are reversed
+}
+
+// Outstation sign-on isn't on the roster; crews usually report ~1h15 before departure.
+const OUTSTATION_REPORT = 1.25 * HOUR
+const qr = (f: unknown) => (f ? `QR${String(f).replace(/^QR/i, '')}` : null)
+
+export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Promise<GlobeData> {
   const ppl = rosterPeople(rows)
   const people: GlobePerson[] = ppl.map((p, i) => ({
     name: p.person,
-    label: p.role ? `${p.person} (${p.role})` : i === 0 ? `${p.person} (you)` : p.person,
+    label: personLabel(p, i, !!opts.crew, ppl),
     look: p.role && FEMALE.test(p.role) ? 'female' : 'male',
     color: COLOURS[i % COLOURS.length],
   }))
@@ -58,7 +106,16 @@ export function globeData(rows: Rec[]): GlobeData {
 
   const legs: GlobeLeg[] = []
   const stays: GlobeStay[] = []
-  for (const t of rows) {
+  const duties: GlobeDuty[] = []
+  const tripRows = rows.filter(t => t.category === 'trip' && t.meta?.person && (t.meta.leave_doh || t.meta.return_doh))
+  const tzOf = new Map<string, string>()
+  await Promise.all(
+    tripRows.map(async t => {
+      const lat = Number(t.meta.lat), lon = Number(t.meta.lon)
+      if (Number.isFinite(lat) && Number.isFinite(lon)) tzOf.set(String(t.meta.iata ?? ''), await stationTz(lat, lon))
+    }),
+  )
+  for (const t of tripRows) {
     const m = t.meta ?? {}
     if (t.category !== 'trip' || !m.person || !(m.leave_doh || m.return_doh)) continue
     const lat = Number(m.lat), lon = Number(m.lon)
@@ -71,26 +128,46 @@ export function globeData(rows: Rec[]): GlobeData {
     const back = m.return_doh ? dohaMs(m.return_doh) : null
     const landed = leave !== null ? leave + dur : range[0]
     const takeoff = back !== null ? back - dur : range[1]
-    if (leave !== null)
-      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : null })
-    if (back !== null)
-      legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : null })
-    if (takeoff > landed) stays.push({ person, at, code, city: String(m.city ?? code), start: landed, end: takeoff })
+    const tz = tzOf.get(code) ?? 'UTC'
+    const city = String(m.city ?? code)
+    if (leave !== null) {
+      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: qr(m.flight_out) })
+      const report = m.report_doh ? dohaMs(m.report_doh) : NaN
+      duties.push({
+        person, signOn: Number.isFinite(report) ? report : leave - 2.25 * HOUR, end: landed, estimated: !Number.isFinite(report),
+        where: 'Doha', tz: 'Asia/Qatar', flight: qr(m.flight_out), route: `DOH → ${code}`,
+      })
+    }
+    if (back !== null) {
+      legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: qr(m.flight_back) })
+      // A turnaround (no layover) is one duty that started in Doha; only a real layover gets its own sign-on.
+      if (leave === null || takeoff - landed > 3 * HOUR)
+        duties.push({ person, signOn: takeoff - OUTSTATION_REPORT, end: back, estimated: true, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH` })
+      else if (duties.length && duties[duties.length - 1].person === person) duties[duties.length - 1].end = back
+    }
+    if (takeoff > landed) stays.push({ person, at, code, city, start: landed, end: takeoff, tz })
   }
   legs.sort((a, b) => a.start - b.start)
+  duties.sort((a, b) => a.signOn - b.signOn)
+  const standby = rows
+    .filter(r => r.category === 'roster' && r.meta?.person)
+    .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY') })))
 
   const tg = upcomingTogether(rows)
   return {
     people,
     legs,
     stays,
+    duties,
+    standby,
     together: tg.windows.map(w => ({ start: w.start, end: w.end })),
     range,
-    ginger: gingerLines(rows, tg),
+    ginger: gingerLines(rows, tg, !!opts.crew),
   }
 }
 
-function gingerLines(rows: Rec[], tg: ReturnType<typeof upcomingTogether>): string[] {
+// crew = a spouse's login: only the together line, never tasks or money.
+function gingerLines(rows: Rec[], tg: ReturnType<typeof upcomingTogether>, crew: boolean): string[] {
   const out: string[] = []
   const now = Date.now()
   const best = tg.windows.find(w => w.end > now)
@@ -99,6 +176,7 @@ function gingerLines(rows: Rec[], tg: ReturnType<typeof upcomingTogether>): stri
     const full = p.fullDays.length ? ` · ❤️ ${p.fullDays.map(fmtDay).join(', ')}` : ''
     out.push(`${best.start <= now ? 'Together now' : 'Next together'}: ${fmtWhen(best.start)} · ${fmtHours(best.hours)}${full}`)
   }
+  if (crew) return out.length ? out : ['No time together found in the saved rosters yet.']
   const today = new Date(now + 3 * HOUR).toISOString().slice(0, 10)
   const soon = new Date(now + 3 * HOUR + 7 * 86_400_000).toISOString().slice(0, 10)
   const done = /^(done|closed|paid|filed|cancelled|canceled)$/i
