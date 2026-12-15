@@ -23,6 +23,8 @@ const ROSTER_MIME = new Set(['image/jpeg', 'image/png', 'application/pdf'])
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
+const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
+const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
 
 export type Trip = {
   iata: string
@@ -32,6 +34,7 @@ export type Trip = {
   depart_date: string        // local date leaving the station
   leave_doh: string | null   // "YYYY-MM-DDTHH:MM" Doha time; null = already away when the roster starts
   return_doh: string | null  // "YYYY-MM-DDTHH:MM" Doha time; null = still away when the roster ends
+  report_doh: string | null  // sign-on (report) time in Doha for the outbound flight, if printed
   flight_out?: string
   flight_back?: string
 }
@@ -42,6 +45,7 @@ export type Roster = {
   end: string                // YYYY-MM-DD
   standby: { date: string; code: string }[]
   trips: Trip[]
+  role?: string | null       // "wife", "husband"… from the caption, for labels
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -60,6 +64,8 @@ function validTrip(t: any): Trip | null {
   const leave = isDateTime(t?.leave_doh) ? t.leave_doh : null
   const back = isDateTime(t?.return_doh) ? t.return_doh : null
   if (leave && back && dohaMs(back) <= dohaMs(leave)) return null
+  let report = isDateTime(t?.report_doh) ? t.report_doh : null
+  if (report && leave && (dohaMs(report) > dohaMs(leave) || dohaMs(leave) - dohaMs(report) > 5 * 3_600_000)) report = null
   return {
     iata,
     city,
@@ -68,6 +74,7 @@ function validTrip(t: any): Trip | null {
     depart_date: t.depart_date,
     leave_doh: leave,
     return_doh: back,
+    report_doh: report,
     flight_out: clean(t?.flight_out, 10) || undefined,
     flight_back: clean(t?.flight_back, 10) || undefined,
   }
@@ -96,7 +103,9 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
         `arrive_date = LOCAL date the outbound flight lands at the outstation, depart_date = LOCAL date the ` +
         `return flight leaves the outstation, both flight numbers, ` +
         `leave_doh = the outbound flight's departure from ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
-        `return_doh = the return flight's arrival at ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time. ` +
+        `return_doh = the return flight's arrival at ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
+        `report_doh = the report/sign-on time (RPT) for that outbound flight in Doha local time, or null if not shown. ` +
+        `The roster may be a phone photo or screenshot, possibly sideways: read every digit carefully. ` +
         `All roster times are local; use the roster's UTC DIFF table to tell when a return flight lands in ` +
         `Doha on the NEXT day (e.g. leaving London 20:50 and landing Doha 06:35 means the next day). ` +
         `If the roster starts with a flight INTO ${HOME_BASE} with no outbound, include it as a trip with ` +
@@ -134,6 +143,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
                     depart_date: { type: 'string', description: 'YYYY-MM-DD' },
                     leave_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
                     return_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
+                    report_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
                     flight_out: { type: 'string' },
                     flight_back: { type: 'string' },
                   },
@@ -181,7 +191,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
     status: 'active',
     amount: 0,
     due_date: r.start,
-    meta: { person: r.person, start: r.start, end: r.end, standby: r.standby, chat_id: chatId ?? null },
+    meta: { person: r.person, role: r.role ?? null, start: r.start, end: r.end, standby: r.standby, chat_id: chatId ?? null },
   })
 
   let saved = 0
@@ -196,6 +206,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
       meta: {
         key: `${r.person}-${t.arrive_date}-${t.iata}`,
         person: r.person,
+        role: r.role ?? null,
         iata: t.iata,
         city: t.city,
         country: t.country_code,
@@ -203,6 +214,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         depart_date: t.depart_date,
         leave_doh: t.leave_doh,
         return_doh: t.return_doh,
+        report_doh: t.report_doh,
         flight_out: t.flight_out,
         flight_back: t.flight_back,
         lat: place?.lat,
@@ -306,11 +318,128 @@ const fmtWhen = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
 export const fmtHours = (h: number) => `${Math.floor(h)}h${Math.round((h % 1) * 60) ? ` ${Math.round((h % 1) * 60)}m` : ''}`
 
-export function windowLine(w: Window): string {
+export function windowLine(w: Window, plan?: Plan): string {
   const sb = w.standby.length ? ` · ⚠️ standby: ${w.standby.join(', ')}` : ''
-  if (w.rosterEnd) return `${fmtWhen(w.start)} → end of roster (${fmtWhen(w.end)}) · <b>${fmtHours(w.hours)}+</b>${sb}`
-  return `${fmtWhen(w.start)} → ${fmtWhen(w.end)} · <b>${fmtHours(w.hours)}</b>${sb}`
+  const fd = plan?.fullDays.length ? ` · 🗓️ ${plan.fullDays.length} full day${plan.fullDays.length > 1 ? 's' : ''}` : ''
+  if (w.rosterEnd) return `${fmtWhen(w.start)} → end of roster (${fmtWhen(w.end)}) · <b>${fmtHours(w.hours)}+</b>${fd}${sb}`
+  return `${fmtWhen(w.start)} → ${fmtWhen(w.end)} · <b>${fmtHours(w.hours)}</b>${fd}${sb}`
 }
+
+// ---------------------------------------------------------------------------
+// Plan for one window: full days together + suggested sleep (Doha time).
+// Rules of thumb, not company rules:
+//  · home 1h after landing; leave home 1h before sign-on; up 1h before that.
+//  · sign-on = the roster's report time, else ~2h15 before departure.
+//  · nights 23:00–07:00; a morning flight → early night (~7h);
+//    a night flight (20:00–07:00) → 4h nap before it;
+//    a night/early-morning landing → 5h recovery sleep.
+//  · a "full day" = at least 10 waking hours together at home between 08:00 and 22:00.
+// ---------------------------------------------------------------------------
+export type SleepBlock = { start: number; end: number; label: string }
+export type Plan = {
+  arrivedBy: string | null
+  leavesBy: string | null
+  signOn: number | null
+  signOnEstimated: boolean
+  fullDays: string[]
+  sleep: SleepBlock[]
+  awakeHours: number
+}
+const HOUR = 3_600_000
+const hourDoha = (ms: number) => new Date(ms + 3 * HOUR).getUTCHours()
+const dohaDate = (ms: number) => new Date(ms + 3 * HOUR).toISOString().slice(0, 10)
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+
+export function planWindow(w: Window, rows: Rec[]): Plan {
+  const trips = rows.filter(r => r.category === 'trip' && r.meta?.person)
+  const arr = trips.find(r => r.meta?.return_doh && dohaMs(r.meta.return_doh) === w.start)
+  const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && dohaMs(r.meta.leave_doh) === w.end)
+  const ready = w.start + (arr ? HOUR : 0)
+  const signOn = dep ? (dep.meta.report_doh ? dohaMs(dep.meta.report_doh) : w.end - 2.25 * HOUR) : null
+  const wake = signOn !== null ? signOn - 2 * HOUR : w.end
+  const sleep: SleepBlock[] = []
+  const add = (s0: number, e0: number, label: string, minH: number) => {
+    const s = Math.max(s0, ready)
+    const e = Math.min(e0, wake)
+    if (e - s >= minH * HOUR && !sleep.some(b => s < b.end && e > b.start)) sleep.push({ start: s, end: e, label })
+  }
+  const morningFlight = dep ? hourDoha(w.end) >= 6 && hourDoha(w.end) < 13 : false
+  const nightFlight = dep ? hourDoha(w.end) >= 20 || hourDoha(w.end) < 6 : false
+  for (let d = addDays(dohaDate(w.start), -1); dohaMs(`${d}T23:00`) < w.end; d = addDays(d, 1)) {
+    let s = dohaMs(`${d}T23:00`)
+    let e = dohaMs(`${addDays(d, 1)}T07:00`)
+    let label = 'Sleep'
+    if (morningFlight && e > wake && wake > s - 4 * HOUR) {
+      e = wake
+      s = Math.min(s, wake - 7 * HOUR)
+      label = `Early night (${dep!.meta.person} flies at ${fmtTime(w.end)})`
+    }
+    add(s, e, label, 4)
+  }
+  if (arr && (hourDoha(w.start) >= 21 || hourDoha(w.start) < 9)) add(ready, ready + 5 * HOUR, `Recovery sleep (${arr.meta.person} just landed)`, 2)
+  if (nightFlight) add(wake - 4 * HOUR, wake, `Nap before ${dep!.meta.person}'s ${fmtTime(w.end)} flight`, 2)
+  sleep.sort((a, b) => a.start - b.start)
+
+  const fullDays: string[] = []
+  for (let d = dohaDate(w.start); d <= dohaDate(w.end); d = addDays(d, 1)) {
+    const s = Math.max(dohaMs(`${d}T08:00`), ready)
+    const e = Math.min(dohaMs(`${d}T22:00`), wake)
+    if (e <= s) continue
+    const asleep = sleep.reduce((n, b) => n + Math.max(0, Math.min(e, b.end) - Math.max(s, b.start)), 0)
+    if (e - s - asleep >= 10 * HOUR) fullDays.push(d)
+  }
+  const slept = sleep.reduce((n, b) => n + (b.end - b.start), 0)
+  return {
+    arrivedBy: arr ? String(arr.meta.person) : null,
+    leavesBy: dep ? String(dep.meta.person) : null,
+    signOn,
+    signOnEstimated: !!dep && !dep.meta.report_doh,
+    fullDays,
+    sleep,
+    awakeHours: Math.max(0, (Math.min(wake, w.end) - ready - slept) / HOUR),
+  }
+}
+
+export const fmtTime = (ms: number) =>
+  new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
+export const fmtSleep = (b: SleepBlock) =>
+  dohaDate(b.start) === dohaDate(b.end - 1)
+    ? `${fmtWhen(b.start)}–${fmtTime(b.end)}`
+    : `${fmtWhen(b.start)} → ${fmtWhen(b.end)}`
+export { fmtWhen, fmtDay }
+
+// Per person: when they're away (for the month-at-a-glance grid).
+export function awaySpans(rows: Rec[]): Map<string, { start: number; end: number; iata: string }[]> {
+  const out = new Map<string, { start: number; end: number; iata: string }[]>()
+  const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person)
+  for (const t of rows) {
+    if (t.category !== 'trip' || !t.meta?.person || !(t.meta?.leave_doh || t.meta?.return_doh)) continue
+    const p = String(t.meta.person)
+    const ro = rosters.find(x => x.meta.person === p && String(t.due_date) >= x.meta.start && String(t.due_date) <= x.meta.end)
+    const s = t.meta.leave_doh ? dohaMs(t.meta.leave_doh) : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
+    const e = t.meta.return_doh ? dohaMs(t.meta.return_doh) : ro ? dohaMs(`${ro.meta.end}T23:59`) : NaN
+    if (!Number.isFinite(s) || !Number.isFinite(e)) continue
+    out.set(p, [...(out.get(p) ?? []), { start: s, end: e, iata: String(t.meta.iata ?? '') }])
+  }
+  return out
+}
+
+// Who's who: people with a roster, owner (no role) first, with their label.
+export function rosterPeople(rows: Rec[]): { person: string; role: string | null; start: string; end: string }[] {
+  const seen = new Map<string, { person: string; role: string | null; start: string; end: string }>()
+  for (const r of rows.filter(x => x.category === 'roster' && x.meta?.person)) {
+    const p = String(r.meta.person)
+    const cur = seen.get(p)
+    seen.set(p, {
+      person: p,
+      role: cur?.role ?? r.meta.role ?? null,
+      start: cur && cur.start < r.meta.start ? cur.start : r.meta.start,
+      end: cur && cur.end > r.meta.end ? cur.end : r.meta.end,
+    })
+  }
+  return [...seen.values()].sort((a, b) => Number(!!a.role) - Number(!!b.role) || a.person.localeCompare(b.person))
+}
+
 
 // Upcoming (or ongoing) windows only.
 export function upcomingTogether(rows: Rec[]) {
@@ -358,7 +487,7 @@ export async function briefWeather(): Promise<string> {
   if (trips.length) out += `\n\n🌤️ <b>Layover weather</b>\n` + (await Promise.all(trips.map(t => tripBlock(t, multi)))).join('\n\n')
   const tg = upcomingTogether(rows)
   if (tg.people.length >= 2) {
-    out += `\n\n🏠 <b>Together in Doha next</b>\n` + (tg.windows.length ? windowLine(tg.windows[0]) : 'No overlap found in the rosters saved so far.')
+    out += `\n\n🏠 <b>Together in Doha next</b>\n` + (tg.windows.length ? windowLine(tg.windows[0], planWindow(tg.windows[0], rows)) : 'No overlap found in the rosters saved so far.')
   }
   return out
 }
@@ -399,8 +528,14 @@ export async function runRosterPipeline(msg: any): Promise<void> {
     await sendMessage(chatId, '✈️ Sorry, I couldn\'t read that roster. Try a clearer photo or the PDF.')
     return
   }
-  // "roster Aisha" files it under that name instead of the name printed on it.
-  const named = clean(String(msg.caption || '').replace(/^\s*roster\s*(for\s+)?/i, ''), 30)
+  // Caption: "roster" → the name printed on the roster. "wife roster" → printed
+  // name, labelled wife. "roster Aisha" → filed under Aisha.
+  const caption = String(msg.caption || '')
+  roster.role = caption.match(ROLE_WORDS)?.[1]?.toLowerCase() ?? null
+  const named = clean(
+    caption.replace(/\broster\b/gi, ' ').replace(ROLE_WORDS_ALL, ' ').replace(/\b(for|my|of|the|our)\b|'s/gi, ' ').replace(/\s+/g, ' '),
+    30,
+  )
   if (named) roster.person = named
   await saveRoster(roster, chatId)
   await logRun('layover-weather', 'ok', { person: roster.person, trips: roster.trips.length })
@@ -416,11 +551,12 @@ export async function runRosterPipeline(msg: any): Promise<void> {
   const together =
     tg.people.length >= 2
       ? `\n\n🏠 <b>Together in Doha</b> (${tg.people.join(' & ')})\n` +
-        (tg.windows.length ? tg.windows.slice(0, 6).map(w => '• ' + windowLine(w)).join('\n') : 'No overlap in the saved rosters.')
+        (tg.windows.length ? tg.windows.slice(0, 6).map(w => '• ' + windowLine(w, planWindow(w, rows))).join('\n') : 'No overlap in the saved rosters.') +
+        (tg.windows.length ? '\nSleep plan and full days: Trips tab, or ask me "when are we both in Doha?"' : '')
       : ''
   await sendMessage(
     chatId,
-    `✈️ <b>Roster saved for ${roster.person}</b> (${fmtRange(roster.start, roster.end)}): ` +
+    `✈️ <b>Roster saved for ${roster.person}${roster.role ? ` (${roster.role})` : ''}</b> (${fmtRange(roster.start, roster.end)}): ` +
       `${layovers.length} layovers, ${roster.trips.length - layovers.length} turnarounds.\n${list}${weather}${together}\n\n` +
       `Wrong name? Resend with the caption "roster" followed by the right name.`,
   )
@@ -505,12 +641,24 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
       }
       return JSON.stringify({
         status: 'ok', people: tg.people, times_are: 'Doha local time',
-        windows: tg.windows.slice(0, 10).map(w => ({ from: fmtWhen(w.start), to: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end), hours: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''), standby: w.standby })),
-        note: 'Times run from landing to the next departure; allow for getting home and sign-on before flights.',
+        windows: tg.windows.slice(0, 10).map(w => {
+          const p = planWindow(w, rows)
+          return {
+            from: fmtWhen(w.start) + (p.arrivedBy ? ` (${p.arrivedBy} lands)` : ''),
+            to: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} takes off)` : ''),
+            hours_on_ground: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''),
+            awake_together_at_home: fmtHours(p.awakeHours),
+            full_days_together: p.fullDays.map(fmtDay),
+            sign_on: p.signOn ? fmtWhen(p.signOn) + (p.signOnEstimated ? ' (estimated)' : '') : null,
+            suggested_sleep: p.sleep.map(b => `${fmtSleep(b)} ${b.label}`),
+            standby: w.standby,
+          }
+        }),
+        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Sleep times are suggestions (home 1h after landing, up 2h before sign-on). List every window; give full days and the sleep plan clearly.',
       })
     }
     if (name === 'add_trip') {
-      const t = validTrip({ ...input, iata: input?.iata || clean(input?.city, 3), leave_doh: null, return_doh: null })
+      const t = validTrip({ ...input, iata: input?.iata || clean(input?.city, 3), leave_doh: null, return_doh: null, report_doh: null })
       if (!t) return JSON.stringify({ status: 'error', message: 'I need a city plus arrive and depart dates (YYYY-MM-DD).' })
       const ok = await saveTypedTrip(t, clean(input?.person, 30) || 'Me')
       return JSON.stringify({ status: ok ? 'added' : 'error', trip: `${t.city} ${t.arrive_date} to ${t.depart_date}` })
