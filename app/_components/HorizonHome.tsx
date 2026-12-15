@@ -1,0 +1,366 @@
+'use client'
+// 🌅 The home screen: a dusk "horizon" sky, a slowly swaying globe showing where
+// each of you is RIGHT NOW (live, no timelapse), floating "moons" that open each
+// section, small chips with local times and duty countdowns, and an Ask Ginger bar
+// (same brain and memory as the Telegram bot). Crew logins get the Trips moon only.
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { LAND_DOTS } from '@/lib/land-dots'
+import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg } from './CrewGlobe'
+
+export type Moon = { href: string; label: string; icon: string; color: string; badge?: number }
+
+const DOHA: P2 = [25.273, 51.608]
+const D = Math.PI / 180
+const HOUR = 3_600_000
+const PIN = ['#5B8FD6', '#E07FA6', '#9C8BD0', '#E0B26A']
+
+const LAND: P2[] = LAND_DOTS.split(';').flatMap(row => {
+  const [lat, lons] = row.split(':')
+  return lons ? lons.split(',').map(lo => [Number(lat), Number(lo)] as P2) : []
+})
+
+const greet = (t: number) => {
+  const h = Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Qatar' }))
+  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+// Ginger's replies use Telegram-style <b>/<i>/<code>. Escape everything, then allow only those.
+const safeHtml = (s: string) =>
+  s
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/&lt;(\/?)(b|i|code)&gt;/g, '<$1$2>')
+    .replace(/\n/g, '<br>')
+
+export default function HorizonHome({
+  data, me, moons, crew,
+}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [narrow, setNarrow] = useState(false)
+  const [q, setQ] = useState('')
+  const [chat, setChat] = useState<{ q: string; a: string | null } | null>(null)
+  const drag = useRef({ on: false, x: 0, y: 0, at: 0, dl: 0, dt: 0 })
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    const el = wrapRef.current
+    const ro = el ? new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640)) : null
+    if (el && ro) ro.observe(el)
+    return () => { clearInterval(t); ro?.disconnect() }
+  }, [])
+
+  // Where is everyone right now?
+  const places = data.people.map((p, i) => {
+    const w = whereIs(data, p.name, now)
+    const ll: P2 = w.mode === 'fly' ? slerp(w.leg.from, w.leg.to, w.f) : w.mode === 'away' ? w.stay.at : DOHA
+    return { p, w, ll, color: PIN[i % PIN.length] }
+  })
+  const placesRef = useRef(places)
+  placesRef.current = places
+
+  // The globe: drawn every frame, gently swaying around whoever is away.
+  useEffect(() => {
+    const c = canvasRef.current
+    if (!c) return
+    const x = c.getContext('2d')!
+    const avatars = { male: toImg(male), female: toImg(female), ginger: toImg(ginger) }
+    let raf = 0
+    const view = { lon: DOHA[1] + 25, lat: 22 }
+    const frame = (ts: number) => {
+      const W = c.clientWidth
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(W * dpr) }
+      x.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const C = W / 2, R = W * 0.42
+      const pl = placesRef.current
+
+      // Aim between Doha and everyone away, with a slow sway; dragging takes over for a few seconds.
+      const pts = [DOHA, ...pl.map(p => p.ll)]
+      const tLon = pts.reduce((s, p) => s + p[1], 0) / pts.length
+      const tLat = Math.max(-10, Math.min(40, pts.reduce((s, p) => s + p[0], 0) / pts.length))
+      const d = drag.current
+      if (!d.on && performance.now() - d.at > 4000) {
+        const goal = tLon + 14 * Math.sin(ts / 9000)
+        view.lon += (((goal - view.lon + 540) % 360) - 180) * 0.02
+        view.lat += (tLat - view.lat) * 0.02
+      }
+      if (d.on || d.dl || d.dt) { view.lon -= d.dl; view.lat = Math.max(-60, Math.min(60, view.lat + d.dt)); d.dl = 0; d.dt = 0 }
+
+      const P = ([la, lo]: P2) => {
+        const l = (lo - view.lon) * D, p = la * D, p0 = view.lat * D
+        return {
+          x: C + R * Math.cos(p) * Math.sin(l),
+          y: C - R * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l)),
+          z: Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l),
+        }
+      }
+
+      x.clearRect(0, 0, W, W)
+      // Ocean, with a warm sunset glow around and under it.
+      x.save()
+      x.shadowColor = 'rgba(240,170,110,.45)'
+      x.shadowBlur = R * 0.18
+      const g = x.createRadialGradient(C - R * 0.3, C - R * 0.4, R * 0.08, C, C, R)
+      g.addColorStop(0, '#4A6FA6'); g.addColorStop(0.7, '#223F6E'); g.addColorStop(1, '#13274A')
+      x.fillStyle = g
+      x.beginPath(); x.arc(C, C, R, 0, 7); x.fill()
+      x.restore()
+      const rim = x.createLinearGradient(0, C + R, 0, C - R)
+      rim.addColorStop(0, 'rgba(235,160,95,.5)'); rim.addColorStop(0.35, 'rgba(235,160,95,0)')
+      x.fillStyle = rim
+      x.beginPath(); x.arc(C, C, R, 0, 7); x.fill()
+
+      // Land dots, brighter toward the middle of the globe.
+      const dot = Math.max(1.2, R / 120)
+      for (const ll of LAND) {
+        const p = P(ll)
+        if (p.z <= 0) continue
+        x.fillStyle = `rgba(255,${226 + Math.round(20 * p.z)},${190 + Math.round(40 * p.z)},${0.3 + 0.65 * p.z})`
+        x.beginPath(); x.arc(p.x, p.y, dot, 0, 7); x.fill()
+      }
+
+      // A warm dotted line from Doha to everyone who's away.
+      x.strokeStyle = 'rgba(255,196,140,.95)'
+      x.lineWidth = Math.max(1.5, R / 130)
+      x.setLineDash([R / 50, R / 50])
+      for (const pl1 of pl) {
+        if (pl1.w.mode === 'home') continue
+        x.beginPath()
+        let on = false
+        for (let i = 0; i <= 48; i++) {
+          const p = P(slerp(DOHA, pl1.ll, i / 48))
+          if (p.z > 0) { if (on) x.lineTo(p.x, p.y); else x.moveTo(p.x, p.y); on = true } else on = false
+        }
+        x.stroke()
+      }
+      x.setLineDash([])
+
+      // Ginger glowing at Doha HQ.
+      const dh = P(DOHA)
+      if (dh.z > 0) {
+        x.fillStyle = 'rgba(243,176,122,.35)'
+        x.beginPath(); x.arc(dh.x, dh.y, R * 0.07 + R * 0.015 * Math.sin(ts / 500), 0, 7); x.fill()
+        // Ginger the husky sits just above-left of Doha, on a soft light disc.
+        const gs = R * 0.24, gx = dh.x - R * 0.2, gy = dh.y - R * 0.17
+        x.fillStyle = 'rgba(235,242,250,.9)'
+        x.beginPath(); x.arc(gx, gy, gs * 0.55, 0, 7); x.fill()
+        if (avatars.ginger.complete) x.drawImage(avatars.ginger, gx - gs / 2, gy - gs / 2, gs, gs)
+      }
+
+      // One pin per person; people both at home sit side by side.
+      const homeCount = pl.filter(p => p.w.mode === 'home').length
+      let homeIdx = 0
+      for (const pl1 of pl) {
+        let p = P(pl1.ll)
+        if (p.z <= 0) continue
+        if (pl1.w.mode === 'home' && homeCount > 1) p = { ...p, x: p.x + (homeIdx++ - (homeCount - 1) / 2) * R * 0.22 }
+        // Round portrait in uniform (his dark grey, hers burgundy), ringed in their colour.
+        const r = Math.max(16, R * 0.095)
+        x.fillStyle = pl1.color
+        x.beginPath(); x.arc(p.x, p.y, r + 3, 0, 7); x.fill()
+        x.save()
+        x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.clip()
+        x.fillStyle = '#F4E6D6'
+        x.fillRect(p.x - r, p.y - r, 2 * r, 2 * r)
+        const img = pl1.p.look === 'female' ? avatars.female : avatars.male
+        if (img.complete) x.drawImage(img, p.x - 1.05 * r, p.y - 0.95 * r, 2.1 * r, 2.76 * r)
+        x.restore()
+        if (pl1.w.mode === 'fly') {
+          // Small plane badge while they're in the air.
+          x.fillStyle = '#fff'
+          x.beginPath(); x.arc(p.x + r * 0.8, p.y - r * 0.8, r * 0.42, 0, 7); x.fill()
+          x.fillStyle = pl1.color
+          x.font = `${Math.round(r * 0.5)}px system-ui`
+          x.textAlign = 'center'
+          x.fillText('✈', p.x + r * 0.8, p.y - r * 0.62)
+        }
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+
+    const down = (e: PointerEvent) => { drag.current = { ...drag.current, on: true, x: e.clientX, y: e.clientY }; c.setPointerCapture(e.pointerId) }
+    const move = (e: PointerEvent) => {
+      const d = drag.current
+      if (!d.on) return
+      d.dl += (e.clientX - d.x) * 0.35; d.dt += (e.clientY - d.y) * 0.35
+      d.x = e.clientX; d.y = e.clientY; d.at = performance.now()
+    }
+    const up = () => { drag.current.on = false; drag.current.at = performance.now() }
+    c.addEventListener('pointerdown', down)
+    c.addEventListener('pointermove', move)
+    c.addEventListener('pointerup', up)
+    c.addEventListener('pointercancel', up)
+    return () => {
+      cancelAnimationFrame(raf)
+      c.removeEventListener('pointerdown', down); c.removeEventListener('pointermove', move)
+      c.removeEventListener('pointerup', up); c.removeEventListener('pointercancel', up)
+    }
+  }, [])
+
+  // The small print: where each person is, their local time, and their next duty.
+  const chips = places.map(({ p, w, color }) => {
+    const first = p.name
+    const where =
+      w.mode === 'fly' ? `✈️ ${w.leg.flight ?? ''} → ${w.leg.toCode} · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
+        : w.mode === 'away' ? `${w.stay.city} ${clock(now, w.stay.tz).split(' ')[1]}`
+          : `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]}`
+    const mine = data.duties.filter(d => d.person === p.name)
+    const current = mine.find(d => now >= d.signOn && now < d.end)
+    const next = mine.find(d => d.signOn > now)
+    const sb = data.standby.find(s => s.person === p.name && s.date === dohaDate(now))
+    const duty = current ? 'on duty now' : sb ? `standby today (${sb.code})` : next ? `duty in ${countdown(next.signOn - now)}` : 'no duties saved'
+    return { key: p.name, color, first, where, duty }
+  })
+  const tg = data.together.find(w => w.end > now)
+  const together = tg
+    ? tg.start <= now
+      ? `❤️ Together now · until ${clock(tg.end, 'Asia/Qatar')}`
+      : `❤️ Together ${clock(tg.start, 'Asia/Qatar')} · ${Math.round(((tg.end - tg.start) / HOUR) * 4) / 4}h`
+    : null
+
+  const away = places.filter(p => p.w.mode !== 'home')
+  const others = places.filter(p => p.p.name !== me)
+  const meNow = places.find(p => p.p.name === me)
+  const sub = [
+    meNow ? (meNow.w.mode === 'home' ? "You're home in Doha" : meNow.w.mode === 'fly' ? "You're flying" : `You're in ${meNow.w.mode === 'away' ? meNow.w.stay.city : ''}`) : null,
+    ...others.map(o => `${o.p.name} ${o.w.mode === 'home' ? 'is home in Doha' : o.w.mode === 'fly' ? 'is flying' : `is in ${o.w.mode === 'away' ? o.w.stay.city : ''}`}`),
+  ].filter(Boolean).join(' · ')
+
+  async function ask(e: React.FormEvent) {
+    e.preventDefault()
+    const text = q.trim()
+    if (!text || (chat && chat.a === null)) return
+    setChat({ q: text, a: null })
+    setQ('')
+    try {
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+      const j = await r.json().catch(() => ({}))
+      setChat({ q: text, a: String(j.answer || 'Sorry, something went wrong. Try again.') })
+    } catch {
+      setChat({ q: text, a: 'I could not reach the server. Check your connection and try again.' })
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className={`hz${narrow ? ' hz-narrow' : ''}`}>
+      <style>{CSS}</style>
+      <div className="hz-glow" />
+      <div className="hz-stars" />
+      <div className="hz-top">
+        <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
+        {away.length === 0 && places.length > 1 ? <span>❤️ Both home</span> : null}
+      </div>
+      <div className="hz-hello">
+        <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      <div className="hz-shadow" />
+      <canvas ref={canvasRef} className="hz-globe" aria-label="Globe showing where each of you is right now" role="img" />
+
+      <nav className={`hz-moons hz-n${moons.length}`}>
+        {moons.map((m, i) => (
+          <Link key={m.href} href={m.href} className={`hz-moon hz-m${i}`} style={{ animationDelay: `${-i * 1.7}s` }}>
+            <span className="hz-ball" style={{ ['--c' as string]: m.color }}>
+              {m.icon}
+              {m.badge ? <span className="hz-badge">{m.badge}</span> : null}
+            </span>
+            <span className="hz-label">{m.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      <div className="hz-chips">
+        {chips.map(ch => (
+          <span key={ch.key} className="hz-chip">
+            <i style={{ background: ch.color }} /><b>{ch.first}</b> · {ch.where} · {ch.duty}
+          </span>
+        ))}
+        {together && <span className="hz-chip">{together}</span>}
+        {data.people.length === 0 && <span className="hz-chip">Send your roster to Ginger on Telegram with the caption &quot;roster&quot;</span>}
+      </div>
+
+      {chat && (
+        <div className="hz-answer" role="status">
+          <button className="hz-x" onClick={() => setChat(null)} aria-label="Close">×</button>
+          <div className="hz-q">{chat.q}</div>
+          {chat.a === null
+            ? <div className="hz-a"><img src={gingerSrc} alt="" width={16} height={16} style={{ verticalAlign: -3 }} /> Ginger is thinking…</div>
+            : <div className="hz-a" dangerouslySetInnerHTML={{ __html: safeHtml(chat.a) }} />}
+        </div>
+      )}
+      <form className="hz-ask" onSubmit={ask}>
+        <span className="hz-cat"><img src={gingerSrc} alt="Ginger" width={26} height={26} /></span>
+        <input
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          placeholder={crew ? 'Ask Ginger about your roster…' : 'Ask Ginger…'}
+          aria-label="Ask Ginger"
+          maxLength={1000}
+        />
+        <button type="submit" aria-label="Send" disabled={!q.trim() || (chat !== null && chat.a === null)}>↑</button>
+      </form>
+    </div>
+  )
+}
+
+const CSS = `
+.hz { position: relative; overflow: hidden; border-radius: 24px; min-height: 640px; height: calc(100dvh - 60px);
+  background: linear-gradient(180deg,#0C172C 0%,#1E3258 28%,#4D5F88 52%,#B5785E 74%,#D39762 86%,#DDB585 100%);
+  color: #F4EAE0; font-family: -apple-system, system-ui, sans-serif; }
+.hz-glow { position: absolute; left: -10%; right: -10%; bottom: 0; height: 34%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, rgba(240,186,120,.6), rgba(220,140,95,.2) 45%, transparent 70%); }
+.hz-stars { position: absolute; inset: 0 0 55% 0; pointer-events: none;
+  background-image: radial-gradient(1px 1px at 12% 20%,#fff9,transparent),radial-gradient(1px 1px at 30% 8%,#fff8,transparent),
+  radial-gradient(1.5px 1.5px at 72% 14%,#fffa,transparent),radial-gradient(1px 1px at 88% 30%,#fff7,transparent),
+  radial-gradient(1px 1px at 55% 24%,#fff6,transparent),radial-gradient(1px 1px at 8% 42%,#fff5,transparent),radial-gradient(1px 1px at 93% 6%,#fff8,transparent); }
+.hz-top { position: absolute; top: 16px; right: 20px; display: flex; gap: 12px; font-size: 13px; color: #D8CFC8; }
+.hz-hello { position: absolute; top: 44px; left: 0; right: 0; text-align: center; padding: 0 16px; }
+.hz-hello h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(24px, 3.2vw, 36px); color: #FBF3EA; margin: 0; }
+.hz-hello p { margin: 6px 0 0; font-size: 13px; color: #C9C3CF; }
+.hz-globe { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(48%, 62vh); aspect-ratio: 1; touch-action: none; cursor: grab; }
+.hz-shadow { position: absolute; left: 50%; top: calc(50% + min(24%, 31vh)); width: min(24%, 30vh); height: 14px; transform: translateX(-50%);
+  background: radial-gradient(ellipse, rgba(60,30,20,.35), transparent 70%); }
+.hz-moons { position: absolute; inset: 0; pointer-events: none; }
+.hz-moon { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none;
+  pointer-events: auto; animation: hz-bob 6s ease-in-out infinite; }
+.hz-m0 { left: 13%; top: 27%; } .hz-m1 { left: 10%; top: 57%; } .hz-m2 { right: 13%; top: 26%; } .hz-m3 { right: 10%; top: 56%; }
+.hz-n1 .hz-m0 { left: 14%; top: 40%; }
+.hz-ball { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
+  background: radial-gradient(circle at 35% 30%, #FFF4E6 0%, var(--c) 75%); box-shadow: 0 10px 24px rgba(10,10,30,.3), 0 0 0 1px rgba(255,255,255,.15);
+  transition: transform .2s; }
+.hz-moon:hover .hz-ball { transform: scale(1.08); }
+.hz-label { font-size: 12px; color: #FBF3EA; background: rgba(12,23,44,.4); padding: 2px 10px; border-radius: 999px; }
+.hz-badge { position: absolute; top: -3px; right: -3px; background: #C9603F; color: #fff; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 6px; }
+@keyframes hz-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+@media (prefers-reduced-motion: reduce) { .hz-moon { animation: none } }
+.hz-chips { position: absolute; left: 16px; right: 16px; bottom: 84px; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.hz-chip { background: rgba(244,230,214,.82); color: #3E3431; border-radius: 999px; padding: 6px 12px; font-size: 12px; white-space: nowrap; }
+.hz-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.hz-chip b { font-weight: 600; }
+.hz-ask { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px;
+  background: rgba(244,232,218,.94); border-radius: 999px; padding: 7px 8px; box-shadow: 0 6px 18px rgba(80,40,20,.25); }
+.hz-cat { width: 30px; height: 30px; flex: none; border-radius: 50%; background: #DCE6F2; display: grid; place-items: center; font-size: 16px; }
+.hz-ask input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 14px; color: #3E3431; outline: none; }
+.hz-ask button { width: 30px; height: 30px; flex: none; border: 0; border-radius: 50%; background: #C9703F; color: #fff; font-size: 15px; cursor: pointer; }
+.hz-ask button:disabled { opacity: .45; cursor: default; }
+.hz-answer { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); max-height: 46%; overflow: auto;
+  background: rgba(250,242,232,.97); color: #3E3431; border-radius: 16px; padding: 12px 34px 12px 14px; font-size: 13.5px; line-height: 1.5;
+  box-shadow: 0 10px 30px rgba(20,10,10,.35); z-index: 2; }
+.hz-q { font-size: 12px; color: #8A7D77; margin-bottom: 6px; }
+.hz-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; color: #8A7D77; cursor: pointer; }
+/* Phones: globe on top, moons in a row underneath, chips stacked. */
+.hz-narrow { height: auto; min-height: calc(100dvh - 120px); }
+.hz-narrow .hz-hello { top: 40px; }
+.hz-narrow .hz-hello h1 { font-size: 24px; }
+.hz-narrow .hz-globe { width: 86%; top: 36%; }
+.hz-narrow .hz-shadow { top: calc(36% + 41%); width: 46%; }
+.hz-narrow .hz-moons { inset: auto 0 auto 0; top: 60%; display: flex; justify-content: center; gap: 10px; padding: 0 8px; }
+.hz-narrow .hz-moon { position: static; gap: 4px; }
+.hz-narrow .hz-ball { width: 48px; height: 48px; font-size: 20px; }
+.hz-narrow .hz-label { font-size: 10.5px; padding: 1px 8px; }
+.hz-narrow .hz-chips { bottom: 78px; flex-direction: column; align-items: center; gap: 5px; }
+.hz-narrow .hz-chip { font-size: 11px; padding: 5px 10px; white-space: normal; text-align: center; }
+`
