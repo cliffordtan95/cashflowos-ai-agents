@@ -13,7 +13,7 @@
 // Don't have the answers yet? Run the interview: paste the prompt in
 // `jarvis/my-jarvis.md` into Claude Code and it fills this file for you.
 
-export const JARVIS = {
+export const JARVIS = { personal: true as boolean, // 👉 true = personal finance mode (your own income and spending); false = business mode
   // ── 👉 WHO ────────────────────────────────────────────────────────────────
   /** What your business is called. Jarvis introduces itself with this. */
   businessName: '',            // e.g. 'Bright Cafe'
@@ -35,7 +35,7 @@ export const JARVIS = {
    * What matters most in your business — Jarvis leads with these when you ask
    * "what needs my attention today?". 2–4 lines is plenty.
    */
-  watch: [] as string[],       // e.g. ['unpaid invoices past 7 days', 'leads quiet 3+ days']
+  watch: ['bills and payments due in the next 7 days', 'spending this month vs income this month', 'money people owe me'] as string[],       // e.g. ['unpaid invoices past 7 days', 'leads quiet 3+ days']
 
   // ── 👉 NEVER ──────────────────────────────────────────────────────────────
   /**
@@ -58,7 +58,7 @@ export function jarvisIdentity(): string {
   const j = JARVIS
   const lines: string[] = []
 
-  if (j.businessName) {
+  if (j.personal) { lines.push("You are Jarvis, a personal finance assistant on Telegram. You help ONE person track their OWN money; this is personal finance, not a business. Cash In = their income (salary, side income, refunds, gifts). Cash Out = their personal spending and bills. Tasks = bills to pay and money reminders. Who Owes Me = money friends or family owe them. Speak to them as 'you', never 'the owner'. Do not bring up leads, pipeline, customers, invoices, deals or content unless they ask.") } else if (j.businessName) {
     lines.push(`You are Jarvis, the ops assistant for ${j.businessName}.`)
   } else {
     lines.push(`You are Jarvis, the ops assistant that runs a small business owner's CashFlowOS on Telegram.`)
