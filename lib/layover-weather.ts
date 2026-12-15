@@ -545,7 +545,13 @@ export async function runRosterPipeline(msg: any): Promise<void> {
   const caption = String(msg.caption || '')
   roster.role = caption.match(ROLE_WORDS)?.[1]?.toLowerCase() ?? null
   const named = clean(
-    caption.replace(/\broster\b/gi, ' ').replace(ROLE_WORDS_ALL, ' ').replace(/\b(for|my|of|the|our)\b|'s/gi, ' ').replace(/\s+/g, ' '),
+    caption
+      .replace(/roster/gi, ' ')
+      .replace(ROLE_WORDS_ALL, ' ')
+      .replace(/\b(for|my|of|the|our|month|schedule|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|'s/gi, ' ')
+      .replace(/[0-9'’`.,:;!?()\[\]_\/]+/g, ' ')
+      .replace(/(^|\s)-+|-+(\s|$)/g, ' ')
+      .replace(/\s+/g, ' '),
     30,
   )
   if (named) roster.person = named
