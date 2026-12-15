@@ -72,7 +72,7 @@ export async function GET(req: Request) {
   let narrative: string | null = null
   if (process.env.ANTHROPIC_API_KEY?.trim()) narrative = await chiefOfStaff(rows, today)
 
-  const weather = await briefWeather().catch(() => ''); const message = `${brief}${weather}${narrative ? `\n\n🐱 <b>Ginger</b>\n${narrative}` : ''}`
+  const weather = await briefWeather().catch(() => ''); const message = `${brief}${weather}${narrative ? `\n\n🐺 <b>Ginger</b>\n${narrative}` : ''}`
 
   // Send the brief.
   const to = recipients()
