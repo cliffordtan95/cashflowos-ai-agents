@@ -92,7 +92,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
     const anthropic = new Anthropic({ apiKey })
     const res = await anthropic.messages.create({
       model: 'claude-sonnet-5-5', // rosters are dense grids: the stronger model lines up dates reliably
-      max_tokens: 3000,
+      max_tokens: 8000,
       system:
         `You read airline crew rosters. Home base is ${HOME_BASE} (Doha, UTC+3). ` +
         `Give: crew_name = the crew member's usual first name as printed (for "Mr. Guan Yu Clifford Tan" use ` +
@@ -158,8 +158,20 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
       messages: [{ role: 'user', content: [fileBlock, { type: 'text', text: 'Read this roster.' }] }],
     })
     const u = (res.content.find(c => c.type === 'tool_use') as any)?.input
-    if (!u || !isDate(u.period_start) || !isDate(u.period_end) || u.period_end < u.period_start) return null
-    const trips = (Array.isArray(u.trips) ? u.trips : []).slice(0, 60).map(validTrip).filter((t: Trip | null): t is Trip => !!t)
+    if (!u) {
+      console.error('[CFO] roster read: no tool call', res.stop_reason, JSON.stringify(res.content).slice(0, 500))
+      return null
+    }
+    const rawTrips: any[] = Array.isArray(u.trips) ? u.trips : []
+    const trips = rawTrips.slice(0, 60).map(validTrip).filter((t: Trip | null): t is Trip => !!t)
+    // Date range: as read, else from the trips themselves.
+    const dates = trips.flatMap(t => [t.arrive_date, t.depart_date]).sort()
+    if (!isDate(u.period_start)) u.period_start = dates[0] ? dates[0].slice(0, 8) + '01' : null
+    if (!isDate(u.period_end)) u.period_end = dates.length ? dates[dates.length - 1] : null
+    if (!isDate(u.period_start) || !isDate(u.period_end) || u.period_end < u.period_start || !trips.length) {
+      console.error('[CFO] roster read: unusable', res.stop_reason, JSON.stringify({ start: u.period_start, end: u.period_end, raw: rawTrips.length, ok: trips.length, sample: rawTrips[0] }))
+      return null
+    }
     const standby = (Array.isArray(u.standby) ? u.standby : [])
       .filter((s: any) => isDate(s?.date))
       .slice(0, 31)
