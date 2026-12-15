@@ -21,7 +21,7 @@ export default function Login() {
       })
       const body = await res.json().catch(() => ({}))
       if (res.ok && body.ok) {
-        window.location.href = '/'
+        window.location.href = typeof body.home === 'string' && body.home.startsWith('/') ? body.home : '/'
         return
       }
       if (body.reason === 'no_passcode_set') {
