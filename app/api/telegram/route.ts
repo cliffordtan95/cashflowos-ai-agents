@@ -17,7 +17,7 @@ import { BOT_TOOLS, runBotTool } from '@/lib/bot-tools'
 import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-actions'
 import { SCHEDULED } from '@/agents/registry'
 import { JARVIS, jarvisIdentity, jarvisName } from '@/jarvis/config'
-import { logRun } from '@/lib/runs'
+import { logRun } from '@/lib/runs'; import { WEATHER_TOOLS, WEATHER_TOOL_NAMES, runWeatherTool, runRosterPipeline } from '@/lib/layover-weather'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // The Telegram brain + hands. This ONE webhook does three jobs:
@@ -62,7 +62,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024 // ~8 MB — reject bigger BEFORE downloa
 
 // The /start + /help capability card. Mirrors the read tools (bot-tools.ts) and the
 // action tools (bot-actions.ts) so the owner knows what to ask. Telegram HTML.
-const HELP_CARD = JARVIS.personal ? ['🤖 <b>Jarvis</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent RM32 on Grab", "got salary RM4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
+const HELP_CARD = JARVIS.personal ? ['🤖 <b>Jarvis</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '✈️ <b>Layover weather</b> — send your roster (PDF or photo) with the caption "roster", then ask "weather for my next trip?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent RM32 on Grab", "got salary RM4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
   `🤖 <b>${jarvisName()}</b> — I run your business from your records. Ask me anything:\n\n` +
   `💰 <b>Money</b> — "cash in this week?" · "who owes me?" · "overdue invoices?"\n` +
   `🏞️ <b>Pipeline</b> — "open leads?" · "pipeline value?" · "pending vs won?"\n` +
@@ -215,7 +215,7 @@ async function handleMessage(msg: any): Promise<Response> {
   // runs inside after() so Telegram gets its fast 200 and never retries (a retry
   // would duplicate the proposal). after() from next/server behaves the same in
   // `next dev` and prod (waitUntil from @vercel/functions does not).
-  if (msg.photo || msg.document) {
+  if ((msg.photo || msg.document) && /roster/i.test(msg.caption || '')) { after(() => runRosterPipeline(msg).catch(e => console.error('[CFO] roster pipeline threw:', e))); return Response.json({ ok: true }) }  if (msg.photo || msg.document) {
     after(() =>
       runVaultPipeline(msg).catch(e => console.error('[CFO] vault pipeline threw:', e)),
     )
@@ -373,7 +373,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
         model: 'claude-haiku-4-5',
         max_tokens: 1024,
         system,
-        tools: [...BOT_TOOLS, ...BOT_ACTION_TOOLS] as any,
+        tools: [...BOT_TOOLS, ...BOT_ACTION_TOOLS, ...WEATHER_TOOLS] as any,
         messages,
       })
 
@@ -409,7 +409,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
       messages.push({ role: 'assistant', content: res.content })
       const toolResults: Anthropic.ToolResultBlockParam[] = await Promise.all(
         toolUses.map(async t => {
-          const out = ACTION_TOOL_NAMES.has(t.name)
+          const out = WEATHER_TOOL_NAMES.has(t.name) ? await runWeatherTool(t.name, t.input) : ACTION_TOOL_NAMES.has(t.name)
             ? await runBotAction(t.name, t.input, { chatId, thresholdRM: threshold(), rows })
             : runBotTool(t.name, t.input, rows); if (ACTION_TOOL_NAMES.has(t.name)) { const note = (() => { try { const j = JSON.parse(out); return j.status === 'proposed' ? '👆 Tap ✅ Approve above to confirm.' : j.undo ? `Done ✅ ${j.undo} if you need to undo it.` : j.status === 'filed' ? 'Filed ✅' : '' } catch { return '' } })(); if (note) answer = note }
           return {
@@ -424,7 +424,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
   } catch (e) {
     console.error('[CFO] Jarvis tool loop error:', e); if (/credit|billing|authentication|invalid x-api-key|401|403/i.test(String((e as any)?.message ?? e))) answer = 'Sorry, Claude refused the request. Check your ANTHROPIC_API_KEY and its credit, then try again.'
   }
-  return answer
+  return answer.split('**').length % 2 === 1 ? answer.split('**').map((part, i) => (i % 2 ? '<b>' + part + '</b>' : part)).join('') : answer
 }
 
 // ============================================================
