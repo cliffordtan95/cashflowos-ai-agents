@@ -8,8 +8,10 @@ import { logRun } from '@/lib/runs'
 import { geocode, forecast, dayLine, packingTip, type DayForecast } from '@/lib/weather'
 
 // 🌤️ LAYOVER WEATHER — the agent (now for more than one crew member).
-//  1. Roster in: a photo/PDF sent to the bot with the caption "roster" (or
-//     "roster <name>" to file it for someone else) is read by Claude ONCE.
+//  1. Roster in: a photo/PDF sent to the bot with a caption containing "roster"
+//     is read by Claude ONCE and filed under the name printed on it ("wife
+//     roster" adds the label wife; "roster Aisha" files it under Aisha).
+//     Anyone in TELEGRAM_ALLOWED_USER_IDS can send one (e.g. both spouses).
 //     Each roster saves one "roster" record (whose, which dates, standbys) and
 //     one "trip" record per trip, with the exact Doha leave/return times.
 //  2. Forecasts out: weather at every layover, for everyone.
