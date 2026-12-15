@@ -3,7 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { sendMessage } from '@/lib/telegram'
 import { getRecords, getFunnel, rm, todayISO, type Rec } from '@/lib/records'
 import { propose, proposeAndNotify, runAutopilot } from '@/lib/actions'
-import { SCHEDULED, type ProposalDraft } from '@/agents/registry'; import { JARVIS } from '@/jarvis/config'
+import { SCHEDULED, type ProposalDraft } from '@/agents/registry'; import { JARVIS } from '@/jarvis/config'; import { briefWeather } from '@/lib/layover-weather'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // THE ONE daily cron (Vercel Hobby allows 2; we ship 1, reserve the other).
@@ -72,7 +72,7 @@ export async function GET(req: Request) {
   let narrative: string | null = null
   if (process.env.ANTHROPIC_API_KEY?.trim()) narrative = await chiefOfStaff(rows, today)
 
-  const message = `${brief}${narrative ? `\n\n🐱 <b>Jarvis Oyen</b>\n${narrative}` : ''}`
+  const weather = await briefWeather().catch(() => ''); const message = `${brief}${weather}${narrative ? `\n\n🐱 <b>Jarvis Oyen</b>\n${narrative}` : ''}`
 
   // Send the brief.
   const to = recipients()
