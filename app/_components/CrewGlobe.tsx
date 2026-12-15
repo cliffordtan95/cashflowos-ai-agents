@@ -10,11 +10,14 @@ import { LAND_DOTS } from '@/lib/land-dots'
 type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
 type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null }
-type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number }
+type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number; tz: string }
+type Duty = { person: string; signOn: number; end: number; estimated: boolean; where: string; tz: string; flight: string | null; route: string }
 export type CrewGlobeData = {
   people: Person[]
   legs: Leg[]
   stays: Stay[]
+  duties: Duty[]
+  standby: { person: string; date: string; code: string }[]
   together: { start: number; end: number }[]
   range: [number, number]
   ginger: string[]
@@ -22,12 +25,6 @@ export type CrewGlobeData = {
 
 const DOHA: P2 = [25.273, 51.608]
 const DEG = Math.PI / 180
-const DAY = 86_400_000
-const SPEEDS = [
-  { label: '1 day / 4s', perSec: DAY / 4 },
-  { label: '1 day / 1s', perSec: DAY },
-  { label: 'Real time', perSec: 1000 },
-]
 
 // ---------- artwork (SVG → images) ----------
 const SKIN = '#F2CBA8'
@@ -113,6 +110,15 @@ function whereIs(d: CrewGlobeData, person: string, t: number): Where {
 }
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
+// 24-hour clock in any time zone, e.g. "Tue 21:25".
+const clock = (ms: number, tz: string) =>
+  new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+const dohaDate = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().slice(0, 10)
+// "in 29h 05m" — always in hours, as crew count rest.
+const countdown = (ms: number) => {
+  const m = Math.max(0, Math.round(ms / 60_000))
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
 
 export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData; height?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -126,24 +132,14 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const clamp = (t: number) => Math.min(data.range[1], Math.max(data.range[0], t))
-  const sim = useRef(clamp(Date.now()))
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(0)
-  const [now, setNow] = useState(sim.current)
+  // Live only: the globe always shows the real current moment (Doha time) and
+  // moves as real time passes. No timelapse.
+  const [now, setNow] = useState(() => Date.now())
   const view = useRef({ lon: DOHA[1], lat: 18, dragAt: 0 })
   const imgs = useMemo(
     () => (typeof window === 'undefined' ? null : { male: toImg(male), female: toImg(female), ginger: toImg(ginger) }),
     [],
   )
-  const playRef = useRef(playing)
-  const speedRef = useRef(speed)
-  playRef.current = playing
-  speedRef.current = speed
-
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) setPlaying(false)
-  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -165,12 +161,8 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-      if (playRef.current) {
-        sim.current += (dt / 1000) * SPEEDS[speedRef.current].perSec
-        if (sim.current > data.range[1]) sim.current = data.range[0]
-      }
-      const t = sim.current
-      if (ts - lastUi > 120) {
+      const t = Date.now()
+      if (ts - lastUi > 1000) {
         lastUi = ts
         setNow(t)
       }
@@ -366,62 +358,76 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
     const w = whereIs(data, p.name, now)
     const text =
       w.mode === 'fly'
-        ? `✈️ flying ${w.leg.flight ?? ''} ${w.leg.fromCode} → ${w.leg.toCode}, lands ${fmt(w.leg.end)}`
+        ? `✈️ ${w.leg.flight ?? ''} ${w.leg.fromCode}→${w.leg.toCode} · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
         : w.mode === 'away'
-          ? `🏨 layover in ${w.stay.city}, flies home ${fmt(w.stay.end)}`
-          : '🏠 home in Doha'
-    return { p, text }
+          ? `🏨 ${w.stay.city} · 🕘 ${clock(now, w.stay.tz)} local`
+          : `🏠 Doha · 🕘 ${clock(now, 'Asia/Qatar')}`
+    // Next duty: on duty now (signed on, not landed yet), or the countdown to the next sign-on.
+    const mine = data.duties.filter(d => d.person === p.name)
+    const current = mine.find(d => now >= d.signOn && now < d.end)
+    const next = mine.find(d => d.signOn > now)
+    const today = dohaDate(now)
+    const sbToday = data.standby.find(s => s.person === p.name && s.date === today)
+    const sbNext = data.standby.find(s => s.person === p.name && s.date > today && (!next || s.date < dohaDate(next.signOn)))
+    let duty: string
+    if (current) duty = `🧑‍✈️ On duty now · ${current.flight ?? ''} ${current.route}`.replace('  ', ' ')
+    else if (next)
+      duty =
+        `⏱️ Duty in ${countdown(next.signOn - now)} · sign-on ${clock(next.signOn, next.tz)}` +
+        `${next.tz === 'Asia/Qatar' ? '' : ` ${next.where}`}${next.estimated ? ' (est.)' : ''} · ${next.flight ?? ''} ${next.route.replace(' → ', '→')}`
+    else duty = '⏱️ No more duties on the saved roster'
+    if (sbToday) duty = `🟡 On standby today (${sbToday.code}) · ` + duty
+    else if (sbNext) duty += ` · 🟡 standby ${sbNext.date.slice(8)}/${sbNext.date.slice(5, 7)} first`
+    return { p, text, duty }
   })
   const together = data.together.some(w => now >= w.start && now < w.end)
-  const btn: React.CSSProperties = {
-    background: 'rgba(255,255,255,.1)', color: '#F4EDE2', border: '1px solid rgba(255,255,255,.18)',
-    borderRadius: 8, padding: '5px 10px', fontSize: 13, cursor: 'pointer',
-  }
 
   return (
     <div ref={wrapRef} className={wide ? 'cg-wide' : 'cg-narrow'} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', marginBottom: 20, background: '#0B1222', color: '#F4EDE2' }}>
       <canvas
         ref={canvasRef}
-        style={{ width: '100%', height: wide ? height : Math.min(height, 380), display: 'block', touchAction: 'none', cursor: 'grab' }}
+        style={{ width: '100%', height: wide ? height : 400, display: 'block', touchAction: 'none', cursor: 'grab' }}
         aria-label="3D globe showing where each crew member is on their roster"
         role="img"
       />
       <style>{`
-        .cg-top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
-        .cg-bar { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .cg-narrow .cg-top { position: static; flex-direction: column; padding: 12px 14px 4px; pointer-events: auto; }
-        .cg-narrow .cg-bar { position: static; padding: 8px 14px 14px; }
+        .cg-top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+        .cg-bar { position: absolute; left: 12px; right: 12px; bottom: 10px; }
+        .cg-info { font-size: 11.5px; line-height: 1.45; max-width: 380px; text-shadow: 0 1px 3px #000; background: rgba(11,18,34,.45); border-radius: 10px; padding: 7px 9px; }
+        .cg-info .cg-head { font-weight: 700; font-size: 12.5px; }
+        .cg-info .cg-duty { font-size: 10.5px; opacity: .8; }
+        .cg-ginger { background: rgba(11,18,34,.6); border: 1px solid rgba(217,119,87,.45); border-radius: 10px; padding: 7px 9px; max-width: 260px; font-size: 11px; line-height: 1.45; }
+        .cg-live { font-size: 10.5px; opacity: .7; text-shadow: 0 1px 3px #000; }
+        /* Phones: globe first and big; the words go underneath in small print. */
+        .cg-narrow .cg-top { position: static; flex-direction: column; gap: 6px; padding: 8px 12px 0; pointer-events: auto; }
+        .cg-narrow .cg-info { max-width: none; background: none; padding: 0; font-size: 11px; }
+        .cg-narrow .cg-info .cg-head { font-size: 11.5px; }
+        .cg-narrow .cg-info .cg-duty { font-size: 10px; }
+        .cg-narrow .cg-ginger { max-width: none; padding: 5px 8px; font-size: 10.5px; }
+        .cg-narrow .cg-bar { position: static; padding: 6px 12px 10px; }
       `}</style>
       <div className="cg-top">
-        <div style={{ fontSize: 13, lineHeight: 1.5, maxWidth: 420, textShadow: '0 1px 3px #000' }}>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>{fmt(now)} <span style={{ opacity: 0.7, fontWeight: 400 }}>Doha time</span></div>
-          {statuses.map(({ p, text }) => (
-            <div key={p.name}><span style={{ color: p.color, fontWeight: 700 }}>{p.label}</span> {text}</div>
+        <div className="cg-info">
+          <div className="cg-head">{fmt(now)} <span style={{ opacity: 0.7, fontWeight: 400 }}>Doha</span>
+            {data.people.length >= 2 && (
+              <span style={{ fontWeight: 400, color: together ? '#FFB4C8' : '#B9B0A3' }}> · {together ? '❤️ Together' : 'Apart'}</span>
+            )}
+          </div>
+          {statuses.map(({ p, text, duty }) => (
+            <div key={p.name} style={{ marginTop: 3 }}>
+              <div><span style={{ color: p.color, fontWeight: 700 }}>{p.label}</span> {text}</div>
+              <div className="cg-duty">{duty}</div>
+            </div>
           ))}
-          {data.people.length >= 2 && (
-            <div style={{ color: together ? '#FFB4C8' : '#B9B0A3' }}>{together ? '❤️ Together in Doha' : 'Apart right now'}</div>
-          )}
           {data.people.length === 0 && <div>Send a roster to Ginger with the caption &quot;roster&quot; to see your flights here.</div>}
         </div>
-        <div style={{ background: 'rgba(11,18,34,.72)', border: '1px solid rgba(217,119,87,.5)', borderRadius: 12, padding: '10px 12px', maxWidth: 300, fontSize: 12.5, lineHeight: 1.5, backdropFilter: 'blur(4px)' }}>
-          <div style={{ fontWeight: 700, color: '#F0974A', marginBottom: 4 }}>🐱 Ginger · Doha HQ</div>
+        <div className="cg-ginger">
+          <span style={{ fontWeight: 700, color: '#F0974A' }}>🐱 Ginger · Doha HQ</span>
           {data.ginger.map((l, i) => <div key={i}>{l}</div>)}
         </div>
       </div>
       <div className="cg-bar">
-        <button style={btn} onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚ Pause' : '▶ Play'}</button>
-        <button style={btn} onClick={() => setSpeed(s => (s + 1) % SPEEDS.length)}>⏩ {SPEEDS[speed].label}</button>
-        <button style={btn} onClick={() => { sim.current = clamp(Date.now()); setNow(sim.current) }}>Now</button>
-        <input
-          type="range"
-          min={data.range[0]}
-          max={data.range[1]}
-          step={15 * 60_000}
-          value={now}
-          onChange={e => { sim.current = Number(e.target.value); setNow(sim.current) }}
-          style={{ flex: 1, minWidth: 140, accentColor: '#D97757' }}
-          aria-label="Move through the roster month"
-        />
+        <span className="cg-live"><span style={{ color: '#5BD68A' }}>●</span> Live · drag to spin</span>
       </div>
     </div>
   )
