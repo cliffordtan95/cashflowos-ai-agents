@@ -344,7 +344,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
     // 👉 WHO IT WORKS FOR — from jarvis/config.ts (edit that file, not this one).
     // This is CONTEXT ONLY. The rules below are absolute and come after it on
     // purpose, so nothing in the business profile can widen what Jarvis may do.
-    jarvisIdentity() + `TODAY: ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Kuala_Lumpur' })}, Malaysia time). Work out relative dates ("Friday", "next week", "tomorrow") from TODAY and always pass due dates as YYYY-MM-DD. ` +
+    jarvisIdentity() + `TODAY: ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Kuala_Lumpur' })}, Malaysia time). Next 7 days: ${Array.from({ length: 7 }, (_, i) => new Date(Date.now() + (i + 1) * 86_400_000)).map(d => d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Asia/Kuala_Lumpur' }) + ' ' + d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })).join(', ')}. Look up weekdays in this list instead of counting. Work out relative dates ("Friday", "next week", "tomorrow") from TODAY and always pass due dates as YYYY-MM-DD. ` +
     `You have READ tools (cash, funnel/pipeline, leads, invoices/owed, tasks, content, follow-ups, ` +
     `triage) and ACTION tools that DO things. Chain tools when useful (e.g. who_to_followup → ` +
     `draft_followup; or find an invoice → mark_invoice_paid). Keep replies short. Telegram formatting: ` +
