@@ -9,6 +9,8 @@ import {
 } from '@/lib/layover-weather'
 import { describe, packingTip, type DayForecast } from '@/lib/weather'
 import Stat from '@/app/_components/Stat'
+import CrewGlobe from '@/app/_components/CrewGlobe'
+import { globeData } from '@/lib/globe'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,6 +90,8 @@ export default async function Trips() {
         Each roster side by side, when you&apos;re both in Doha, and the weather where you&apos;re going. Send a roster to
         Ginger with the caption &quot;roster&quot; (or &quot;wife roster&quot; for hers). All times are Doha time.
       </p>
+
+      <CrewGlobe data={globeData(all)} />
 
       <div className="grid">
         {people.map((p, i) => (
