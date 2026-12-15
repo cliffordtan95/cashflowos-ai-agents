@@ -2,6 +2,8 @@ import { getRecords, getFunnel, rm } from '@/lib/records'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import FunnelBar from '@/app/_components/FunnelBar'
 import Stat from '@/app/_components/Stat'
+import CrewGlobe from '@/app/_components/CrewGlobe'
+import { globeData } from '@/lib/globe'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +39,9 @@ export default async function Dashboard() {
     <>
       <h1 className="ph">Dashboard</h1>
       <p className="cap">The river, the money, and what needs your YES.</p>
+
+      {/* Hero — both rosters playing on a globe, Ginger minding things from Doha */}
+      <CrewGlobe data={globeData(rows)} />
 
       {/* Row 1 — the funnel (whole-business river) */}
       <FunnelBar funnel={funnel} />
