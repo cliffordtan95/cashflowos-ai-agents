@@ -28,7 +28,7 @@ import { logRun } from '@/lib/runs'; import { WEATHER_TOOLS, WEATHER_TOOL_NAMES,
 // safely without doing anything. No YES = no action.
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60 // the approve path files rows; give it headroom
+export const maxDuration = 300 // roster photos can take 1-2 min to read (runs in after())
 
 // Who may talk to this bot. FAIL CLOSED: an empty allowlist = "not set up yet" =
 // nobody is authorized, forcing you to add your own Telegram id first.
