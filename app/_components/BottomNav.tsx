@@ -8,7 +8,7 @@ import MoreSheet, { type MoreTab } from './MoreSheet'
 //    "More" button that opens the slide-up sheet with everything else, so all
 //    10 sections stay reachable on a phone. Keep this in sync with Nav.tsx.
 const PRIMARY = [
-  { href: '/', label: 'Dashboard', ico: '🏠' },
+  { href: '/', label: 'Home', ico: '🌍' },
   { href: '/cash-in', label: 'Cash In', ico: '💰' },
   { href: '/cash-out', label: 'Cash Out', ico: '🧾' },
   { href: '/approvals', label: 'Approvals', ico: '🙋' },
@@ -16,6 +16,7 @@ const PRIMARY = [
 
 // Everything not on the bottom bar lives in the More sheet.
 const MORE: MoreTab[] = [
+  { href: '/dashboard', label: 'Dashboard', ico: '📊' },
   { href: '/leads', label: 'Leads', ico: '🧲' },
   { href: '/customers', label: 'Customers', ico: '🧑‍🤝‍🧑' },
   { href: '/content', label: 'Content', ico: '📣' },
@@ -31,6 +32,10 @@ export default function BottomNav({ crew }: { crew?: boolean }) {
   if (crew) {
     return (
       <nav className="bottomnav">
+        <Link href="/" className={path === '/' ? 'active' : ''}>
+          <span className="ico" aria-hidden="true">🌍</span>
+          Home
+        </Link>
         <Link href="/trips" className={path === '/trips' ? 'active' : ''}>
           <span className="ico" aria-hidden="true">✈️</span>
           Trips
