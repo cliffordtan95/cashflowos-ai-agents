@@ -364,7 +364,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
     (recent ? `Recent conversation:\n${recent}` : '')
 
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: text }]
-  let answer = 'Sorry, I hit a snag. Check your ANTHROPIC_API_KEY has credit, then try again.'
+  let answer = 'Sorry, I hit a snag. Please try again in a moment.'
 
   try {
     const anthropic = new Anthropic({ apiKey })
@@ -411,7 +411,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
         toolUses.map(async t => {
           const out = ACTION_TOOL_NAMES.has(t.name)
             ? await runBotAction(t.name, t.input, { chatId, thresholdRM: threshold(), rows })
-            : runBotTool(t.name, t.input, rows)
+            : runBotTool(t.name, t.input, rows); if (ACTION_TOOL_NAMES.has(t.name)) { const note = (() => { try { const j = JSON.parse(out); return j.status === 'proposed' ? '👆 Tap ✅ Approve above to confirm.' : j.undo ? `Done ✅ ${j.undo} if you need to undo it.` : j.status === 'filed' ? 'Filed ✅' : '' } catch { return '' } })(); if (note) answer = note }
           return {
             type: 'tool_result' as const,
             tool_use_id: t.id,
@@ -422,7 +422,7 @@ async function answerWithTools(chatId: number, text: string, apiKey: string): Pr
       messages.push({ role: 'user', content: toolResults })
     }
   } catch (e) {
-    console.error('[CFO] Jarvis tool loop error:', e)
+    console.error('[CFO] Jarvis tool loop error:', e); if (/credit|billing|authentication|invalid x-api-key|401|403/i.test(String((e as any)?.message ?? e))) answer = 'Sorry, Claude refused the request. Check your ANTHROPIC_API_KEY and its credit, then try again.'
   }
   return answer
 }
