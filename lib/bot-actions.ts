@@ -74,14 +74,18 @@ export const BOT_ACTION_TOOLS = [
   {
     name: 'log_cash_in',
     description:
-      'Record money coming IN / an invoice raised. Because it changes the money picture it always ' +
-      'asks first (🟡 Approve). Use for "log RM5000 from Koochester", "invoice ABC 3200".',
+      'Record NEW money coming IN, or a NEW amount someone owes the owner. Always asks first (🟡 Approve). ' +
+      'Set received=true when the money has already arrived ("X paid me RM50", "got RM5000 from Y"), and ' +
+      'received=false for money still owed ("X owes me RM57", "invoice ABC 3200"). Call once PER person. ' +
+      'If someone is paying back / returning / settling money they ALREADY owed, use mark_invoice_paid instead ' +
+      '(this tool will also redirect to it automatically when it finds a matching unpaid entry).',
     input_schema: {
       type: 'object' as const,
       properties: {
         source: { type: 'string', description: 'Who it is from / what it is for.' },
         amount: { type: 'number', description: 'Amount in RM.' },
-        customer: { type: 'string', description: 'Optional customer name.' },
+        customer: { type: 'string', description: 'Optional customer / person name.' },
+        received: { type: 'boolean', description: 'true = the money is already in hand (paid); false = still owed. Default false.' },
       },
       required: ['source', 'amount'],
     },
@@ -89,9 +93,10 @@ export const BOT_ACTION_TOOLS = [
   {
     name: 'mark_invoice_paid',
     description:
-      'Mark an existing unpaid invoice (cash_in) as PAID. Money truth → asks first (🟡 Approve). ' +
-      'Give the customer name or invoice title; if it is unclear which one, I will list the matches. ' +
-      'Use for "mark Angela\'s invoice paid", "the ABC invoice is settled".',
+      'Mark an existing unpaid Money In entry (an invoice, or money someone owes the owner) as PAID / collected. ' +
+      'Money truth → asks first (🟡 Approve). Call once PER person, with just their name. ' +
+      'Use for "mark Angela\'s invoice paid", "the ABC invoice is settled", "Austin paid me back", ' +
+      '"Jenny returned the RM57", "they all returned me" (one call for each person who owed).',
     input_schema: {
       type: 'object' as const,
       properties: {
@@ -219,23 +224,41 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       const amount = Number(input?.amount)
       const source = String(input?.source || '').trim()
       if (!Number.isFinite(amount) || amount <= 0) return JSON.stringify({ status: 'error', message: 'I need a positive amount.' })
+      const received = input?.received === true
+      const who = String(input?.customer || source).trim()
+      // Money that arrived from someone who already owes the same amount = they're
+      // paying it back. Mark that entry collected instead of adding a duplicate.
+      if (received && who) {
+        const owed = matchRows(rows, 'cash_in', who, true)
+          .filter(r => Math.abs(Number(r.amount) - amount) < 0.01)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        if (owed.length) return runBotAction('mark_invoice_paid', { invoice: who, record_id: owed[0].id }, ctx)
+      }
       const row = await proposeAndNotify({
         agentKey: 'log-cash-in',
         idempotencyKey: randomUUID(),
-        payload: { op: 'insert', category: 'cash_in', title: source || 'Income', amount, status: 'pending', meta: { customer: input?.customer || undefined } },
+        payload: { op: 'insert', category: 'cash_in', title: source || 'Income', amount, status: received ? 'paid' : 'pending', meta: { customer: input?.customer || undefined } },
         chatId,
-        text: `💰 Log income <b>${rm(amount)}</b>${source ? ` from ${source}` : ''}? (Approve to add to Cash In.)`,
+        text: received
+          ? `💰 Log <b>${rm(amount)}</b> received${source ? ` from ${source}` : ''}? (Approve to add to Cash In as collected.)`
+          : `💰 Log <b>${rm(amount)}</b> owed${source ? ` by ${source}` : ''}? (Approve to add to Cash In as waiting.)`,
       })
       return JSON.stringify(
         row
-          ? { status: 'proposed', zone: 'yellow', sent_buttons: true, tell_user: `Proposed ${rm(amount)} income — buttons sent. Tell them to tap ✅.` }
+          ? { status: 'proposed', zone: 'yellow', sent_buttons: true, tell_user: `Proposed ${rm(amount)} ${received ? 'received' : 'owed'} — buttons sent. Tell them to tap ✅.` }
           : { status: 'noop', message: 'Already proposed.' },
       )
     }
 
     // ---- 🟡 mark_invoice_paid — resolve, then ask first. ----
     if (name === 'mark_invoice_paid') {
-      const matches = matchRows(rows, 'cash_in', String(input?.invoice || ''), true)
+      let matches = matchRows(rows, 'cash_in', String(input?.invoice || ''), true)
+      if (input?.record_id) matches = matches.filter(r => r.id === input.record_id)
+      // Several open entries for the same person and amount are duplicates of one
+      // debt: settle the oldest rather than asking "which one?".
+      if (matches.length > 1 && matches.every(r => Number(r.amount) === Number(matches[0].amount))) {
+        matches = [...matches].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(0, 1)
+      }
       if (matches.length === 0) return JSON.stringify({ status: 'not_found', message: `No unpaid invoice matching "${input?.invoice}".` })
       if (matches.length > 1) {
         return JSON.stringify({ status: 'ambiguous', message: 'Which one?', candidates: matches.slice(0, 5).map(r => ({ id: r.id, title: r.title, who: r.meta?.customer || null, amount: rm(r.amount) })) })
@@ -246,7 +269,7 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
         idempotencyKey: randomUUID(),
         payload: { op: 'update', record_id: inv.id, status: 'paid' },
         chatId,
-        text: `💰 Mark <b>${inv.title}</b> (${rm(inv.amount)}) as <b>PAID</b>? (Approve to confirm.)`,
+        text: `💰 Mark <b>${inv.title}</b> (${rm(inv.amount)}) as <b>PAID / collected</b>? (Approve to confirm.)`,
       })
       return JSON.stringify(
         row
