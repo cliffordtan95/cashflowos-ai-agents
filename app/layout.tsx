@@ -4,6 +4,7 @@ import Nav from './_components/Nav'
 import BottomNav from './_components/BottomNav'
 import ConnStatus from './_components/ConnStatus'
 import { getPendingCount } from '@/lib/records'
+import { getRole } from '@/lib/role'
 
 export const metadata: Metadata = {
   title: 'Ginger',
@@ -20,7 +21,9 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const pending = await getPendingCount()
+  // A crew login (e.g. a spouse) sees the Trips page only: no money, no counts.
+  const crew = (await getRole()) === 'crew'
+  const pending = crew ? 0 : await getPendingCount()
   return (
     <html lang="en">
       <body>
@@ -28,13 +31,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {/* Desktop sidebar — hidden on phones (BottomNav takes over ≤768px). */}
           <aside className="side">
             <div className="brand"><span className="logo" aria-hidden="true">🤖</span> Ginger</div>
-            <Nav pendingCount={pending} />
-            <p className="hint">One <code>records</code> table behind every tab. Your robots live in <code>agents/</code>.</p>
+            <Nav pendingCount={pending} crew={crew} />
+            {!crew && <p className="hint">One <code>records</code> table behind every tab. Your robots live in <code>agents/</code>.</p>}
           </aside>
-          <main className="main"><ConnStatus />{children}</main>
+          <main className="main">{!crew && <ConnStatus />}{children}</main>
         </div>
         {/* Phone bottom bar — hidden on desktop. */}
-        <BottomNav />
+        <BottomNav crew={crew} />
       </body>
     </html>
   )
