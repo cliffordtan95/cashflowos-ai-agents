@@ -35,7 +35,7 @@ export const AGENTS: AgentMeta[] = [
   },
   {
     key: 'jarvis',
-    label: 'Jarvis',
+    label: 'Ginger (Telegram bot)',
     emoji: '🤖',
     autonomyNote: 'Read-only Q&A over your numbers on Telegram. Answers only — never acts on money.',
   },
