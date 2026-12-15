@@ -601,6 +601,17 @@ export const WEATHER_TOOLS = [
     },
   },
   {
+    name: 'roster_schedule',
+    description:
+      'Upcoming flights/trips from the saved rosters, including turnarounds, with exact Doha departure and ' +
+      'return times and flight numbers. Use for "where am I flying next", "where is X on Friday", "my schedule". ' +
+      'Optional person filter. Reply in Telegram HTML, never ** markdown.',
+    input_schema: {
+      type: 'object',
+      properties: { person: { type: 'string', description: 'Optional crew member name to filter.' } },
+    },
+  },
+  {
     name: 'doha_together',
     description:
       'When everyone with a saved roster (e.g. a couple who are both crew) is on the ground in Doha at the same ' +
@@ -653,6 +664,29 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
         }),
       )
       return JSON.stringify({ status: 'ok', trips: out })
+    }
+    if (name === 'roster_schedule') {
+      const who = clean(input?.person, 30).toLowerCase()
+      const now = Date.now()
+      let trips = rows
+        .filter(r => r.category === 'trip' && r.meta?.person)
+        .filter(r => (r.meta?.return_doh ? dohaMs(r.meta.return_doh) : dohaMs(`${r.meta?.depart_date ?? r.due_date}T23:59`)) > now)
+        .sort((a, b) => String(a.meta?.leave_doh ?? a.due_date).localeCompare(String(b.meta?.leave_doh ?? b.due_date)))
+      if (who) trips = trips.filter(r => String(r.meta?.person ?? '').toLowerCase().includes(who))
+      if (!trips.length) return JSON.stringify({ status: 'none', message: 'No upcoming trips in the saved rosters.' })
+      return JSON.stringify({
+        status: 'ok',
+        now: fmtWhen(now),
+        times_are: 'Doha local time',
+        trips: trips.slice(0, 12).map(r => ({
+          person: r.meta.person,
+          where: `${r.meta.city} (${r.meta.iata})`,
+          type: r.status,
+          leaves_doha: r.meta.leave_doh ? fmtWhen(dohaMs(r.meta.leave_doh)) : 'already away',
+          back_in_doha: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh)) : 'after this roster',
+          flights: [r.meta.flight_out, r.meta.flight_back].filter(Boolean).join(' / ') || null,
+        })),
+      })
     }
     if (name === 'doha_together') {
       const tg = upcomingTogether(rows)
