@@ -10,7 +10,8 @@ import {
 import { describe, packingTip, type DayForecast } from '@/lib/weather'
 import Stat from '@/app/_components/Stat'
 import CrewGlobe from '@/app/_components/CrewGlobe'
-import { globeData } from '@/lib/globe'
+import { globeData, personLabel } from '@/lib/globe'
+import { getRole } from '@/lib/role'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,8 +22,6 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 const fmtD = (iso?: string) =>
   iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
 const fmtDT = (s?: string | null) => (s ? fmtWhen(Date.parse(`${s}:00+03:00`)) : '—')
-const label = (p: { person: string; role: string | null }, i: number) =>
-  p.role ? `${p.person} (${p.role})` : i === 0 ? `${p.person} (you)` : p.person
 
 const h2: CSSProperties = { fontSize: '1.1rem', marginTop: '1.75rem', marginBottom: '.6rem' }
 const card: CSSProperties = {
@@ -48,7 +47,9 @@ function Weather({ days, turnaround }: { days: DayForecast[]; turnaround: boolea
 export default async function Trips() {
   const today = todayISO()
   const all = await getRecords()
+  const crew = (await getRole()) === 'crew'
   const people = rosterPeople(all)
+  const label = (p: { person: string; role: string | null }, i: number) => personLabel(p, i, crew, people)
   const away = awaySpans(all)
   const together = upcomingTogether(all)
   const plans = together.windows.map(w => planWindow(w, all))
@@ -91,7 +92,7 @@ export default async function Trips() {
         Ginger with the caption &quot;roster&quot; (or &quot;wife roster&quot; for hers). All times are Doha time.
       </p>
 
-      <CrewGlobe data={globeData(all)} />
+      <CrewGlobe data={await globeData(all, { crew })} />
 
       <div className="grid">
         {people.map((p, i) => (
