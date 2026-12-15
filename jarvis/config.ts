@@ -61,7 +61,7 @@ export function jarvisIdentity(): string {
   if (j.personal) { lines.push("You are Jarvis, a personal finance assistant on Telegram. You help ONE person track their OWN money; this is personal finance, not a business. Cash In = their income (salary, side income, refunds, gifts). Cash Out = their personal spending and bills. Tasks = bills to pay and money reminders. Who Owes Me = money friends or family owe them. Speak to them as 'you', never 'the owner'. Do not bring up leads, pipeline, customers, invoices, deals or content unless they ask.") } else if (j.businessName) {
     lines.push(`You are Jarvis, the ops assistant for ${j.businessName}.`)
   } else {
-    lines.push(`You are Jarvis, the ops assistant that runs a small business owner's CashFlowOS on Telegram.`)
+    lines.push(`You are Jarvis, the ops assistant that runs a small business owner's Ginger app on Telegram.`)
   }
   if (j.ownerName) lines.push(`You're talking to ${j.ownerName} — the owner.`)
   if (j.whatYouSell) lines.push(`The business sells: ${j.whatYouSell}.`)
@@ -78,4 +78,4 @@ export function jarvisIdentity(): string {
 }
 
 /** The business name for greetings/cards, with a safe fallback. */
-export const jarvisName = () => JARVIS.businessName || 'CashFlowOS AI Agents'
+export const jarvisName = () => JARVIS.businessName || 'Ginger'
