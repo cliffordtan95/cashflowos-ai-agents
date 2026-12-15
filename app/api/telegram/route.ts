@@ -16,7 +16,7 @@ import { readImage, type VisionResult } from '@/lib/vision'
 import { BOT_TOOLS, runBotTool } from '@/lib/bot-tools'
 import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-actions'
 import { SCHEDULED } from '@/agents/registry'
-import { jarvisIdentity, jarvisName } from '@/jarvis/config'
+import { JARVIS, jarvisIdentity, jarvisName } from '@/jarvis/config'
 import { logRun } from '@/lib/runs'
 
 // 🔒 Don't edit — this keeps your robot safe.
@@ -62,7 +62,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024 // ~8 MB — reject bigger BEFORE downloa
 
 // The /start + /help capability card. Mirrors the read tools (bot-tools.ts) and the
 // action tools (bot-actions.ts) so the owner knows what to ask. Telegram HTML.
-const HELP_CARD =
+const HELP_CARD = JARVIS.personal ? ['🤖 <b>Jarvis</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent RM32 on Grab", "got salary RM4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
   `🤖 <b>${jarvisName()}</b> — I run your business from your records. Ask me anything:\n\n` +
   `💰 <b>Money</b> — "cash in this week?" · "who owes me?" · "overdue invoices?"\n` +
   `🏞️ <b>Pipeline</b> — "open leads?" · "pipeline value?" · "pending vs won?"\n` +
