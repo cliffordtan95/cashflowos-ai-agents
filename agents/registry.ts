@@ -39,7 +39,7 @@ export const AGENTS: AgentMeta[] = [
     emoji: '🤖',
     autonomyNote: 'Read-only Q&A over your numbers on Telegram. Answers only — never acts on money.',
   },
-  // ---- Gallery placeholders (fill from agents/gallery/*.md; all DRAFT-only) ----
+  { key: 'layover-weather', label: 'Layover Weather', emoji: '🌤️', autonomyNote: '🟢 Reads your roster (send it to the bot with the caption "roster") and forecasts the weather at each layover. Read-only.' },  // ---- Gallery placeholders (fill from agents/gallery/*.md; all DRAFT-only) ----
   {
     key: 'overdue-invoice',
     label: 'Overdue-Invoice Chaser',
