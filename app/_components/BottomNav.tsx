@@ -24,9 +24,20 @@ const MORE: MoreTab[] = [
   { href: '/vault', label: 'Vault', ico: '🗄️' },
 ]
 
-export default function BottomNav() {
+export default function BottomNav({ crew }: { crew?: boolean }) {
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
+  // A crew login (e.g. a spouse) only has Trips, so the bar is just that.
+  if (crew) {
+    return (
+      <nav className="bottomnav">
+        <Link href="/trips" className={path === '/trips' ? 'active' : ''}>
+          <span className="ico" aria-hidden="true">✈️</span>
+          Trips
+        </Link>
+      </nav>
+    )
+  }
   const moreActive = MORE.some(t => t.href === path)
   return (
     <>
