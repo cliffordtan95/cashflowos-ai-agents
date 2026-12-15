@@ -78,6 +78,18 @@ export async function sendMessage(chatId: string | number, text: string) {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     console.error('[CFO] Telegram sendMessage failed:', body.description || res.status)
+    // A stray "<...>" in a reply makes Telegram reject the whole message. Resend it
+    // as plain text (formatting tags removed) so the user still gets an answer.
+    if (String(body.description || '').includes("can't parse entities")) {
+      const plain = text
+        .replace(/<\/?(b|i|u|s|code|pre|a)(\s[^>]*)?>/gi, '')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: plain }),
+      }).catch(e => console.error('[CFO] plain-text resend failed:', e))
+    }
   }
 }
 
