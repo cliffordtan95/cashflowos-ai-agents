@@ -1,129 +1,267 @@
-// ✈️ Trips — everyone's layovers from their rosters, the weather there, and when
-// you're all in Doha together. Reads category 'trip' + 'roster' rows (written by
-// the Layover Weather agent).
-import { getRecords, todayISO } from '@/lib/records'
-import { tripForecast, upcomingTogether, fmtHours } from '@/lib/layover-weather'
-import { describe, packingTip } from '@/lib/weather'
-import Empty from '@/app/_components/Empty'
+// ✈️ Trips — each crew member's roster side by side, when you're both in Doha
+// (with full days and a suggested sleep plan), and the weather at every layover.
+// Reads category 'trip' + 'roster' rows (written by the Layover Weather agent).
+import type { CSSProperties } from 'react'
+import { getRecords, todayISO, type Rec } from '@/lib/records'
+import {
+  tripForecast, upcomingTogether, planWindow, awaySpans, rosterPeople,
+  fmtHours, fmtWhen, fmtTime, fmtSleep, fmtDay,
+} from '@/lib/layover-weather'
+import { describe, packingTip, type DayForecast } from '@/lib/weather'
 import Stat from '@/app/_components/Stat'
 
 export const dynamic = 'force-dynamic'
 
-const fmt = (iso?: string) =>
-  iso
-    ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-    : '—'
-const fmtWhen = (ms: number) =>
-  new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
+const HOUR = 3_600_000
+const PERSON_COLOURS = ['#6E96C4', '#C27BA0', '#8A6BB0', '#B6802A']
+const dayStart = (iso: string) => Date.parse(`${iso}T00:00:00+03:00`)
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+const fmtD = (iso?: string) =>
+  iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
+const fmtDT = (s?: string | null) => (s ? fmtWhen(Date.parse(`${s}:00+03:00`)) : '—')
+const label = (p: { person: string; role: string | null }, i: number) =>
+  p.role ? `${p.person} (${p.role})` : i === 0 ? `${p.person} (you)` : p.person
+
+const h2: CSSProperties = { fontSize: '1.1rem', marginTop: '1.75rem', marginBottom: '.6rem' }
+const card: CSSProperties = {
+  background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13, padding: '14px 16px', marginBottom: 12,
+}
+const soft: CSSProperties = { color: 'var(--ink-soft)', fontSize: 13 }
+
+function Weather({ days, turnaround }: { days: DayForecast[]; turnaround: boolean }) {
+  if (turnaround) return <>Turnaround</>
+  if (!days.length) return <>Forecast closer to the date</>
+  return (
+    <>
+      {days.map(d => (
+        <div key={d.date}>
+          {fmtD(d.date)}: {describe(d.code).icon} {d.min}–{d.max}°C{d.rain !== null ? ` · rain ${d.rain}%` : ''}
+        </div>
+      ))}
+      <div style={{ opacity: 0.75 }}>{packingTip(days)}</div>
+    </>
+  )
+}
 
 export default async function Trips() {
   const today = todayISO()
   const all = await getRecords()
-  const rows = all
-    .filter(r => r.category === 'trip')
-    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
-  const upcoming = rows.filter(r => String(r.meta?.depart_date ?? r.due_date) >= today)
-  const multi = new Set(rows.map(r => r.meta?.person ?? '')).size > 1
-  const forecasts = await Promise.all(upcoming.map(r => (r.status === 'turnaround' ? [] : tripForecast(r))))
+  const people = rosterPeople(all)
+  const away = awaySpans(all)
   const together = upcomingTogether(all)
+  const plans = together.windows.map(w => planWindow(w, all))
+  const fullDays = new Set(plans.flatMap(p => p.fullDays))
+
+  const trips = all
+    .filter(r => r.category === 'trip' && String(r.meta?.depart_date ?? r.due_date) >= today)
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+  const forecasts = new Map<number, DayForecast[]>(
+    await Promise.all(trips.map(async r => [r.id, r.status === 'turnaround' ? [] : await tripForecast(r)] as [number, DayForecast[]])),
+  )
+  const byPerson = (p: string | null) => trips.filter(r => (r.meta?.person ?? null) === p)
+  const unassigned = byPerson(null)
+
+  // At a glance: today → the end of the latest roster.
+  const lastDay = people.reduce((m, p) => (p.end > m ? p.end : m), today)
+  const days: string[] = []
+  for (let d = today; d <= lastDay && days.length < 62; d = addDays(d, 1)) days.push(d)
+  const awayOn = (person: string, d: string) => {
+    const s = dayStart(d), e = s + 24 * HOUR
+    let hours = 0, iata = ''
+    for (const a of away.get(person) ?? []) {
+      const o = Math.min(e, a.end) - Math.max(s, a.start)
+      if (o > 0) { hours += o / HOUR; iata = iata || a.iata }
+    }
+    return { hours, iata }
+  }
+  const togetherOn = (d: string) => {
+    const s = dayStart(d), e = s + 24 * HOUR
+    return together.windows.reduce((n, w) => n + Math.max(0, Math.min(e, w.end) - Math.max(s, w.start)), 0) / HOUR
+  }
+  const cell: CSSProperties = { padding: '6px 4px', textAlign: 'center', fontSize: 11, minWidth: 38, borderBottom: '1px solid var(--line)' }
+  const sticky: CSSProperties = { ...cell, position: 'sticky', left: 0, background: 'var(--card)', textAlign: 'left', minWidth: 96, fontWeight: 600 }
 
   return (
     <>
       <h1 className="ph">Trips ✈️</h1>
       <p className="cap">
-        Layovers from your rosters, the weather there, and when you&apos;re both in Doha. Send a roster to the bot with
-        the caption &quot;roster&quot; (or &quot;roster &lt;name&gt;&quot; for someone else).
+        Each roster side by side, when you&apos;re both in Doha, and the weather where you&apos;re going. Send a roster to
+        Ginger with the caption &quot;roster&quot; (or &quot;wife roster&quot; for hers). All times are Doha time.
       </p>
 
       <div className="grid">
-        <Stat label="Upcoming" value={upcoming.length} />
-        <Stat label="Layovers" value={upcoming.filter(r => r.status !== 'turnaround').length} />
-        <Stat label="Together in Doha" value={together.windows.length} />
+        {people.map((p, i) => (
+          <Stat key={p.person} label={`${label(p, i)} · trips`} value={byPerson(p.person).length} />
+        ))}
+        {people.length >= 2 && <Stat label="Times together in Doha" value={together.windows.length} />}
+        {people.length >= 2 && <Stat label="Full days together" value={fullDays.size} />}
       </div>
 
-      {together.people.length >= 2 && (
+      {people.length > 0 && days.length > 1 && (
         <>
-          <h2 className="ph" style={{ fontSize: '1.1rem', marginTop: '1.5rem' }}>
-            Together in Doha 🏠 ({together.people.join(' & ')})
-          </h2>
-          {together.windows.length === 0 ? (
-            <p className="cap">No overlap in the saved rosters.</p>
-          ) : (
-            <table className="tbl">
+          <h2 className="ph" style={h2}>At a glance 🗓️</h2>
+          <p style={soft}>
+            Airport code = away that day (faded = part of the day) · 🏠 = home all day · ❤️ = full day together (10+ waking
+            hours at home, 8am–10pm) · a number = hours together that day.
+          </p>
+          <div style={{ overflowX: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13 }}>
+            <table style={{ borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th>From (Doha time)</th>
-                  <th>Until</th>
-                  <th>Hours</th>
-                  <th>Note</th>
+                  <th style={sticky} />
+                  {days.map(d => (
+                    <th key={d} style={{ ...cell, fontWeight: 600, color: 'var(--ink-soft)' }}>
+                      {fmtD(d).split(' ')[0]}
+                      <br />
+                      {Number(d.slice(8))}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {together.windows.map(w => (
-                  <tr key={w.start}>
-                    <td data-label="From">{fmtWhen(w.start)}</td>
-                    <td data-label="Until">{w.rosterEnd ? `end of roster (${fmtWhen(w.end)})` : fmtWhen(w.end)}</td>
-                    <td data-label="Hours">{fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}</td>
-                    <td data-label="Note">{w.standby.length ? `⚠️ standby: ${w.standby.join(', ')}` : '—'}</td>
+                {people.map((p, i) => (
+                  <tr key={p.person}>
+                    <td style={{ ...sticky, color: PERSON_COLOURS[i % 4] }}>{label(p, i)}</td>
+                    {days.map(d => {
+                      if (d < p.start || d > p.end) return <td key={d} style={{ ...cell, color: 'var(--ink-faint)' }}>·</td>
+                      const a = awayOn(p.person, d)
+                      if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
+                      return (
+                        <td
+                          key={d}
+                          style={{ ...cell, fontWeight: 700, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: a.hours >= 23 ? 1 : 0.55 }}
+                        >
+                          {a.iata}
+                        </td>
+                      )
+                    })}
                   </tr>
                 ))}
+                {people.length >= 2 && (
+                  <tr>
+                    <td style={sticky}>Together</td>
+                    {days.map(d => {
+                      const h = togetherOn(d)
+                      return (
+                        <td key={d} style={{ ...cell, fontWeight: 600, background: fullDays.has(d) ? 'var(--clay-tint)' : undefined }}>
+                          {fullDays.has(d) ? '❤️' : h >= 1 ? `${Math.round(h)}h` : ''}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )}
               </tbody>
             </table>
+          </div>
+        </>
+      )}
+
+      {people.length >= 2 && (
+        <>
+          <h2 className="ph" style={h2}>Together in Doha 🏠</h2>
+          {together.windows.length === 0 ? (
+            <p className="cap">No overlap in the saved rosters.</p>
+          ) : (
+            <>
+              <p style={soft}>
+                Suggested sleep: home 1h after landing, up 2h before sign-on, nights 23:00–07:00, a 4h nap before a night
+                flight, a 5h recovery sleep after a night landing. Rules of thumb, not company rules.
+              </p>
+              {together.windows.map((w, i) => {
+                const p = plans[i]
+                return (
+                  <div key={w.start} style={card}>
+                    <div style={{ fontWeight: 700 }}>
+                      {fmtWhen(w.start)} → {w.rosterEnd ? `end of roster (${fmtWhen(w.end)})` : fmtWhen(w.end)}
+                      <span style={{ color: 'var(--clay-deep)' }}> · {fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}</span>
+                    </div>
+                    <div style={soft}>
+                      {p.arrivedBy ? `${p.arrivedBy} lands ${fmtTime(w.start)}` : 'From the start of the roster'}
+                      {p.leavesBy
+                        ? ` · ${p.leavesBy} takes off ${fmtTime(w.end)}, signs on ${p.signOn ? fmtTime(p.signOn) : '—'}${p.signOnEstimated ? ' (est.)' : ''}`
+                        : ''}
+                    </div>
+                    <div style={{ marginTop: 8 }}>
+                      ⏰ Awake together at home: <b>{fmtHours(p.awakeHours)}</b>
+                      {p.fullDays.length > 0 && (
+                        <>
+                          {' '}· ❤️ Full day{p.fullDays.length > 1 ? 's' : ''}: <b>{p.fullDays.map(fmtDay).join(', ')}</b>
+                        </>
+                      )}
+                    </div>
+                    {p.sleep.length > 0 && (
+                      <div style={{ marginTop: 6 }}>
+                        😴 Sleep:
+                        <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
+                          {p.sleep.map(b => (
+                            <li key={b.start}>
+                              {fmtSleep(b)} · {b.label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {w.standby.length > 0 && <div style={{ marginTop: 6 }}>⚠️ Standby (could be called out): {w.standby.join(', ')}</div>}
+                  </div>
+                )
+              })}
+            </>
           )}
         </>
       )}
 
-      <h2 className="ph" style={{ fontSize: '1.1rem', marginTop: '1.5rem' }}>Layovers 🌤️</h2>
-      {upcoming.length === 0 ? (
-        <Empty label="upcoming trips" />
-      ) : (
-        <table className="tbl">
-          <thead>
-            <tr>
-              {multi && <th>Who</th>}
-              <th>Where</th>
-              <th>Dates</th>
-              <th>Flights</th>
-              <th>Weather</th>
-            </tr>
-          </thead>
-          <tbody>
-            {upcoming.map((r, i) => {
-              const days = forecasts[i]
-              return (
-                <tr key={r.id}>
-                  {multi && <td data-label="Who">{r.meta?.person ?? '—'}</td>}
-                  <td data-label="Where">{r.title}</td>
-                  <td data-label="Dates">
-                    {fmt(r.meta?.arrive_date)}
-                    {r.meta?.depart_date !== r.meta?.arrive_date ? ` – ${fmt(r.meta?.depart_date)}` : ''}
-                  </td>
-                  <td data-label="Flights">
-                    {[r.meta?.flight_out, r.meta?.flight_back].filter(Boolean).join(' / ') || '—'}
-                  </td>
-                  <td data-label="Weather">
-                    {r.status === 'turnaround' ? (
-                      'Turnaround'
-                    ) : days.length === 0 ? (
-                      'Forecast closer to the date'
-                    ) : (
-                      <>
-                        {days.map(d => (
-                          <div key={d.date}>
-                            {fmt(d.date)}: {describe(d.code).icon} {d.min}–{d.max}°C
-                            {d.rain !== null ? ` · rain ${d.rain}%` : ''}
-                          </div>
-                        ))}
-                        <div style={{ opacity: 0.75 }}>{packingTip(days)}</div>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      {people.map((p, i) => (
+        <section key={p.person}>
+          <h2 className="ph" style={{ ...h2, color: PERSON_COLOURS[i % 4] }}>
+            {label(p, i)} · roster ✈️
+          </h2>
+          <p style={soft}>
+            {fmtD(p.start)} – {fmtD(p.end)}
+          </p>
+          <TripTable rows={byPerson(p.person)} forecasts={forecasts} />
+        </section>
+      ))}
+
+      {unassigned.length > 0 && (
+        <section>
+          <h2 className="ph" style={h2}>Other trips</h2>
+          <TripTable rows={unassigned} forecasts={forecasts} />
+        </section>
+      )}
+
+      {people.length === 0 && unassigned.length === 0 && (
+        <p className="cap">No trips yet. Send a roster to Ginger with the caption &quot;roster&quot;.</p>
       )}
     </>
+  )
+}
+
+function TripTable({ rows, forecasts }: { rows: Rec[]; forecasts: Map<number, DayForecast[]> }) {
+  if (!rows.length) return <p className="cap">No upcoming trips.</p>
+  return (
+    <table className="tbl">
+      <thead>
+        <tr>
+          <th>Where</th>
+          <th>Leaves Doha</th>
+          <th>Back in Doha</th>
+          <th>Flights</th>
+          <th>Weather</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(r => (
+          <tr key={r.id}>
+            <td data-label="Where">{r.title}</td>
+            <td data-label="Leaves Doha">{r.meta?.leave_doh ? fmtDT(r.meta.leave_doh) : fmtD(r.meta?.arrive_date)}</td>
+            <td data-label="Back in Doha">{r.meta?.return_doh ? fmtDT(r.meta.return_doh) : fmtD(r.meta?.depart_date)}</td>
+            <td data-label="Flights">{[r.meta?.flight_out, r.meta?.flight_back].filter(Boolean).join(' / ') || '—'}</td>
+            <td data-label="Weather">
+              <Weather days={forecasts.get(r.id) ?? []} turnaround={r.status === 'turnaround'} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
