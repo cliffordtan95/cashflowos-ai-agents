@@ -3,6 +3,7 @@ import { getRecords, getPendingCount } from '@/lib/records'
 import { globeData } from '@/lib/globe'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getRole } from '@/lib/role'
+import { memories } from '@/lib/couple'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,13 +18,17 @@ export default async function Home() {
   const pending = crew ? 0 : await getPendingCount()
 
   const moons: Moon[] = crew
-    ? [{ href: '/trips', label: 'Our rosters', icon: '✈️', color: '#7690BE' }]
+    ? [
+        { href: '/trips', label: 'Our rosters', icon: '✈️', color: '#7690BE' },
+        { href: '/us', label: 'Us', icon: '❤️', color: '#D98A9E' },
+      ]
     : [
         { href: '/trips', label: 'Trips', icon: '✈️', color: '#7690BE' },
         { href: '/dashboard', label: 'Money', icon: '💰', color: '#CF9A57' },
+        { href: '/us', label: 'Us', icon: '❤️', color: '#D98A9E' },
         { href: '/tasks', label: 'Tasks', icon: '✅', color: '#8F81B3' },
         { href: '/approvals', label: 'Approvals', icon: '🙋', color: '#CF8164', badge: pending || undefined },
       ]
 
-  return <HorizonHome data={await globeData(rows, { crew })} me={me} moons={moons} crew={crew} />
+  return <HorizonHome data={await globeData(rows, { crew })} me={me} moons={moons} crew={crew} pins={memories(rows).map(m => ({ lat: m.lat, lon: m.lon, city: m.city }))} />
 }
