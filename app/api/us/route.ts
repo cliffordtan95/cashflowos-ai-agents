@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
-import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, removeUs, couple } from '@/lib/couple'
+import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover, removeUs, couple } from '@/lib/couple'
 import { getRecords } from '@/lib/records'
 
 // ❤️ The "Us" page's writes (goals, split expenses, travel map). Both logins may
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
     case 'split': return Response.json(await addSplit(b))
     case 'settle': return Response.json(await settleUp())
     case 'memory': return Response.json(await addMemory(b))
+    case 'cover': return Response.json(await setCover(b.id, b.index))
     case 'photos': return Response.json(await addPhotos(b.id, b.photos))
     case 'remove': return Response.json(await removeUs(b.id))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })
