@@ -705,9 +705,9 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
         windows: tg.windows.slice(0, 10).map(w => {
           const p = planWindow(w, rows)
           return {
-            from: fmtWhen(w.start) + (p.arrivedBy ? ` (${p.arrivedBy} lands)` : ''),
-            to: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} takes off)` : ''),
-            hours_on_ground: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''),
+            both_home_from: fmtWhen(w.start) + (p.arrivedBy ? ` (${p.arrivedBy} gets home; landed ${fmtTime(w.start - HOME_AFTER_LANDING_MS)})` : ''),
+            both_home_until: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} leaves home; flight departs ${fmtTime(w.end + LEAVE_HOME_BEFORE_MS)})` : ''),
+            hours_together_at_home: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''),
             awake_together_at_home: fmtHours(p.awakeHours),
             full_days_together: p.fullDays.map(fmtDay),
             sign_on: p.signOn ? fmtWhen(p.signOn) + (p.signOnEstimated ? ' (estimated)' : '') : null,
@@ -715,7 +715,7 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
             standby: w.standby,
           }
         }),
-        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Windows are door-to-door: they leave home 3h before departure and are home 1h30 after landing. Sleep times are suggestions (up 1h before leaving home). List every window; give full days and the sleep plan clearly.',
+        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Windows are door-to-door (both_home_from/until are HOME times, not flight times): they leave home 3h before departure and are home 1h30 after landing. Say "home"/"leaves home" for those times and give the flight times separately. Sleep times are suggestions (up 1h before leaving home). List every window; give full days and the sleep plan clearly.',
       })
     }
     if (name === 'add_trip') {
