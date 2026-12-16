@@ -460,8 +460,11 @@ export const fmtSleep = (b: SleepBlock) =>
 export { fmtWhen, fmtDay }
 
 // Per person: when they're away (for the month-at-a-glance grid).
-export function awaySpans(rows: Rec[]): Map<string, { start: number; end: number; iata: string }[]> {
-  const out = new Map<string, { start: number; end: number; iata: string }[]>()
+// start/end are door to door (out at pick-up, home 1h30 after landing); dep/land
+// are the flight times; pickup says whether `start` is a keyed-in pick-up.
+export type AwaySpan = { start: number; end: number; iata: string; dep: number | null; land: number | null; pickup: boolean }
+export function awaySpans(rows: Rec[]): Map<string, AwaySpan[]> {
+  const out = new Map<string, AwaySpan[]>()
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person)
   for (const t of rows) {
     if (t.category !== 'trip' || !t.meta?.person || !(t.meta?.leave_doh || t.meta?.return_doh)) continue
@@ -470,7 +473,12 @@ export function awaySpans(rows: Rec[]): Map<string, { start: number; end: number
     const s = t.meta.leave_doh ? leaveHomeOf(t.meta)! : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
     const e = t.meta.return_doh ? dohaMs(t.meta.return_doh) + HOME_AFTER_LANDING_MS : ro ? dohaMs(`${ro.meta.end}T23:59`) : NaN
     if (!Number.isFinite(s) || !Number.isFinite(e)) continue
-    out.set(p, [...(out.get(p) ?? []), { start: s, end: e, iata: String(t.meta.iata ?? '') }])
+    out.set(p, [...(out.get(p) ?? []), {
+      start: s, end: e, iata: String(t.meta.iata ?? ''),
+      dep: t.meta.leave_doh ? dohaMs(t.meta.leave_doh) : null,
+      land: t.meta.return_doh ? dohaMs(t.meta.return_doh) : null,
+      pickup: !!pickupOf(t.meta),
+    }])
   }
   return out
 }
