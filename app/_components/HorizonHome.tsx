@@ -9,7 +9,7 @@ import { LAND_DOTS } from '@/lib/land-dots'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
 import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor } from './CrewGlobe'
 
-export type Moon = { href: string; label: string; icon: string; color: string; badge?: number }
+export type Moon = { href: string; label: string; icon: React.ReactNode; color: string; badge?: number }
 export type Pin = { lat: number; lon: number; city: string }
 
 // 📞 Is now a good time to call? Rules of thumb from the roster: flying or on duty
@@ -450,6 +450,7 @@ const CSS = `
 .hz-m0 { left: 13%; top: 27%; } .hz-m1 { left: 10%; top: 57%; } .hz-m2 { right: 13%; top: 26%; } .hz-m3 { right: 10%; top: 56%; }
 .hz-n1 .hz-m0 { left: 14%; top: 40%; }
 .hz-n2 .hz-m0 { left: 13%; top: 36%; } .hz-n2 .hz-m1 { right: 13%; left: auto; top: 36%; }
+.hz-n3 .hz-m0 { left: 13%; top: 30%; } .hz-n3 .hz-m1 { right: 13%; left: auto; top: 30%; } .hz-n3 .hz-m2 { left: 12%; top: 60%; }
 .hz-n5 .hz-m0 { left: 13%; top: 24%; } .hz-n5 .hz-m1 { left: 8%; top: 47%; } .hz-n5 .hz-m2 { left: 14%; top: 68%; }
 .hz-n5 .hz-m3 { right: 13%; top: 26%; } .hz-n5 .hz-m4 { right: 8%; top: 52%; }
 .hz-count { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; text-decoration: none;
