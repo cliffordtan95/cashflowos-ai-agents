@@ -18,12 +18,13 @@ const time = (ms: number) =>
 const qr = (f: unknown) => (f ? `QR${String(f).replace(/^QR/i, '')}` : '')
 
 // Telegram chats: the owner, and the other allowed user (the wife).
-function chats(rows: Rec[]) {
+export function chats(rows: Rec[]) {
   const allowed = (process.env.TELEGRAM_ALLOWED_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean)
   const ownerId = Number((process.env.OWNER_CHAT_ID || '').trim() || allowed[0] || 0)
   const partnerId = Number(allowed.find(id => Number(id) !== ownerId) || 0)
   const ownerName = rows.find(r => r.category === 'roster' && r.meta?.person && !r.meta?.role)?.meta?.person
-  return { chatOf: (person: string) => (person === ownerName ? ownerId : partnerId) }
+  const partnerName = rows.find(r => r.category === 'roster' && r.meta?.person && r.meta?.role)?.meta?.person
+  return { chatOf: (person: string) => (person === ownerName ? ownerId : partnerId), ownerName: ownerName as string | undefined, partnerName: partnerName as string | undefined }
 }
 
 // A trip's duty times in one line, for messages and Ginger.
@@ -68,8 +69,8 @@ export async function setPickup(id: unknown, clock: unknown, by?: string | null)
   const who = String(m.person ?? '')
   const updated = { ...trip, meta }
   const msg = pickup
-    ? `🚐 <b>${who}'s pick-up: ${when(dohaMs(pickup))}</b>\n${dutyLine(updated)}`
-    : `🚐 ${who}'s pick-up for ${qr(m.flight_out)} was cleared.`
+    ? `🐺 Awoo! ${by && by.toLowerCase() !== who.toLowerCase() ? `${by} set ` : ''}<b>${who}'s pick-up: ${when(dohaMs(pickup))}</b>\n${dutyLine(updated)}`
+    : `🐺 ${who}'s pick-up for ${qr(m.flight_out)} was cleared${by ? ` by ${by}` : ''}.`
   // Tell everyone except whoever made the change.
   const { chatOf } = chats(rows)
   const people = [...new Set(rows.filter(r => r.category === 'roster' && r.meta?.person).map(r => String(r.meta.person)))]

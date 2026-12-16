@@ -1,6 +1,8 @@
 import 'server-only'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
+import { sendMessage } from '@/lib/telegram'
+import { chats } from '@/lib/pickup'
 
 // ✅ Tasks with three lists (category 'task', meta.for):
 //   'owner'   → only the owner sees it (the default, incl. older tasks)
@@ -45,7 +47,39 @@ export async function addTask(input: { title?: unknown; due?: unknown; for?: Who
     .select('id')
     .single()
   if (error) return { ok: false, message: 'Could not save the task.' }
+  await notifyTask({ title, due: isDate(input.due) ? String(input.due) : null, who, by: clean(input.by, 30) || null, role })
   return { ok: true, id: data.id, message: `Added to ${who === 'both' ? 'both of you' : who === 'partner' ? 'her list' : 'your list'}.` }
+}
+
+// 📣 Tell the other person a task landed on a list they see. Nobody is told about
+// the owner's own list, or about a task someone adds to their own list.
+export async function notifyTask(t: { title: string; due: string | null; who: Who; by: string | null; role: Role }) {
+  try {
+    const rows = await getRecords()
+    const { chatOf, ownerName, partnerName } = chats(rows)
+    if (!ownerName) return
+    const byName = t.by || (t.role === 'crew' ? partnerName : ownerName) || ''
+    const targets = t.who === 'both' ? [ownerName, partnerName] : t.who === 'partner' ? [partnerName] : [ownerName]
+    const due = t.due ? ` · due ${new Date(t.due + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''
+    const list = t.who === 'both' ? 'our shared list' : 'your list'
+    const safe = t.title.replace(/&/g, '&amp;')
+    for (const p of targets) {
+      if (!p || p.toLowerCase() === byName.toLowerCase()) continue
+      const chat = chatOf(p)
+      if (chat) await sendMessage(chat, `🐺 Woof! ${byName || 'Someone'} added a task to ${list}:\n☑️ <b>${safe}</b>${due}\n<i>See it in Tasks.</i>`).catch(() => {})
+    }
+  } catch { /* a missed note never blocks the task */ }
+}
+
+// Open tasks this person is on the hook for: their own list + the shared one.
+export async function openTaskCount(role: Role): Promise<number> {
+  if (!supabaseConfigured) return 0
+  const { data } = await supabase.from('records').select('status,meta').eq('category', 'task')
+  return (data ?? []).filter(r => {
+    if (/^(done|closed|cancelled|canceled)$/i.test(r.status || '')) return false
+    const w = r.meta?.for === 'both' || r.meta?.for === 'partner' ? r.meta.for : 'owner'
+    return w === 'both' || w === (role === 'crew' ? 'partner' : 'owner')
+  }).length
 }
 
 async function own(id: unknown, role: Role): Promise<Rec | null> {

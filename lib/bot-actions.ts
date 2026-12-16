@@ -1,5 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'crypto'
+import { notifyTask } from '@/lib/tasks'
 import type { Rec } from './records'
 import { rm } from './records'
 import { runAutopilot, proposeAndNotify } from './actions'
@@ -193,6 +194,8 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
         idempotencyKey: randomUUID(),
       })
       if (!done) return JSON.stringify({ status: 'noop', message: 'Already added.' })
+      const forWho = input?.for === 'both' ? 'both' : input?.for === 'her' ? 'partner' : 'owner'
+      if (forWho !== 'owner') await notifyTask({ title, due: input?.due_date || null, who: forWho, by: null, role: 'owner' })
       return JSON.stringify({
         status: 'added', zone: 'green', record_id: done.row.id, task: title,
         due_date: input?.due_date || null, undo: `/undo-${done.row.id}`,
