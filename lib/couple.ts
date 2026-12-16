@@ -106,7 +106,8 @@ export async function photoUrls(list: Memory[]): Promise<Record<number, string[]
   const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 86_400)
   const url = new Map((data ?? []).map(d => [d.path, d.signedUrl]))
   const out: Record<number, string[]> = {}
-  for (const m of list) out[m.id] = m.photos.map(p => url.get(p)).filter((u): u is string => !!u)
+  // Same order as m.photos (the first one is the cover); '' where a link could not be made.
+  for (const m of list) out[m.id] = m.photos.map(p => url.get(p) ?? '')
   return out
 }
 
@@ -216,6 +217,21 @@ export async function addPhotos(id: unknown, input: unknown): Promise<Result> {
   const { error } = await supabase.from('records').update({ meta: { ...rest, photos } }).eq('id', n)
   if (error) return fail('Could not add the photos.')
   return { ok: true, message: `📷 ${photos.length - have.length} photo${photos.length - have.length === 1 ? '' : 's'} added${dropped > 0 ? ` (max ${MAX_PHOTOS} per place)` : ''}.` }
+}
+
+// Make one photo the cover of a place (the cover is simply the first photo).
+export async function setCover(id: unknown, index: unknown): Promise<Result> {
+  const n = Number(id), i = Number(index)
+  const { data } = await supabase.from('records').select('id,category,meta').eq('id', n).maybeSingle()
+  if (!data || data.category !== 'memory') return fail('Not found.')
+  const photos = photosOf(data.meta)
+  if (!Number.isInteger(i) || i < 0 || i >= photos.length) return fail('That photo is not there.')
+  if (i === 0) return { ok: true, message: '⭐ Already the cover.' }
+  const next = [photos[i], ...photos.filter((_, k) => k !== i)]
+  const { photo: _old, ...rest } = data.meta ?? {}
+  const { error } = await supabase.from('records').update({ meta: { ...rest, photos: next } }).eq('id', n)
+  if (error) return fail('Could not change the cover.')
+  return { ok: true, message: '⭐ New cover photo set.' }
 }
 
 // Remove one of the "Us" rows (never anything else).
