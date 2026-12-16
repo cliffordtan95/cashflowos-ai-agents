@@ -6,8 +6,8 @@
 //    Standby days: the report time IS the standby start time.
 //  · PICK-UP: not on the roster — keyed in by the crew member (app or Ginger).
 //  · WAKE-UP: 2h before pick-up for the wife, 1h before pick-up for the owner.
-//  · LEAVE HOME: the pick-up time; until one is keyed in, estimated at 3h before
-//    departure.
+//  · LEAVE HOME: the pick-up time; until one is keyed in, estimated at 1h before
+//    the report time.
 // Pure functions, no server imports, so the browser can use them too.
 
 const MIN = 60_000
@@ -15,7 +15,8 @@ const HOUR = 60 * MIN
 
 export const WIDE_REPORT_MIN = 110
 export const NARROW_REPORT_MIN = 120
-export const LEAVE_HOME_EST_MS = 3 * HOUR // only until a pick-up time is keyed in
+export const LEAVE_HOME_EST_MS = 3 * HOUR // old rule, kept only for old imports
+export const PICKUP_EST_BEFORE_REPORT_MS = HOUR // estimate until a pick-up time is keyed in
 export const HOME_AFTER_LANDING_MS = 1.5 * HOUR
 
 export const dohaMs = (s: string) => Date.parse(`${s}:00+03:00`)
@@ -55,10 +56,10 @@ export function wakeOf(meta: Meta): number | null {
   return p === null ? null : p - wakeLeadMs(meta)
 }
 
-// When they walk out of the door: the pick-up, else the 3h estimate.
-export function leaveHomeOf(meta: Meta): number | null {
+// When they walk out of the door: the pick-up, else 1h before the report time.
+export function leaveHomeOf(meta: Meta, status?: string | null): number | null {
   if (!isDohaDateTime(meta?.leave_doh)) return null
-  return pickupOf(meta) ?? dohaMs(meta.leave_doh) - LEAVE_HOME_EST_MS
+  return pickupOf(meta) ?? reportOf(meta, status)!.ms - PICKUP_EST_BEFORE_REPORT_MS
 }
 
 // "21:30" typed for a flight departing 19 Dec 01:20 → 18 Dec 21:30 (the last

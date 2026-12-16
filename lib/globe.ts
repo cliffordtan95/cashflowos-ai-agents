@@ -157,7 +157,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     const tz = tzOf.get(code) ?? 'UTC'
     const city = String(m.city ?? code)
     if (leave !== null) {
-      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: qr(m.flight_out), leaveHome: leaveHomeOf(m)!, pickup: pickupOf(m), wake: wakeOf(m) })
+      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: qr(m.flight_out), leaveHome: leaveHomeOf(m, t.status)!, pickup: pickupOf(m), wake: wakeOf(m) })
       const rep = reportOf(m, t.status)!
       duties.push({
         person, signOn: rep.ms, end: landed, estimated: rep.source !== 'roster',

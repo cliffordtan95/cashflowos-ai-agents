@@ -5,7 +5,7 @@ import { sendMessage } from '@/lib/telegram'
 import { upcomingTogether, fmtHours } from '@/lib/layover-weather'
 import { describe } from '@/lib/weather'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
@@ -130,7 +130,7 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
       const pickup = pickupOf(m)
       const wake = wakeOf(m)
       const rep = reportOf(m, t.status)
-      const leave = pickup ?? dep - LEAVE_HOME_BEFORE_MS
+      const leave = pickup ?? leaveHomeOf(m, t.status)!
       const fl = m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')} ` : ''
       const times = `🧾 report ${rep ? hhmm(rep.ms) : '?'}${rep && rep.source !== 'roster' ? ' (est.)' : ''} · ✈️ departs ${hhmm(dep)}`
       const me = chatOf(who)
