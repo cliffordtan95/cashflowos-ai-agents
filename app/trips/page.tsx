@@ -88,8 +88,8 @@ export default async function Trips() {
       // Not back before the saved roster ends (no landing time): still away, not "back".
       if (endsToday && a.land === null) { if (startsToday) info.out = { iata: a.iata, at: fmtTime(a.start), est: !a.pickup }; else info.full = true }
       else if (!startsToday && !endsToday) info.full = true
-      else if (startsToday && endsToday) info.turn = { iata: a.iata, out: (a.pickup ? '' : '~') + fmtTime(a.start), back: fmtTime(a.land ?? a.end) }
-      else if (endsToday) info.back = fmtTime(a.land !== null && a.land >= s ? a.land : a.end) // landed today, else home time after a late landing
+      else if (startsToday && endsToday) info.turn = { iata: a.iata, out: (a.pickup ? '' : '~') + fmtTime(a.start), back: fmtTime(a.end) }
+      else if (endsToday) info.back = fmtTime(a.end) // home time: landing + 1h30
       else info.out = { iata: a.iata, at: fmtTime(a.start), est: !a.pickup }
     }
     return info
@@ -151,8 +151,8 @@ export default async function Trips() {
         <>
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
-            Airport code = away all day · 🏠 = home; “back 06:55” = lands that day, “→ HEL 22:38” = pick-up that day (~ =
-            estimate until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (at home, could be
+            Airport code = away all day · 🏠 = home; “back 08:25” = home that day (landing + 1h30), “→ HEL 22:38” = pick-up that day
+            (~ = estimate, 1h before report, until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (at home, could be
             called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
             💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
           </p>
@@ -189,7 +189,7 @@ export default async function Trips() {
                       const tiny: CSSProperties = { fontSize: 8.5, lineHeight: 1.15, whiteSpace: 'nowrap' }
                       if (a.turn)
                         return (
-                          <td key={d} style={{ ...cell, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: 0.8 }} title={`Turnaround to ${a.turn.iata}: out ${a.turn.out}, lands back ${a.turn.back}`}>
+                          <td key={d} style={{ ...cell, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: 0.8 }} title={`Turnaround to ${a.turn.iata}: out ${a.turn.out}, home ${a.turn.back}`}>
                             <b>{a.turn.iata}</b>
                             <div style={tiny}>{a.turn.out}</div>
                             <div style={tiny}>↩ {a.turn.back}</div>
@@ -200,7 +200,7 @@ export default async function Trips() {
                           <td
                             key={d}
                             style={cell}
-                            title={[a.back && `Back in Doha ${a.back}`, a.out && `${a.out.est ? 'Leaves home about' : 'Pick-up'} ${a.out.at} for ${a.out.iata}`].filter(Boolean).join(' · ')}
+                            title={[a.back && `Home ${a.back} (landing + 1h30)`, a.out && `${a.out.est ? 'Leaves home about' : 'Pick-up'} ${a.out.at} for ${a.out.iata}`].filter(Boolean).join(' · ')}
                           >
                             🏠
                             {a.back && <div style={{ ...tiny, color: 'var(--ink-soft)' }}>back {a.back}</div>}
@@ -261,7 +261,7 @@ export default async function Trips() {
           ) : (
             <>
               <p style={soft}>
-                Times are door to door: out at the pick-up time (about 3h before the flight until a pick-up is keyed in), home 1h30
+                Times are door to door: out at the pick-up time (about 1h before report until a pick-up is keyed in), home 1h30
                 after landing. Suggested sleep: up at the wake-up time, nights 23:00–07:00, a 4h nap before a night
                 flight, a 5h recovery sleep after a night landing. Rules of thumb, not company rules.
               </p>
@@ -356,7 +356,7 @@ function TripTable({ rows, forecasts }: { rows: Rec[]; forecasts: Map<number, Da
               {r.meta?.leave_doh && (
                 <div style={soft}>
                   🧾 report {fmtTime(reportOf(r.meta, r.status)!.ms)}
-                  {pickupOf(r.meta) ? ` · 🚐 pick-up ${fmtTime(pickupOf(r.meta)!)}` : ` · 🚪 leave ~${fmtTime(leaveHomeOf(r.meta)!)}`}
+                  {pickupOf(r.meta) ? ` · 🚐 pick-up ${fmtTime(pickupOf(r.meta)!)}` : ` · 🚪 leave ~${fmtTime(leaveHomeOf(r.meta, r.status)!)}`}
                 </div>
               )}
             </td>
