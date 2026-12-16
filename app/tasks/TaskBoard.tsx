@@ -1,0 +1,176 @@
+'use client'
+// The three task lists as columns (tabs on a phone): quick add, tick off,
+// move between lists, delete. Done tasks fold away under each list.
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+
+type Who = 'owner' | 'both' | 'partner'
+export type TaskItem = { id: number; title: string; due: string | null; done: boolean; list: Who; by: string | null; wish: boolean }
+
+async function post(body: object) {
+  const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  return (await r.json().catch(() => ({ ok: false, message: 'Something went wrong.' }))) as { ok: boolean; message: string }
+}
+const fmtDue = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+export default function TaskBoard({ items, crew, owner, partner, today }: { items: TaskItem[]; crew: boolean; owner: string; partner: string; today: string }) {
+  const lists: { key: Who; name: string; icon: string; color: string; hint: string }[] = crew
+    ? [
+        { key: 'partner', name: 'Mine', icon: '🌸', color: '#C27BA0', hint: 'Only you (and ' + owner + ') see these' },
+        { key: 'both', name: 'Both of us', icon: '💞', color: '#D97757', hint: 'You both see these' },
+      ]
+    : [
+        { key: 'owner', name: 'Mine', icon: '🙋', color: '#6E96C4', hint: 'Only you see these' },
+        { key: 'both', name: 'Both of us', icon: '💞', color: '#D97757', hint: `You and ${partner} see these` },
+        { key: 'partner', name: `${partner}'s`, icon: '🌸', color: '#C27BA0', hint: `${partner}'s own list` },
+      ]
+  const [tab, setTab] = useState<Who>(lists[0].key)
+  const openCount = (k: Who) => items.filter(i => i.list === k && !i.done).length
+
+  return (
+    <div className="tb">
+      <style>{CSS}</style>
+      <div className="tb-tabs" role="tablist">
+        {lists.map(l => (
+          <button key={l.key} role="tab" aria-selected={tab === l.key} className={tab === l.key ? 'on' : ''} style={{ ['--c' as any]: l.color }} onClick={() => setTab(l.key)}>
+            {l.icon} {l.name} <span className="tb-n">{openCount(l.key)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="tb-cols" style={{ ['--cols' as any]: lists.length }}>
+        {lists.map(l => (
+          <Column key={l.key} list={l} items={items.filter(i => i.list === l.key)} lists={lists} today={today} active={tab === l.key} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Column({ list, items, lists, today, active }: {
+  list: { key: Who; name: string; icon: string; color: string; hint: string }
+  items: TaskItem[]; lists: { key: Who; name: string; icon: string }[]; today: string; active: boolean
+}) {
+  const router = useRouter()
+  const [title, setTitle] = useState('')
+  const [due, setDue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [showDone, setShowDone] = useState(false)
+  const [err, setErr] = useState('')
+  const open = items.filter(i => !i.done)
+  const done = items.filter(i => i.done)
+
+  async function act(body: object) {
+    setBusy(true); setErr('')
+    const r = await post(body)
+    setBusy(false)
+    if (!r.ok) setErr(r.message)
+    else router.refresh()
+    return r.ok
+  }
+  async function add(e: React.FormEvent) {
+    e.preventDefault()
+    if (!title.trim()) return
+    if (await act({ op: 'add', title, due: due || null, for: list.key })) { setTitle(''); setDue('') }
+  }
+
+  return (
+    <section className={`tb-col${active ? ' tb-active' : ''}`} style={{ ['--c' as any]: list.color }}>
+      <header className="tb-head">
+        <span>{list.icon} {list.name}</span>
+        <small>{list.hint}</small>
+      </header>
+      <form className="tb-add" onSubmit={add}>
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Add a task…" aria-label={`Add a task to ${list.name}`} maxLength={140} />
+        <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date (optional)" />
+        <button disabled={busy || !title.trim()}>Add</button>
+      </form>
+      {err && <p className="tb-err">⚠️ {err}</p>}
+      {open.length === 0 && <p className="tb-empty">Nothing here. ✨</p>}
+      <ul className="tb-list">
+        {open.map(t => <Row key={t.id} t={t} today={today} lists={lists} busy={busy} act={act} />)}
+      </ul>
+      {done.length > 0 && (
+        <>
+          <button className="tb-donebtn" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Done ({done.length})</button>
+          {showDone && <ul className="tb-list tb-donelist">{done.map(t => <Row key={t.id} t={t} today={today} lists={lists} busy={busy} act={act} />)}</ul>}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists: { key: Who; name: string; icon: string }[]; busy: boolean; act: (b: object) => Promise<boolean> }) {
+  const [menu, setMenu] = useState(false)
+  const overdue = !t.done && t.due && t.due < today
+  const dueToday = !t.done && t.due === today
+  return (
+    <li className={`tb-row${t.done ? ' tb-done' : ''}`}>
+      <button className="tb-check" aria-label={t.done ? 'Mark not done' : 'Mark done'} disabled={busy} onClick={() => act({ op: 'done', id: t.id, done: !t.done })}>
+        {t.done ? '✅' : ''}
+      </button>
+      <div className="tb-body">
+        <span className="tb-title">{t.title}</span>
+        <span className="tb-meta">
+          {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}</span>}
+          {t.wish && <span className="tb-tag">🛍️ Bring me back</span>}
+          {t.by && <span className="tb-by">by {t.by}</span>}
+        </span>
+      </div>
+      <button className="tb-more" aria-label="More" onClick={() => setMenu(!menu)}>⋯</button>
+      {menu && (
+        <div className="tb-menu" onMouseLeave={() => setMenu(false)}>
+          {lists.filter(l => l.key !== t.list).map(l => (
+            <button key={l.key} disabled={busy} onClick={() => { setMenu(false); act({ op: 'move', id: t.id, for: l.key }) }}>Move to {l.icon} {l.name}</button>
+          ))}
+          <button className="del" disabled={busy} onClick={() => { setMenu(false); if (confirm(`Delete “${t.title}”?`)) act({ op: 'remove', id: t.id }) }}>🗑️ Delete</button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+const CSS = `
+.tb-tabs{display:none;gap:6px;margin:4px 0 12px;overflow-x:auto}
+.tb-tabs button{flex:1;white-space:nowrap;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:8px 12px;font-weight:600;color:var(--ink-soft);cursor:pointer}
+.tb-tabs button.on{background:var(--c);border-color:var(--c);color:#fff}
+.tb-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.08);font-size:11px;margin-left:2px}
+.tb-tabs button.on .tb-n{background:rgba(255,255,255,.3)}
+.tb-cols{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:14px;align-items:start}
+.tb-col{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:13px;padding:12px}
+.tb-head{display:flex;flex-direction:column;margin-bottom:10px}
+.tb-head span{font-weight:700;font-size:16px}
+.tb-head small{color:var(--ink-faint);font-size:12px}
+.tb-add{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.tb-add input{font:inherit;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:#fff;min-width:0}
+.tb-add input:first-child{flex:1 1 140px}
+.tb-add input[type=date]{flex:0 0 auto;font-size:13px;color:var(--ink-soft)}
+.tb-add button{background:var(--c);color:#fff;border:0;border-radius:9px;padding:8px 14px;font-weight:700;cursor:pointer}
+.tb-add button:disabled{opacity:.45}
+.tb-err{color:#A33;font-size:13px;margin:4px 0}
+.tb-empty{color:var(--ink-faint);font-size:13px;margin:10px 2px}
+.tb-list{list-style:none;margin:0;padding:0}
+.tb-row{position:relative;display:flex;align-items:flex-start;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.tb-row:last-child{border-bottom:0}
+.tb-check{flex:0 0 22px;height:22px;border-radius:7px;border:2px solid var(--c);background:transparent;cursor:pointer;font-size:13px;line-height:1;padding:0;margin-top:1px}
+.tb-done .tb-check{border-color:transparent}
+.tb-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tb-title{word-break:break-word}
+.tb-done .tb-title{text-decoration:line-through;color:var(--ink-faint)}
+.tb-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--ink-faint)}
+.tb-due{padding:1px 7px;border-radius:999px;background:rgba(33,28,22,.06);color:var(--ink-soft)}
+.tb-due.late{background:rgba(190,60,40,.12);color:#A33;font-weight:600}
+.tb-due.today{background:var(--clay-tint);color:var(--clay-deep);font-weight:600}
+.tb-tag{padding:1px 7px;border-radius:999px;background:rgba(194,123,160,.14);color:#8A4D6E}
+.tb-more{background:none;border:0;font-size:18px;color:var(--ink-faint);cursor:pointer;padding:0 4px}
+.tb-menu{position:absolute;right:0;top:34px;z-index:5;background:var(--card);border:1px solid var(--line-2);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;flex-direction:column;min-width:180px;overflow:hidden}
+.tb-menu button{background:none;border:0;text-align:left;padding:10px 12px;cursor:pointer;font:inherit;font-size:14px}
+.tb-menu button:hover{background:rgba(33,28,22,.05)}
+.tb-menu .del{color:#A33;border-top:1px solid var(--line)}
+.tb-donebtn{background:none;border:0;color:var(--ink-soft);font-size:13px;cursor:pointer;padding:8px 2px 2px}
+@media (max-width:760px){
+  .tb-tabs{display:flex}
+  .tb-cols{display:block}
+  .tb-col{display:none}
+  .tb-col.tb-active{display:block}
+}
+`

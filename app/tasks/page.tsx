@@ -1,71 +1,40 @@
-// 👉 This is a normal tab — safe to tweak. It reads the ONE `records` table,
-// filters to category==='task', and lists your ops to-dos with overdue ones
-// flagged red. Copy this file's shape (see docs/add-a-tab-prompt.md) for new tabs.
+// ✅ Tasks — three lists: your own, both of you, and hers. The owner sees all
+// three; a crew login (the wife) sees "Both of us" and her own, never his own.
+// A "Bring me back" wish on the Us page adds a task to whoever flies there next.
 import { getRecords, todayISO } from '@/lib/records'
-import Empty from '@/app/_components/Empty'
-import Stat from '@/app/_components/Stat'
+import { getRole } from '@/lib/role'
+import { couple } from '@/lib/couple'
+import { canSee, whoOf, isDone } from '@/lib/tasks'
+import TaskBoard, { type TaskItem } from './TaskBoard'
 
 export const dynamic = 'force-dynamic'
 
-// Your ops to-dos. category==='task'. Anything past its due_date and not done is
-// flagged as overdue (red). Sorted soonest-due first; undated tasks sink last.
 export default async function Tasks() {
-  const today = todayISO()
+  const role = await getRole()
   const all = await getRecords()
-  const rows = all
-    .filter(r => r.category === 'task')
-    .sort((a, b) => ((a.due_date ?? '9999') < (b.due_date ?? '9999') ? -1 : 1))
-
-  const isOverdue = (r: (typeof rows)[number]) =>
-    !!r.due_date && r.due_date < today && (r.status || '').toLowerCase() !== 'done'
-
-  const overdue = rows.filter(isOverdue).length
-  const open = rows.filter(r => (r.status || '').toLowerCase() !== 'done').length
-  const done = rows.filter(r => (r.status || '').toLowerCase() === 'done').length
+  const { owner, partner } = couple(all)
+  const items: TaskItem[] = all
+    .filter(r => r.category === 'task' && canSee(role === 'crew' ? 'crew' : 'owner')(r))
+    .map(r => ({
+      id: r.id,
+      title: r.title,
+      due: r.due_date ?? null,
+      done: isDone(r),
+      list: whoOf(r),
+      by: r.meta?.by ? String(r.meta.by) : null,
+      wish: !!r.meta?.wish_id,
+    }))
+    .sort((a, b) => String(a.due ?? '9999').localeCompare(String(b.due ?? '9999')) || b.id - a.id)
 
   return (
     <>
       <h1 className="ph">Tasks ✅</h1>
-      <p className="cap">Your ops to-dos, with overdue ones flagged.</p>
-
-      <div className="grid">
-        <Stat label="Open" value={open} />
-        <Stat label="Overdue" value={overdue} yes={overdue > 0} />
-        <Stat label="Done" value={done} />
-      </div>
-
-      {rows.length === 0 ? (
-        <Empty label="tasks" />
-      ) : (
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Task</th>
-              <th>Due</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(r => {
-              const od = isOverdue(r)
-              const status = (r.status || '').toLowerCase()
-              return (
-                <tr key={r.id}>
-                  <td data-label="Task">{r.title}</td>
-                  <td data-label="Due" style={od ? { color: 'var(--rust)' } : undefined}>
-                    {r.due_date ?? '—'}
-                  </td>
-                  <td data-label="Status">
-                    <span className={`pill ${od ? 'overdue' : status}`}>
-                      {od ? 'overdue' : r.status || '—'}
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
+      <p className="cap">
+        {role === 'crew'
+          ? `Your own list and the one you share with ${owner}. Tell Ginger “add task …” to add one from Telegram.`
+          : `Your own list, the one you share with ${partner ?? 'her'}, and hers. ${partner ?? 'She'} sees “Both of us” and her own, never yours. Tell Ginger “add task … for both of us” from Telegram.`}
+      </p>
+      <TaskBoard items={items} crew={role === 'crew'} owner={owner} partner={partner ?? 'Her'} today={todayISO()} />
     </>
   )
 }
