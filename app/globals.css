@@ -285,3 +285,11 @@ code {
 
 /* ---- Two-row dashboard: money row lives in .grid; funnel above it ---- */
 .rowlabel { font-size: 13px; color: var(--ink-soft); font-weight: 600; margin: 0 0 10px; }
+
+/* ✅ Tasks tick: yellow = something open, green = all done */
+.ttick{display:inline-grid;place-items:center;width:1.15em;height:1.15em;border-radius:.3em;color:#fff;font-weight:800;font-size:.9em;line-height:1;vertical-align:-.12em;font-family:system-ui,sans-serif}
+.ttick.ok{background:#3BA55D}
+.ttick.warn{background:#E8B420}
+.nav .ttick{margin-left:6px;font-size:12px}
+.bn-dot{position:absolute;top:4px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:#E8B420;box-shadow:0 0 0 2px var(--card,#fff)}
+.bn-more{position:relative}
