@@ -85,7 +85,9 @@ export default async function Trips() {
       if (o <= 0) continue
       info.hours += o / HOUR; info.iata = info.iata || a.iata
       const startsToday = a.start >= s, endsToday = a.end <= e
-      if (!startsToday && !endsToday) info.full = true
+      // Not back before the saved roster ends (no landing time): still away, not "back".
+      if (endsToday && a.land === null) { if (startsToday) info.out = { iata: a.iata, at: fmtTime(a.start), est: !a.pickup }; else info.full = true }
+      else if (!startsToday && !endsToday) info.full = true
       else if (startsToday && endsToday) info.turn = { iata: a.iata, out: (a.pickup ? '' : '~') + fmtTime(a.start), back: fmtTime(a.land ?? a.end) }
       else if (endsToday) info.back = fmtTime(a.land !== null && a.land >= s ? a.land : a.end) // landed today, else home time after a late landing
       else info.out = { iata: a.iata, at: fmtTime(a.start), est: !a.pickup }
