@@ -273,21 +273,23 @@ export default function HorizonHome({
   // The small print: where each person is, their local time, and their next duty.
   const chips = places.map(({ p, w, color }) => {
     const first = p.name
-    // Door to door: leaving home 3h before an outbound flight, home 1h30 after landing in Doha.
-    const outbound = data.legs.find(l => l.person === p.name && l.fromCode === 'DOH' && l.start > now && l.start - LEAVE_HOME_BEFORE_MS - now < 18 * HOUR)
+    // Door to door: out at the pick-up time (3h before departure until one is keyed in), home 1h30 after landing.
+    const outHome = (l: { start: number; leaveHome?: number }) => l.leaveHome ?? l.start - LEAVE_HOME_BEFORE_MS
+    const outbound = data.legs.find(l => l.person === p.name && l.fromCode === 'DOH' && l.start > now && outHome(l) - now < 18 * HOUR)
     const inbound = data.legs.find(l => l.person === p.name && l.toCode === 'DOH' && now >= l.start && now < l.end + HOME_AFTER_LANDING_MS)
     const where =
       w.mode === 'fly' ? `✈️ ${w.leg.flight ?? ''} → ${w.leg.toCode} · lands in ${countdown(w.leg.end - now)}${w.leg.toCode === 'DOH' ? ` · 🏠 home by ${clock(w.leg.end + HOME_AFTER_LANDING_MS, 'Asia/Qatar').split(' ')[1]}` : ''}`
         : w.mode === 'away' ? `${w.stay.city} ${clock(now, w.stay.tz).split(' ')[1]}`
           : inbound ? `🚗 on the way home · home by ${clock(inbound.end + HOME_AFTER_LANDING_MS, 'Asia/Qatar').split(' ')[1]}`
-            : outbound && now >= outbound.start - LEAVE_HOME_BEFORE_MS ? `🚗 heading to the airport · ${outbound.flight ?? ''} departs ${clock(outbound.start, 'Asia/Qatar').split(' ')[1]}`
-              : outbound ? `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]} · 🚪 leaves home ${clock(outbound.start - LEAVE_HOME_BEFORE_MS, 'Asia/Qatar').split(' ')[1]}`
+            : outbound && now >= outHome(outbound) ? `🚗 heading to the airport · ${outbound.flight ?? ''} departs ${clock(outbound.start, 'Asia/Qatar').split(' ')[1]}`
+              : outbound?.pickup ? `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]} · ${outbound.wake && outbound.wake > now ? `⏰ wake ${clock(outbound.wake, 'Asia/Qatar').split(' ')[1]} · ` : ''}🚐 pick-up ${clock(outbound.pickup, 'Asia/Qatar').split(' ')[1]}`
+              : outbound ? `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]} · 🚪 leaves home ~${clock(outHome(outbound), 'Asia/Qatar').split(' ')[1]}`
                 : `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]}`
     const mine = data.duties.filter(d => d.person === p.name)
     const current = mine.find(d => now >= d.signOn && now < d.end)
     const next = mine.find(d => d.signOn > now)
     const sb = data.standby.find(s => s.person === p.name && s.date === dohaDate(now))
-    const duty = current ? 'on duty now' : sb ? `standby today (${sb.code})` : next ? `duty in ${countdown(next.signOn - now)}` : 'no duties saved'
+    const duty = current ? 'on duty now' : sb ? `standby today (${sb.code}${sb.start ? `, report ${sb.start}` : ''})` : next ? `reports in ${countdown(next.signOn - now)}` : 'no duties saved'
     return { key: p.name, color, first, where, duty }
   })
   const tg = data.together.find(w => w.end > now)

@@ -9,15 +9,15 @@ import { LAND_DOTS } from '@/lib/land-dots'
 
 export type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
-type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null }
+type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null; leaveHome?: number; pickup?: number | null; wake?: number | null }
 type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number; tz: string }
-type Duty = { person: string; signOn: number; end: number; estimated: boolean; where: string; tz: string; flight: string | null; route: string }
+type Duty = { person: string; signOn: number; end: number; estimated: boolean; where: string; tz: string; flight: string | null; route: string; pickup?: number | null; wake?: number | null }
 export type CrewGlobeData = {
   people: Person[]
   legs: Leg[]
   stays: Stay[]
   duties: Duty[]
-  standby: { person: string; date: string; code: string }[]
+  standby: { person: string; date: string; code: string; start?: string }[]
   together: { start: number; end: number }[]
   // 🛬🛬 both on a layover in the same city at once (lib/globe.ts layoverOverlaps)
   overlaps?: { code: string; city: string; at: P2; tz: string; start: number; end: number; people: string[] }[]
@@ -391,10 +391,12 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
     if (current) duty = `🧑‍✈️ On duty now · ${current.flight ?? ''} ${current.route}`.replace('  ', ' ')
     else if (next)
       duty =
-        `⏱️ Duty in ${countdown(next.signOn - now)} · sign-on ${clock(next.signOn, next.tz)}` +
-        `${next.tz === 'Asia/Qatar' ? '' : ` ${next.where}`}${next.estimated ? ' (est.)' : ''} · ${next.flight ?? ''} ${next.route.replace(' → ', '→')}`
+        `⏱️ Duty in ${countdown(next.signOn - now)} · report ${clock(next.signOn, next.tz)}` +
+        `${next.tz === 'Asia/Qatar' ? '' : ` ${next.where}`}${next.estimated ? ' (est.)' : ''} · ${next.flight ?? ''} ${next.route.replace(' → ', '→')}` +
+        (next.pickup ? ` · 🚐 pick-up ${clock(next.pickup, 'Asia/Qatar')}` : '') +
+        (next.wake && next.wake > now ? ` · ⏰ wake ${clock(next.wake, 'Asia/Qatar')}` : '')
     else duty = '⏱️ No more duties on the saved roster'
-    if (sbToday) duty = `🟡 On standby today (${sbToday.code}) · ` + duty
+    if (sbToday) duty = `🟡 On standby today (${sbToday.code}${sbToday.start ? `, report ${sbToday.start}` : ''}) · ` + duty
     else if (sbNext) duty += ` · 🟡 standby ${sbNext.date.slice(8)}/${sbNext.date.slice(5, 7)} first`
     return { p, text, duty }
   })
