@@ -10,7 +10,7 @@ import { travelStats } from '@/lib/travel-stats'
 type Window = { start: number; end: number; rosterEnd: boolean; fullDays: string[] }
 type Goal = { id: number; title: string; target: number; saved: number; emoji: string; history: { who: string; amount: number; at: string }[]; done: boolean }
 type Split = { id: number; title: string; amount: number; paidBy: string; share: number; date: string; settled: boolean }
-type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photo: string | null }
+type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photos: string[] }
 type P2 = [number, number]
 
 const D = Math.PI / 180
@@ -48,11 +48,33 @@ async function shrink(file: File): Promise<Blob> {
   return new Promise(res => c.toBlob(b => res(b!), 'image/jpeg', 0.85))
 }
 
+const MAX_PHOTOS = 10
+
+// Shrink + upload several photos one after another; returns their storage paths.
+async function uploadAll(files: File[], progress: (done: number, total: number) => void): Promise<{ paths: string[]; error?: string }> {
+  const paths: string[] = []
+  for (const [i, file] of files.entries()) {
+    progress(i, files.length)
+    try {
+      const fd = new FormData()
+      fd.append('photo', new File([await shrink(file)], 'photo.jpg', { type: 'image/jpeg' }))
+      const r = await fetch('/api/us/photo', { method: 'POST', body: fd }).then(x => x.json())
+      if (!r.ok) return { paths, error: r.message }
+      paths.push(r.path)
+    } catch {
+      return { paths, error: `Could not read photo ${i + 1}. Try a JPEG.` }
+    }
+  }
+  progress(files.length, files.length)
+  return { paths }
+}
+const imageFiles = (v: FormDataEntryValue[] | FileList | null) => [...(v ?? [])].filter((f): f is File => f instanceof File && f.size > 0)
+
 export default function UsBoard(props: {
   me: string; owner: string; partner: string
   together: Window[]; goals: Goal[]; splits: Split[]
   balance: { owes: string | null; to: string | null; amount: number }
-  memories: Memory[]; photos: Record<number, string>
+  memories: Memory[]; photos: Record<number, string[]>
 }) {
   const { me, owner, partner, together, goals, splits, balance, memories, photos } = props
   const router = useRouter()
@@ -60,6 +82,7 @@ export default function UsBoard(props: {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
+  const [uploading, setUploading] = useState<string | null>(null)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
@@ -208,21 +231,62 @@ export default function UsBoard(props: {
                 </li>
               ))}
             </ul>
-            <p className="us-soft" style={{ fontSize: 12 }}>Photos from the same place within 2 weeks count as one trip. Tap a heart on the globe to see its photo.</p>
+            <p className="us-soft" style={{ fontSize: 12 }}>Places in the same country within 2 weeks count as one trip. Tap a heart or a card to see its photos.</p>
           </div>
         )}
         <div className="us-map">
           <MemoryGlobe memories={memories} picked={picked} onPick={setPicked} />
           <div className="us-photos">
             {memories.map(m => (
-              <button key={m.id} className={`us-photo${picked === m.id ? ' on' : ''}`} onClick={() => setPicked(m.id)}>
-                {photos[m.id] ? <img src={photos[m.id]} alt={m.city} loading="lazy" /> : <span className="us-nophoto">📍</span>}
+              <button key={m.id} className={`us-photo${picked === m.id ? ' on' : ''}`} onClick={() => setPicked(picked === m.id ? null : m.id)}>
+                {photos[m.id]?.[0] ? <img src={photos[m.id][0]} alt={m.city} loading="lazy" /> : <span className="us-nophoto">📍</span>}
+                {(photos[m.id]?.length ?? 0) > 1 && <span className="us-count-badge">📷 {photos[m.id].length}</span>}
                 <span className="us-cap"><b>{m.city}</b>{m.date ? ` · ${longDay(m.date)}` : ''}{m.note ? <em>{m.note}</em> : null}</span>
-                {picked === m.id && <span className="us-x us-del" role="button" onClick={e => { e.stopPropagation(); if (confirm(`Remove ${m.city} from the map?`)) act({ op: 'remove', id: m.id }) }}>×</span>}
               </button>
             ))}
           </div>
         </div>
+        {(() => {
+          const m = memories.find(x => x.id === picked)
+          if (!m) return null
+          const urls = photos[m.id] ?? []
+          const room = MAX_PHOTOS - m.photos.length
+          return (
+            <div className="us-gallery">
+              <div className="us-gallery-head">
+                <b>{m.city}</b>{m.date ? ` · ${longDay(m.date)}` : ''} · {urls.length} photo{urls.length === 1 ? '' : 's'}
+                <button className="us-x" aria-label="Close" onClick={() => setPicked(null)}>×</button>
+              </div>
+              {m.note && <p className="us-soft" style={{ margin: '0 0 8px' }}>{m.note}</p>}
+              {urls.length > 0 && (
+                <div className="us-strip">
+                  {urls.map((u, i) => <img key={u} src={u} alt={`${m.city} photo ${i + 1}`} loading="lazy" />)}
+                </div>
+              )}
+              <div className="us-gallery-actions">
+                {room > 0 ? (
+                  <label className="us-addphotos">
+                    {uploading ?? `+ Add photos (${room} left)`}
+                    <input type="file" accept="image/*" multiple hidden disabled={busy}
+                      onChange={async e => {
+                        const input = e.currentTarget
+                        const files = imageFiles(input.files).slice(0, room)
+                        input.value = ''
+                        if (!files.length) return
+                        setBusy(true)
+                        const up = await uploadAll(files, (d, t) => setUploading(`Uploading ${Math.min(d + 1, t)}/${t}…`))
+                        setUploading(null)
+                        if (up.paths.length) await act({ op: 'photos', id: m.id, photos: up.paths })
+                        else setBusy(false)
+                        if (up.error) setNote(up.error)
+                      }} />
+                  </label>
+                ) : <span className="us-soft">10 photos max per place</span>}
+                <button className="us-ghost" onClick={() => { if (confirm(`Remove ${m.city} and its photos from the map?`)) { act({ op: 'remove', id: m.id }); setPicked(null) } }}>Remove place</button>
+              </div>
+            </div>
+          )
+        })()}
         <details className="us-new">
           <summary>+ Add a place</summary>
           <form
@@ -230,26 +294,21 @@ export default function UsBoard(props: {
               e.preventDefault()
               const f = e.currentTarget
               const d = new FormData(f)
+              const files = imageFiles(d.getAll('photo'))
+              if (files.length > MAX_PHOTOS) { setNote(`Up to ${MAX_PHOTOS} photos per place: pick ${MAX_PHOTOS} or fewer.`); return }
               setBusy(true)
-              let photo: string | undefined
-              const file = d.get('photo')
-              if (file instanceof File && file.size) {
-                try {
-                  const fd = new FormData()
-                  fd.append('photo', new File([await shrink(file)], 'photo.jpg', { type: 'image/jpeg' }))
-                  const r = await fetch('/api/us/photo', { method: 'POST', body: fd }).then(x => x.json())
-                  if (!r.ok) { setBusy(false); setNote(r.message); return }
-                  photo = r.path
-                } catch { setBusy(false); setNote('Could not read that photo. Try a JPEG.'); return }
-              }
-              await act({ op: 'memory', city: d.get('city'), date: d.get('date'), note: d.get('note'), photo }, f)
+              const up = await uploadAll(files, (n, t) => setUploading(`Uploading ${Math.min(n + 1, t)}/${t}…`))
+              setUploading(null)
+              if (up.error && !up.paths.length) { setBusy(false); setNote(up.error); return }
+              await act({ op: 'memory', city: d.get('city'), date: d.get('date'), note: d.get('note'), photos: up.paths }, f)
+              if (up.error) setNote(up.error)
             }}
           >
             <input name="city" placeholder="Kyoto" required maxLength={60} aria-label="City" />
             <input name="date" type="date" aria-label="When" />
             <input name="note" placeholder="Cherry blossoms, our anniversary" maxLength={200} aria-label="Note" />
-            <input name="photo" type="file" accept="image/*" aria-label="Photo" />
-            <button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            <label className="us-pick">📷 Photos (up to {MAX_PHOTOS})<input name="photo" type="file" accept="image/*" multiple aria-label="Photos, up to 10" /></label>
+            <button disabled={busy}>{uploading ?? (busy ? 'Saving…' : 'Save')}</button>
           </form>
         </details>
       </section>
@@ -399,6 +458,16 @@ const CSS = `
 .us-nophoto { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 28px; background: var(--clay-tint); }
 .us-cap { padding: 6px 8px; font-size: 12.5px; }
 .us-cap em { display: block; font-style: normal; color: var(--ink-soft); font-size: 12px; }
+.us-count-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; border-radius: 999px; padding: 2px 7px; }
+.us-gallery { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); }
+.us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
+.us-gallery-head .us-x { margin-left: auto; }
+.us-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+.us-strip img { height: min(320px, 56vw); width: auto; max-width: 88%; object-fit: cover; border-radius: 10px; scroll-snap-align: center; flex: none; }
+.us-gallery-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.us-addphotos { background: var(--clay); color: #fff; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+.us .us-ghost { background: none; color: var(--rust); border: 1px solid var(--line); }
+.us-pick { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); flex: 1 1 200px; }
 .us .us-del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.5); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }
 @media (max-width: 760px) {
   .us-cols, .us-map { grid-template-columns: 1fr; }
