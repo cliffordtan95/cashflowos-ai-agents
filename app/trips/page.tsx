@@ -4,7 +4,7 @@
 import type { CSSProperties } from 'react'
 import { getRecords, todayISO, type Rec } from '@/lib/records'
 import {
-  LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS,
+  HOME_AFTER_LANDING_MS,
   tripForecast, upcomingTogether, planWindow, awaySpans, rosterPeople,
   fmtHours, fmtWhen, fmtTime, fmtSleep, fmtDay,
 } from '@/lib/layover-weather'
@@ -13,6 +13,8 @@ import Stat from '@/app/_components/Stat'
 import CrewGlobe from '@/app/_components/CrewGlobe'
 import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
+import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
+import DutyBoard, { type DutyItem } from './DutyBoard'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +25,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 const fmtD = (iso?: string) =>
   iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
 const fmtDT = (s?: string | null) => (s ? fmtWhen(Date.parse(`${s}:00+03:00`)) : '—')
-// Door-to-door: leave home 3h before departure, home 1h30 after landing.
+// Door-to-door: home 1h30 after landing (leaving is the pick-up time, see lib/duty.ts).
 const homeTime = (s: string, shift: number) => fmtTime(Date.parse(`${s}:00+03:00`) + shift)
 
 const h2: CSSProperties = { fontSize: '1.1rem', marginTop: '1.75rem', marginBottom: '.6rem' }
@@ -82,9 +84,29 @@ export default async function Trips() {
   }
   // 📟 Standby days from the rosters (PSBY, PASB…): person|date → code.
   const standby = new Map<string, string>()
+  const standbyAt = new Map<string, string>() // standby start = its report time, when the roster shows it
   for (const r of all.filter(x => x.category === 'roster' && x.meta?.person))
     for (const sb of Array.isArray(r.meta.standby) ? r.meta.standby : [])
-      if (sb?.date) standby.set(`${r.meta.person}|${sb.date}`, String(sb.code || 'SBY'))
+      if (sb?.date) {
+        standby.set(`${r.meta.person}|${sb.date}`, String(sb.code || 'SBY'))
+        if (typeof sb.start === 'string' && sb.start) standbyAt.set(`${r.meta.person}|${sb.date}`, sb.start)
+      }
+
+  // 🧾 Duty times: every upcoming flight out of Doha, soonest first.
+  const nowMs = Date.now()
+  const duty: DutyItem[] = all
+    .filter(r => r.category === 'trip' && r.meta?.person && r.meta?.leave_doh && dohaMs(r.meta.leave_doh) > nowMs)
+    .sort((a, b) => String(a.meta.leave_doh).localeCompare(String(b.meta.leave_doh)))
+    .map(r => {
+      const m = r.meta, rep = reportOf(m, r.status)!
+      const i = Math.max(0, people.findIndex(p => p.person === m.person))
+      return {
+        id: r.id, person: String(m.person), label: people[i] ? label(people[i], i) : String(m.person), color: PERSON_COLOURS[i % 4],
+        flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : '', city: String(m.city ?? m.iata), iata: String(m.iata ?? ''),
+        dep: dohaMs(m.leave_doh), report: rep.ms, reportFrom: rep.source, guessed: rep.guessed, body: rep.body,
+        aircraft: m.aircraft ? String(m.aircraft) : null, pickup: pickupOf(m), wake: wakeOf(m), wakeLeadH: wakeLeadMs(m) / HOUR,
+      }
+    })
   const standbyOn = (d: string) => people.some(p => standby.has(`${p.person}|${d}`))
   const togetherOn = (d: string) => {
     const s = dayStart(d), e = s + 24 * HOUR
@@ -110,6 +132,8 @@ export default async function Trips() {
         {people.length >= 2 && <Stat label="Times together in Doha" value={together.windows.length} />}
         {people.length >= 2 && <Stat label="Full days together" value={fullDays.size} />}
       </div>
+
+      <DutyBoard items={duty} now={nowMs} />
 
       {people.length > 0 && days.length > 1 && (
         <>
@@ -143,8 +167,9 @@ export default async function Trips() {
                       const sb = standby.get(`${p.person}|${d}`)
                       if (a.hours === 0 && sb)
                         return (
-                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb}): at home, could be called out`}>
+                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}: at home, could be called out`}>
                             🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
+                            {standbyAt.get(`${p.person}|${d}`) && <div style={{ fontSize: 8.5, color: '#8A6A00', lineHeight: 1.1 }}>{standbyAt.get(`${p.person}|${d}`)}</div>}
                           </td>
                         )
                       if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
@@ -198,7 +223,8 @@ export default async function Trips() {
           ) : (
             <>
               <p style={soft}>
-                Times are door to door: leave home 3h before the flight, home 1h30 after landing. Suggested sleep: up 1h before leaving home, nights 23:00–07:00, a 4h nap before a night
+                Times are door to door: out at the pick-up time (about 3h before the flight until a pick-up is keyed in), home 1h30
+                after landing. Suggested sleep: up at the wake-up time, nights 23:00–07:00, a 4h nap before a night
                 flight, a 5h recovery sleep after a night landing. Rules of thumb, not company rules.
               </p>
               {together.windows.map((w, i) => {
@@ -210,9 +236,9 @@ export default async function Trips() {
                       <span style={{ color: 'var(--clay-deep)' }}> · {fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}</span>
                     </div>
                     <div style={soft}>
-                      {p.arrivedBy ? `${p.arrivedBy} lands ${fmtTime(w.start)}` : 'From the start of the roster'}
+                      {p.arrivedBy ? `${p.arrivedBy} lands ${fmtTime(w.start - HOME_AFTER_LANDING_MS)}, home ${fmtTime(w.start)}` : 'From the start of the roster'}
                       {p.leavesBy
-                        ? ` · ${p.leavesBy} takes off ${fmtTime(w.end)}, signs on ${p.signOn ? fmtTime(p.signOn) : '—'}${p.signOnEstimated ? ' (est.)' : ''}`
+                        ? ` · ${p.leavesBy}: ${p.wakeUp ? `⏰ wake ${fmtTime(p.wakeUp)}, ` : ''}${p.pickup ? `🚐 pick-up ${fmtTime(p.pickup)}` : `🚪 leaves ~${fmtTime(w.end)}`}, 🧾 report ${p.signOn ? fmtTime(p.signOn) : '—'}${p.signOnEstimated ? ' (est.)' : ''}, ✈️ ${p.departs ? fmtTime(p.departs) : '—'}`
                         : ''}
                     </div>
                     <div style={{ marginTop: 8 }}>
@@ -289,7 +315,12 @@ function TripTable({ rows, forecasts }: { rows: Rec[]; forecasts: Map<number, Da
             <td data-label="Where">{r.title}</td>
             <td data-label="Leaves Doha">
               {r.meta?.leave_doh ? fmtDT(r.meta.leave_doh) : fmtD(r.meta?.arrive_date)}
-              {r.meta?.leave_doh && <div style={soft}>🚪 leave home {homeTime(r.meta.leave_doh, -LEAVE_HOME_BEFORE_MS)}</div>}
+              {r.meta?.leave_doh && (
+                <div style={soft}>
+                  🧾 report {fmtTime(reportOf(r.meta, r.status)!.ms)}
+                  {pickupOf(r.meta) ? ` · 🚐 pick-up ${fmtTime(pickupOf(r.meta)!)}` : ` · 🚪 leave ~${fmtTime(leaveHomeOf(r.meta)!)}`}
+                </div>
+              )}
             </td>
             <td data-label="Back in Doha">
               {r.meta?.return_doh ? fmtDT(r.meta.return_doh) : fmtD(r.meta?.depart_date)}
