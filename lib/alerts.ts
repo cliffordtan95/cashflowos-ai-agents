@@ -14,7 +14,7 @@ import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 // schedule (.github/workflows/alerts.yml → /api/alerts). Each alert is sent once
 // (remembered in bot_memory under a reserved chat id), so extra calls are harmless.
 //
-//   🚪 "Leave home in 30 min"          → to the person flying
+//   ⏰ wake-up · 🚐 pick-up in 15 min (Ginger the husky talking) → to the person flying
 //   ✈️ "She's landed in Bangkok, 31°C"  → to the other person (estimated landing)
 //   🛬 "Landing in Doha now, home 22:30"→ to the other person
 //   🏠 "You're both home!"              → to both, when a together window starts
@@ -75,6 +75,37 @@ async function sendPhoto(chatId: number, photoUrl: string, caption: string) {
   if (!r?.ok) await sendMessage(chatId, caption) // photo failed: still send the words
 }
 
+// 🐺 Ginger the husky's own words for the wake-up and pick-up alerts. A different
+// line for each flight (picked from the trip id, so it never changes on a resend).
+const WAKE_LINES = [
+  'Aloha {name}! 🌺 Time to wake up and earn money to buy me treats. 🦴',
+  'AWOOOO! 🐺 Rise and shine, {name}! Those treats won\'t buy themselves.',
+  'Paws up, {name}! 🐾 I\'ve been staring at you for 10 minutes. It\'s wake-up time.',
+  'Wakey wakey, {name}! ☀️ {city} is waiting, and so is my snack budget. 💸',
+  'Boop! 👃 That was my nose on your face, {name}. Up you get!',
+  'Husky alarm activated! 🚨 Awoo-awoo-AWOOO! Good morning, {name}!',
+  '{name}, I licked the alarm clock. It says GET UP. 🐶',
+  'No more snoozing, {name}! 💤 Captain Ginger says: shower, uniform, treats for me later.',
+  'Good morning, sky hero {name}! ✈️ Fly to {city}, come back with a souvenir for the fluffiest girl.',
+  'Awoo! It\'s go time, {name}! 🎉 Remember: every flight = 1,000 treats. I did the maths.',
+  'Rise and grind, {name}! 🐺 I\'d help you pack, but I only pack fur. Everywhere.',
+  'Wake up, {name}! 🌙 The moon told me you have a flight to {city}. Huskies know these things.',
+]
+const PICKUP_LINES = [
+  '🚐 Zoom zoom, {name}! Your ride is almost here. Shoes on, passport in, kiss Ginger goodbye. 😘',
+  '🐺 Awoo! 15 minutes to pick-up, {name}! Grab your bag, I\'ll guard the sofa.',
+  '🧳 Ding ding! Pick-up soon, {name}. Off to {city}. Bring me back something squeaky!',
+  '🐾 {name}, the van is on its way! Double-check: ID ✅ passport ✅ belly rub for Ginger ✅',
+  '✈️ Time to head out, {name}! Go earn those treats. I\'ll be here, looking cute.',
+  '🚨 Husky dispatch: pick-up in 15, {name}! Lipstick/tie check, then out the door!',
+  '🦴 Paws on the pedal, {name}! Your ride is close. Fly safe to {city} and come home to me.',
+  '🌟 Last call from Ginger: pick-up in 15 minutes, {name}! Go be amazing up there.',
+  '🐶 I already heard the van in my dreams, {name}. Hurry hurry, {city} is waiting!',
+  '💼 Work mode ON, {name}! Pick-up soon. Ginger will hold the fort (and your pillow).',
+]
+const gingerSays = (lines: string[], id: number, name: string, city: string) =>
+  `🐺 <i>Ginger says:</i> ` + lines[Math.abs(Number(id) * 7 + 3) % lines.length].replaceAll('{name}', name).replaceAll('{city}', city)
+
 export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: string[]; skipped: number; upcoming?: { key: string; due: string }[] }> {
   if (!supabaseConfigured) return { sent: [], skipped: 0 }
   const allowed = (process.env.TELEGRAM_ALLOWED_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean)
@@ -105,12 +136,13 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
       const me = chatOf(who)
       if (me) alerts.push({
         key: `leave:${t.id}:${m.leave_doh}:${m.pickup ?? 'est'}`,
-        due: leave - 30 * 60_000,
+        // With a pick-up: ~15 min before (alerts run every 10 min, so sent 20–10 min before). Without: 30 min before the estimate.
+        due: pickup ? pickup - 20 * 60_000 : leave - 30 * 60_000,
         until: leave,
         to: [me],
         text: async () => pickup
-          ? `🚐 <b>Pick-up in 30 min</b> (${hhmm(pickup)}) for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`
-          : `🚪 <b>Leave home in 30 min</b> (about ${hhmm(leave)}) for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`,
+          ? `${gingerSays(PICKUP_LINES, t.id, who, city)}\n\n🚐 <b>Pick-up ${hhmm(pickup)}</b> for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`
+          : `${gingerSays(PICKUP_LINES, t.id, who, city)}\n\n🚪 <b>Leave home in 30 min</b> (about ${hhmm(leave)}) for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`,
       })
       // ⏰ Wake-up from the keyed-in pick-up (2h before for the wife, 1h for the owner).
       // Sent up to 10 min early, since alerts run every 10 minutes. Not held back by quiet hours.
@@ -119,7 +151,7 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
         due: wake - 10 * 60_000,
         until: pickup!,
         to: [me],
-        text: async () => `⏰ <b>Time to wake up</b> (${hhmm(wake)}) · 🚐 pick-up ${hhmm(pickup!)} for ${fl}to ${city}.\n${times}`,
+        text: async () => `${gingerSays(WAKE_LINES, t.id, who, city)}\n\n⏰ <b>Wake up ${hhmm(wake)}</b> · 🚐 pick-up ${hhmm(pickup!)} for ${fl}to ${city}.\n${times}`,
       })
       // 🚐 No pick-up keyed in yet: one nudge the day before (waking hours).
       if (me && !pickup) alerts.push({
