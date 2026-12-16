@@ -45,6 +45,10 @@ export default function BottomNav({ crew }: { crew?: boolean }) {
           <span className="ico" aria-hidden="true">✈️</span>
           Trips
         </Link>
+        <Link href="/tasks" className={path === '/tasks' ? 'active' : ''}>
+          <span className="ico" aria-hidden="true">✅</span>
+          Tasks
+        </Link>
       </nav>
     )
   }
