@@ -19,6 +19,8 @@ export type CrewGlobeData = {
   duties: Duty[]
   standby: { person: string; date: string; code: string }[]
   together: { start: number; end: number }[]
+  // 🛬🛬 both on a layover in the same city at once (lib/globe.ts layoverOverlaps)
+  overlaps?: { code: string; city: string; at: P2; tz: string; start: number; end: number; people: string[] }[]
   range: [number, number]
   ginger: string[]
 }

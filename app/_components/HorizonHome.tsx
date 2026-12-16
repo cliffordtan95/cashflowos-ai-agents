@@ -12,6 +12,21 @@ import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate
 export type Moon = { href: string; label: string; icon: string; color: string; badge?: number }
 export type Pin = { lat: number; lon: number; city: string }
 
+// 📞 Is now a good time to call? Rules of thumb from the roster: flying or on duty
+// → no; signing on within 2h → getting ready; landed in the last 2h → resting;
+// 23:00–07:00 where they are → probably asleep; otherwise a good time.
+const localHour = (t: number, tz: string) => Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: tz })) % 24
+function callStatus(o: { w: ReturnType<typeof whereIs>; name: string }, data: CrewGlobeData, now: number): { icon: string; text: string; ok: boolean } {
+  if (o.w.mode === 'fly') return { icon: '✈️', text: 'flying, on duty', ok: false }
+  const mine = data.duties.filter(d => d.person === o.name)
+  if (mine.some(d => now >= d.signOn && now < d.end)) return { icon: '🧳', text: 'on duty', ok: false }
+  if (mine.some(d => d.signOn > now && d.signOn - now < 2 * HOUR)) return { icon: '🧳', text: 'getting ready for duty', ok: false }
+  if (mine.some(d => d.end <= now && now - d.end < 2 * HOUR)) return { icon: '😮‍💨', text: 'just landed, resting', ok: false }
+  const h = localHour(now, o.w.mode === 'away' ? o.w.stay.tz : 'Asia/Qatar')
+  if (h >= 23 || h < 7) return { icon: '😴', text: 'probably asleep', ok: false }
+  return { icon: '📞', text: 'good time to call', ok: true }
+}
+
 const DOHA: P2 = [25.273, 51.608]
 const D = Math.PI / 180
 const HOUR = 3_600_000
@@ -41,8 +56,8 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, moons, crew, pins = [],
-}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean; pins?: Pin[] }) {
+  data, me, moons, crew, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -53,6 +68,10 @@ export default function HorizonHome({
   const installEvt = useRef<any>(null)
   const pinsRef = useRef(pins)
   pinsRef.current = pins
+  const wantsRef = useRef(wants)
+  wantsRef.current = wants
+  const overlapsRef = useRef(data.overlaps ?? [])
+  overlapsRef.current = data.overlaps ?? []
   const drag = useRef({ on: false, x: 0, y: 0, at: 0, dl: 0, dt: 0 })
 
   useEffect(() => {
@@ -170,6 +189,25 @@ export default function HorizonHome({
         x.globalAlpha = 1
       }
 
+      // 🤍 Bucket-list places (not been yet) and 💞 a layover you'll share.
+      for (const m of wantsRef.current) {
+        const p = P([m.lat, m.lon])
+        if (p.z <= 0.05) continue
+        const s = Math.max(9, R * 0.048)
+        x.globalAlpha = 0.45 + 0.45 * p.z
+        x.font = `${s}px system-ui`
+        x.fillText('🤍', p.x, p.y + s * 0.35)
+        x.globalAlpha = 1
+      }
+      for (const o of overlapsRef.current) {
+        if (o.end < Date.now()) continue
+        const p = P(o.at)
+        if (p.z <= 0.05) continue
+        const s = Math.max(12, R * 0.07) * (1 + 0.12 * Math.sin(ts / 250))
+        x.font = `${s}px system-ui`
+        x.fillText('💞', p.x, p.y + s * 0.35)
+      }
+
       // Ginger glowing at Doha HQ.
       const dh = P(DOHA)
       if (dh.z > 0) {
@@ -260,6 +298,17 @@ export default function HorizonHome({
       : { lead: '❤️ Both home in', big: longCountdown(tg.start - now), tail: `${clock(tg.start, 'Asia/Qatar')} · ${Math.round(((tg.end - tg.start) / HOUR) * 2) / 2}h together` }
     : null
 
+  // 📞 The other person's local time and whether it's a good moment to call.
+  const calls = places
+    .filter(p => p.p.name !== me && places.length > 1)
+    .map(o => {
+      const st = callStatus({ w: o.w, name: o.p.name }, data, now)
+      const where = o.w.mode === 'away' ? `${o.w.stay.city} ${clock(now, o.w.stay.tz).split(' ')[1]}` : o.w.mode === 'fly' ? `lands ${o.w.leg.toCode} in ${countdown(o.w.leg.end - now)}` : `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]}`
+      return { key: o.p.name, color: o.color, line: `${o.p.name} · ${where}`, ...st }
+    })
+  // 🛬🛬 The next layover you'll share, if the rosters show one.
+  const shared = (data.overlaps ?? []).find(o => o.end > now)
+
   const away = places.filter(p => p.w.mode !== 'home')
   const others = places.filter(p => p.p.name !== me)
   const meNow = places.find(p => p.p.name === me)
@@ -303,6 +352,16 @@ export default function HorizonHome({
         {together && (
           <Link href="/us" className="hz-count">
             <span>{together.lead}</span> <b>{together.big}</b> <span>{together.tail}</span>
+          </Link>
+        )}
+        {calls.map(c => (
+          <div key={c.key} className={`hz-call${c.ok ? ' ok' : ''}`}>
+            <i style={{ background: c.color }} />{c.icon} <b>{c.line}</b> · {c.text}
+          </div>
+        ))}
+        {shared && (
+          <Link href="/us" className="hz-call hz-shared">
+            💞 <b>Both in {shared.city}</b> · {new Date(shared.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: shared.tz })} · {Math.round((shared.end - shared.start) / HOUR)}h together
           </Link>
         )}
       </div>
@@ -393,6 +452,12 @@ const CSS = `
 .hz-n5 .hz-m3 { right: 13%; top: 26%; } .hz-n5 .hz-m4 { right: 8%; top: 52%; }
 .hz-count { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; text-decoration: none;
   background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.25); color: #FBE9DA; font-size: 12.5px; backdrop-filter: blur(4px); }
+.hz-call { display: table; margin: 8px auto 0; padding: 5px 12px; border-radius: 999px; font-size: 12px; text-decoration: none;
+  background: rgba(12,23,44,.35); border: 1px solid rgba(255,220,190,.18); color: #E9DFD6; }
+.hz-call.ok { background: rgba(120,190,140,.22); border-color: rgba(150,220,170,.35); color: #F1FBF3; }
+.hz-call i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.hz-call b { font-weight: 600; }
+.hz-shared { background: rgba(255,214,107,.2); border-color: rgba(255,214,107,.4); color: #FFF6DE; }
 .hz-count b { font-family: Georgia, serif; font-weight: 400; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
 .hz-install { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
   background: rgba(250,242,232,.96); color: #3E3431; border-radius: 14px; padding: 8px 34px 8px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
@@ -428,6 +493,7 @@ const CSS = `
 .hz-narrow .hz-hello { position: relative; top: auto; order: 1; }
 .hz-narrow .hz-hello h1 { font-size: 24px; }
 .hz-narrow .hz-count b { font-size: 17px; }
+.hz-narrow .hz-call { font-size: 11px; }
 .hz-narrow .hz-globe { position: relative; left: auto; top: auto; transform: none; width: 86%; order: 2; margin-top: 10px; }
 .hz-narrow .hz-shadow { position: relative; left: auto; top: auto; transform: none; width: 46%; order: 3; margin-top: -4px; }
 .hz-narrow .hz-moons { position: relative; inset: auto; order: 4; display: flex; justify-content: center; gap: 10px; padding: 0 8px; margin-top: 12px; }
