@@ -236,6 +236,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         flight_back: t.flight_back,
         lat: place?.lat,
         lon: place?.lon,
+        tz: place?.tz && place.tz !== 'auto' ? place.tz : undefined, // saved once, so pages never look it up again
       },
     })
     if (error) console.error('[CFO] trip insert failed:', error.message)
@@ -256,7 +257,8 @@ export async function saveTypedTrip(t: Trip, person: string): Promise<boolean> {
     amount: 0,
     due_date: t.arrive_date,
     meta: { key: `${person}-${t.arrive_date}-${t.iata}`, person, iata: t.iata, city: t.city, country: t.country_code,
-            arrive_date: t.arrive_date, depart_date: t.depart_date, lat: place?.lat, lon: place?.lon },
+            arrive_date: t.arrive_date, depart_date: t.depart_date, lat: place?.lat, lon: place?.lon,
+            tz: place?.tz && place.tz !== 'auto' ? place.tz : undefined },
   })
   return !error
 }
