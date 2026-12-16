@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 // The slide-up "More" sheet for phones. Holds the tabs that don't fit on the
 // bottom bar, so every one of the 10 sections stays reachable on a phone.
 // Closes on a backdrop tap, on a link tap, or via the Close button.
-export type MoreTab = { href: string; label: string; ico: string }
+export type MoreTab = { href: string; label: string; ico: React.ReactNode }
 
 export default function MoreSheet({
   tabs,

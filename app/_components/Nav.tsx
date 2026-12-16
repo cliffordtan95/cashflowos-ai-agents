@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import TaskTick from './TaskTick'
 
 // 👉 The desktop sidebar tabs, grouped under micro-cap section labels.
 //    Adding a tab? Add ONE line to the right group here, add the SAME tab to
@@ -41,7 +42,7 @@ export const TABS = NAV_GROUPS.flatMap(g => g.tabs)
 // A crew login (e.g. a spouse) only ever sees this.
 const CREW_GROUPS = [{ label: 'Our rosters', tabs: [{ href: '/', label: 'Home' }, { href: '/us', label: 'Us ❤️' }, { href: '/trips', label: 'Trips' }, { href: '/tasks', label: 'Tasks' }] }]
 
-export default function Nav({ pendingCount, crew }: { pendingCount?: number; crew?: boolean }) {
+export default function Nav({ pendingCount, crew, openTasks = 0 }: { pendingCount?: number; crew?: boolean; openTasks?: number }) {
   const path = usePathname()
   return (
     <nav className="nav">
@@ -50,7 +51,7 @@ export default function Nav({ pendingCount, crew }: { pendingCount?: number; cre
           <p className="nav-label">{group.label}</p>
           {group.tabs.map(t => (
             <Link key={t.href} href={t.href} className={path === t.href ? 'active' : ''}>
-              <span>{t.label}</span>
+              <span>{t.label}{t.href === '/tasks' && <TaskTick open={openTasks} />}</span>
               {t.href === '/approvals' && pendingCount ? (
                 <span className="nav-badge" aria-label={`${pendingCount} pending`}>{pendingCount}</span>
               ) : null}

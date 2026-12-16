@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import MoreSheet, { type MoreTab } from './MoreSheet'
+import TaskTick from './TaskTick'
 
 // 👉 The phone bottom bar (shown ≤768px). Four thumb-size primary tabs + a
 //    "More" button that opens the slide-up sheet with everything else, so all
@@ -26,7 +27,7 @@ const MORE: MoreTab[] = [
   { href: '/vault', label: 'Vault', ico: '🗄️' },
 ]
 
-export default function BottomNav({ crew }: { crew?: boolean }) {
+export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; openTasks?: number }) {
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
   // A crew login (e.g. a spouse) only has Trips, so the bar is just that.
@@ -46,12 +47,13 @@ export default function BottomNav({ crew }: { crew?: boolean }) {
           Trips
         </Link>
         <Link href="/tasks" className={path === '/tasks' ? 'active' : ''}>
-          <span className="ico" aria-hidden="true">✅</span>
+          <span className="ico"><TaskTick open={openTasks} /></span>
           Tasks
         </Link>
       </nav>
     )
   }
+  const more = MORE.map(t => (t.href === '/tasks' ? { ...t, ico: <TaskTick open={openTasks} /> } : t))
   const moreActive = MORE.some(t => t.href === path)
   return (
     <>
@@ -75,10 +77,11 @@ export default function BottomNav({ crew }: { crew?: boolean }) {
           aria-expanded={moreOpen}
         >
           <span className="ico" aria-hidden="true">⋯</span>
+          {openTasks > 0 && <span className="bn-dot" aria-label={`${openTasks} open tasks`} />}
           More
         </button>
       </nav>
-      <MoreSheet tabs={MORE} open={moreOpen} onClose={() => setMoreOpen(false)} />
+      <MoreSheet tabs={more} open={moreOpen} onClose={() => setMoreOpen(false)} />
     </>
   )
 }
