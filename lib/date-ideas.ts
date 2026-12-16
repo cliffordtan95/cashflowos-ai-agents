@@ -30,7 +30,7 @@ export async function dateIdeas(windowStart: unknown): Promise<{ ok: boolean; me
     p.leavesBy ? `${p.leavesBy} flies out at the end, so the last evening should be calm and early.` : '',
     p.fullDays.length ? `Full free days together: ${p.fullDays.map(fmtDay).join(', ')}.` : 'No full free day: plan around short awake stretches.',
     p.sleep.length ? `Suggested sleep: ${p.sleep.map(b => `${fmtSleep(b)} ${b.label}`).join('; ')}.` : '',
-    w.standby.length ? `Standby in this time (could be called out): ${w.standby.join(', ')}.` : '',
+    w.standby.length ? `Standby days in this time: ${w.standby.join(', ')}. On a standby day that person can be called out to fly at short notice, so must stay reachable and within easy reach of the airport: suggest things close to home on those days, and never call a standby day "free" or "off standby".` : '',
   ].filter(Boolean).join(' ')
 
   try {
