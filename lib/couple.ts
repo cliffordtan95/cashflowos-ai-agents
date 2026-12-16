@@ -3,6 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
 import { geocode } from '@/lib/weather'
+import { travelStats } from '@/lib/travel-stats'
 
 // ❤️ "Us" — the things the two of you share: savings goals, split expenses and
 // a travel map of places you've been together. Plain rows in `records`:
@@ -239,6 +240,11 @@ export const COUPLE_TOOLS = [
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
+    name: 'travel_stats',
+    description: 'How many countries / cities / trips the couple have been to together, with trips per country and per city, from their travel map. Use for "how many countries have we been to", "how many times have we been to Japan".',
+    input_schema: { type: 'object' as const, properties: {} },
+  },
+  {
     name: 'create_goal',
     description: 'Create a NEW shared savings goal for the couple ("start a Japan trip goal of RM8000"). Ask for the target amount if not given.',
     input_schema: {
@@ -290,6 +296,14 @@ export async function runCoupleTool(name: string, input: any, speaker?: string):
       return JSON.stringify({
         balance: b.owes ? `${b.owes} owes ${b.to} RM${b.amount.toFixed(2)}` : 'All square',
         open: splits(rows).filter(s => !s.settled).slice(0, 10).map(s => ({ title: s.title, rm: s.amount, paid_by: s.paidBy, other_owes: round2(s.amount * s.share), date: s.date })),
+      })
+    }
+    if (name === 'travel_stats') {
+      const t = travelStats(memories(rows))
+      return JSON.stringify({
+        countries: t.countries, cities: t.cities, trips: t.trips,
+        by_country: t.list.map(c => ({ country: `${c.flag} ${c.name}`, trips: c.trips, cities: c.cities.map(x => `${x.city} ${x.trips}x`).join(', ') })),
+        rule: 'Pins in the same place within 14 days count as one trip.',
       })
     }
     if (name === 'couple_goals') {
