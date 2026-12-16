@@ -239,6 +239,15 @@ export const COUPLE_TOOLS = [
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
+    name: 'create_goal',
+    description: 'Create a NEW shared savings goal for the couple ("start a Japan trip goal of RM8000"). Ask for the target amount if not given.',
+    input_schema: {
+      type: 'object' as const,
+      properties: { title: { type: 'string' }, target: { type: 'number', description: 'RM target' }, emoji: { type: 'string', description: 'One fitting emoji' } },
+      required: ['title', 'target'],
+    },
+  },
+  {
     name: 'add_to_goal',
     description: 'Add (or with a negative amount, take out) money to a shared savings goal. goal = part of its name.',
     input_schema: {
@@ -264,12 +273,17 @@ export const COUPLE_TOOLS = [
 ]
 export const COUPLE_TOOL_NAMES = new Set(COUPLE_TOOLS.map(t => t.name))
 
+// Results go back to the model WITHOUT row ids: shared things have no /undo
+// command (they're edited on the Us page), so the model must never invent one.
+const forModel = (r: Result) => JSON.stringify({ ok: r.ok, message: r.message, ...(r.ok ? { note: 'Done. No /undo command for this; it can be changed on the Us page.' } : {}) })
+
 export async function runCoupleTool(name: string, input: any, speaker?: string): Promise<string> {
   try {
     const self = (v: unknown) => (!v || /^(me|i|myself|you)$/i.test(String(v).trim()) ? speaker : v)
-    if (name === 'split_expense') return JSON.stringify(await addSplit({ ...input, paid_by: self(input?.paid_by) }))
-    if (name === 'add_to_goal') return JSON.stringify(await addToGoal({ ...input, who: self(input?.who) }))
-    if (name === 'add_memory') return JSON.stringify(await addMemory({ ...input, country: input?.country_code }))
+    if (name === 'split_expense') return forModel(await addSplit({ ...input, paid_by: self(input?.paid_by) }))
+    if (name === 'add_to_goal') return forModel(await addToGoal({ ...input, who: self(input?.who) }))
+    if (name === 'create_goal') return forModel(await addGoal(input ?? {}))
+    if (name === 'add_memory') return forModel(await addMemory({ ...input, country: input?.country_code }))
     const rows = await getRecords()
     if (name === 'couple_balance') {
       const b = balance(rows)
