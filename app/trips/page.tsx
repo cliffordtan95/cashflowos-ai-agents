@@ -80,6 +80,12 @@ export default async function Trips() {
     }
     return { hours, iata }
   }
+  // 📟 Standby days from the rosters (PSBY, PASB…): person|date → code.
+  const standby = new Map<string, string>()
+  for (const r of all.filter(x => x.category === 'roster' && x.meta?.person))
+    for (const sb of Array.isArray(r.meta.standby) ? r.meta.standby : [])
+      if (sb?.date) standby.set(`${r.meta.person}|${sb.date}`, String(sb.code || 'SBY'))
+  const standbyOn = (d: string) => people.some(p => standby.has(`${p.person}|${d}`))
   const togetherOn = (d: string) => {
     const s = dayStart(d), e = s + 24 * HOUR
     return together.windows.reduce((n, w) => n + Math.max(0, Math.min(e, w.end) - Math.max(s, w.start)), 0) / HOUR
@@ -109,8 +115,9 @@ export default async function Trips() {
         <>
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
-            Airport code = away that day (faded = part of the day) · 🏠 = home all day · ❤️ = full day together (10+ waking
-            hours at home, 8am–10pm) · a number = hours together that day.
+            Airport code = away that day (faded = part of the day) · 🏠 = home all day · 📟 = standby (at home, could be
+            called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💛 / yellow = together, but one of you
+            is on standby · a number = hours together that day.
           </p>
           <div style={{ overflowX: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13 }}>
             <table style={{ borderCollapse: 'collapse' }}>
@@ -133,6 +140,13 @@ export default async function Trips() {
                     {days.map(d => {
                       if (d < p.start || d > p.end) return <td key={d} style={{ ...cell, color: 'var(--ink-faint)' }}>·</td>
                       const a = awayOn(p.person, d)
+                      const sb = standby.get(`${p.person}|${d}`)
+                      if (a.hours === 0 && sb)
+                        return (
+                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb}): at home, could be called out`}>
+                            📟<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
+                          </td>
+                        )
                       if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
                       return (
                         <td
@@ -150,9 +164,15 @@ export default async function Trips() {
                     <td style={sticky}>Together</td>
                     {days.map(d => {
                       const h = togetherOn(d)
+                      // 💛 Together, but someone is on standby that day: could be cut short.
+                      const caution = h >= 1 && standbyOn(d)
                       return (
-                        <td key={d} style={{ ...cell, fontWeight: 600, background: fullDays.has(d) ? 'var(--clay-tint)' : undefined }}>
-                          {fullDays.has(d) ? '❤️' : h >= 1 ? `${Math.round(h)}h` : ''}
+                        <td
+                          key={d}
+                          title={caution ? 'Together, but one of you is on standby and could be called out' : undefined}
+                          style={{ ...cell, fontWeight: 600, background: caution ? '#FFF3C4' : fullDays.has(d) ? 'var(--clay-tint)' : undefined, color: caution && !fullDays.has(d) ? '#8A6A00' : undefined }}
+                        >
+                          {fullDays.has(d) ? (caution ? '💛' : '❤️') : h >= 1 ? `${caution ? '💛 ' : ''}${Math.round(h)}h` : ''}
                         </td>
                       )
                     })}
