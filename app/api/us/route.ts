@@ -1,0 +1,28 @@
+import { cookies } from 'next/headers'
+import { verifyToken, SESSION_COOKIE } from '@/lib/session'
+import { addGoal, addToGoal, addSplit, settleUp, addMemory, removeUs, couple } from '@/lib/couple'
+import { getRecords } from '@/lib/records'
+
+// ❤️ The "Us" page's writes (goals, split expenses, travel map). Both logins may
+// use it: proxy.ts lets crew reach /api/us, and we re-check the signed cookie
+// here. It can only touch goal / split / memory rows (see lib/couple.ts).
+export const dynamic = 'force-dynamic'
+
+export async function POST(req: Request) {
+  const passcodeSet = !!(process.env.APP_PASSCODE ?? '').trim()
+  const role = passcodeSet ? await verifyToken((await cookies()).get(SESSION_COOKIE)?.value) : 'owner'
+  if (!role) return Response.json({ ok: false, message: 'Please log in again.' }, { status: 401 })
+
+  const b = await req.json().catch(() => ({}))
+  const { owner, partner } = couple(await getRecords())
+  const me = role === 'crew' ? partner : owner
+  switch (b?.op) {
+    case 'goal': return Response.json(await addGoal(b))
+    case 'contribute': return Response.json(await addToGoal({ ...b, who: me }))
+    case 'split': return Response.json(await addSplit(b))
+    case 'settle': return Response.json(await settleUp())
+    case 'memory': return Response.json(await addMemory(b))
+    case 'remove': return Response.json(await removeUs(b.id))
+    default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })
+  }
+}
