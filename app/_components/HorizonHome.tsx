@@ -422,17 +422,18 @@ const CSS = `
   box-shadow: 0 10px 30px rgba(20,10,10,.35); z-index: 2; }
 .hz-q { font-size: 12px; color: #8A7D77; margin-bottom: 6px; }
 .hz-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; color: #8A7D77; cursor: pointer; }
-/* Phones: globe on top, moons in a row underneath, chips stacked. */
-.hz-narrow { height: auto; min-height: calc(100dvh - 120px); }
-.hz-narrow .hz-hello { top: 40px; }
-.hz-narrow .hz-count b { font-size: 17px; }
+/* Phones: one column that flows top to bottom (greeting, countdown, globe,
+   moons, chips), so a longer greeting can never slide under the globe. */
+.hz-narrow { height: auto; min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; padding: 40px 0 84px; }
+.hz-narrow .hz-hello { position: relative; top: auto; order: 1; }
 .hz-narrow .hz-hello h1 { font-size: 24px; }
-.hz-narrow .hz-globe { width: 86%; top: 36%; }
-.hz-narrow .hz-shadow { top: calc(36% + 41%); width: 46%; }
-.hz-narrow .hz-moons { inset: auto 0 auto 0; top: 60%; display: flex; justify-content: center; gap: 10px; padding: 0 8px; }
+.hz-narrow .hz-count b { font-size: 17px; }
+.hz-narrow .hz-globe { position: relative; left: auto; top: auto; transform: none; width: 86%; order: 2; margin-top: 10px; }
+.hz-narrow .hz-shadow { position: relative; left: auto; top: auto; transform: none; width: 46%; order: 3; margin-top: -4px; }
+.hz-narrow .hz-moons { position: relative; inset: auto; order: 4; display: flex; justify-content: center; gap: 10px; padding: 0 8px; margin-top: 12px; }
 .hz-narrow .hz-moon { position: static; gap: 4px; }
 .hz-narrow .hz-ball { width: 48px; height: 48px; font-size: 20px; }
 .hz-narrow .hz-label { font-size: 10.5px; padding: 1px 8px; }
-.hz-narrow .hz-chips { bottom: 78px; flex-direction: column; align-items: center; gap: 5px; }
+.hz-narrow .hz-chips { position: relative; left: auto; right: auto; bottom: auto; order: 5; margin: 16px 16px 0; flex-direction: column; align-items: center; gap: 5px; }
 .hz-narrow .hz-chip { font-size: 11px; padding: 5px 10px; white-space: normal; text-align: center; }
 `
