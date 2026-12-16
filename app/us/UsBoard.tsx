@@ -12,6 +12,9 @@ type Goal = { id: number; title: string; target: number; saved: number; emoji: s
 type Split = { id: number; title: string; amount: number; paidBy: string; share: number; date: string; settled: boolean }
 type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photos: string[] }
 type P2 = [number, number]
+type Wish = { id: number; item: string; city: string; by: string; done: boolean; date: string; next: { person: string; date: string; leave: string | null } | null }
+type Bucket = { id: number; city: string; country: string; lat: number; lon: number; note: string; visited: boolean }
+type Overlap = { code: string; city: string; at: P2; tz: string; start: number; end: number; people: string[] }
 
 const D = Math.PI / 180
 const LAND: P2[] = LAND_DOTS.split(';').flatMap(row => {
@@ -23,6 +26,9 @@ const when = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
 const day = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDay = (iso: string) => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
+const localWhen = (ms: number, tz: string) =>
+  new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+const flag = (cc: string) => (/^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1f1e6 + c.charCodeAt(0) - 65)) : '📍')
 const hrs = (ms: number) => {
   const h = ms / 3_600_000
   return h >= 48 ? `${Math.floor(h / 24)}d ${Math.round(h % 24)}h` : `${Math.round(h * 2) / 2}h`
@@ -75,8 +81,9 @@ export default function UsBoard(props: {
   together: Window[]; goals: Goal[]; splits: Split[]
   balance: { owes: string | null; to: string | null; amount: number }
   memories: Memory[]; photos: Record<number, string[]>
+  wishes: Wish[]; buckets: Bucket[]; overlaps: Overlap[]
 }) {
-  const { me, owner, partner, together, goals, splits, balance, memories, photos } = props
+  const { me, owner, partner, together, goals, splits, balance, memories, photos, wishes, buckets, overlaps } = props
   const router = useRouter()
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
@@ -87,6 +94,24 @@ export default function UsBoard(props: {
   const [chosen, setChosen] = useState<{ file: File; url: string }[]>([])
   const [coverIdx, setCoverIdx] = useState(0)
   const [editing, setEditing] = useState<number | null>(null)
+  // 🕯️ Date ideas: which window they're for, and the list (null = loading).
+  const [ideas, setIdeas] = useState<{ start: number; list: string[] | null } | null>(null)
+  async function getIdeas(start: number) {
+    setIdeas({ start, list: null })
+    const r = (await post({ op: 'ideas', start })) as { ok: boolean; message: string; ideas?: string[] }
+    if (r.ok && r.ideas) setIdeas({ start, list: r.ideas })
+    else { setIdeas(null); setNote(r.message) }
+  }
+  const ideasFor = (start: number) => (
+    <>
+      <button className="us-ideas-btn" disabled={ideas?.start === start && !ideas.list} onClick={() => getIdeas(start)}>
+        {ideas?.start === start && !ideas.list ? '🕯️ Thinking…' : ideas?.start === start ? '🕯️ More ideas' : '🕯️ Date ideas'}
+      </button>
+      {ideas?.start === start && ideas.list && (
+        <ul className="us-ideas">{ideas.list.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      )}
+    </>
+  )
   const pickFiles = (list: FileList | null) => {
     chosen.forEach(c => URL.revokeObjectURL(c.url))
     const files = imageFiles(list)
@@ -119,6 +144,7 @@ export default function UsBoard(props: {
       <h1 className="ph">Us ❤️</h1>
       <p className="cap">{owner} &amp; {partner}: time together, shared goals, who owes who, and everywhere you&apos;ve been.</p>
       {note && <div className="us-note" role="status" onClick={() => setNote(null)}>{note}</div>}
+      <a href="/us/wrapped" className="us-wrapped-link">🎁 <b>Our {new Date(now).getMonth() === 0 ? new Date(now).getFullYear() - 1 : new Date(now).getFullYear()} Wrapped</b> · your year together <span>→</span></a>
 
       {/* 1 · Together countdown */}
       <section className="us-hero">
@@ -134,6 +160,7 @@ export default function UsBoard(props: {
               {isNow ? `left together · until ${when(next!.end)}` : `${when(next!.start)} → ${next!.rosterEnd ? 'end of roster' : when(next!.end)} · ${hrs(next!.end - next!.start)}${next!.rosterEnd ? '+' : ''}`}
               {next!.fullDays.length ? ` · ❤️ full days: ${next!.fullDays.map(day).join(', ')}` : ''}
             </div>
+            <div className="us-hero-ideas">{ideasFor(next!.start)}</div>
           </>
         ) : (
           <div className="us-hero-sub">Send both rosters to Ginger (caption &quot;roster&quot; / &quot;wife roster&quot;) to see this.</div>
@@ -142,13 +169,25 @@ export default function UsBoard(props: {
           <ul className="us-windows">
             {together.filter(w => w !== next && w.end > now).slice(0, 4).map(w => (
               <li key={w.start}>
-                <span>{when(w.start)}</span>
-                <span>{hrs(w.end - w.start)}{w.rosterEnd ? '+' : ''}{w.fullDays.length ? ` · ❤️ ${w.fullDays.length} full day${w.fullDays.length > 1 ? 's' : ''}` : ''}</span>
+                <div className="us-win-row">
+                  <span>{when(w.start)}</span>
+                  <span>{hrs(w.end - w.start)}{w.rosterEnd ? '+' : ''}{w.fullDays.length ? ` · ❤️ ${w.fullDays.length} full day${w.fullDays.length > 1 ? 's' : ''}` : ''}</span>
+                </div>
+                {ideasFor(w.start)}
               </li>
             ))}
           </ul>
         )}
-        <div className="us-hero-foot">Door to door: you leave home 3h before the flight and get home 1h30 after landing.</div>
+        {overlaps.length > 0 && (
+          <div className="us-overlaps">
+            {overlaps.map(o => (
+              <div key={`${o.code}${o.start}`} className="us-overlap">
+                🛬🛬 <b>You&apos;re both in {o.city}</b> · {localWhen(o.start, o.tz)} → {localWhen(o.end, o.tz)} <span>({o.city} time, estimated) · {hrs(o.end - o.start)} together. Dinner? 🍽️</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="us-hero-foot">Door to door: you leave home 3h before the flight and get home 1h30 after landing. Date ideas use a little of Ginger&apos;s AI credit (about 1 cent each).</div>
       </section>
 
       <div className="us-cols">
@@ -222,7 +261,61 @@ export default function UsBoard(props: {
         </section>
       </div>
 
-      {/* 4 · Travel map */}
+      <div className="us-cols">
+        {/* 4 · Bring me back… */}
+        <section className="us-card">
+          <h2>Bring me back… 🛍️</h2>
+          <p className="us-soft" style={{ marginTop: -4 }}>Whoever has the next layover there gets a Telegram reminder the day before.</p>
+          <ul className="us-wishes">
+            {wishes.map(w => (
+              <li key={w.id} className={w.done ? 'done' : ''}>
+                <button className="us-check" aria-label={w.done ? 'Mark not bought' : 'Mark bought'} disabled={busy} onClick={() => act({ op: 'wish-done', id: w.id, done: !w.done })}>{w.done ? '✅' : '⬜'}</button>
+                <div className="us-wish-body">
+                  <b>{w.item}</b> · {w.city}{w.by ? <span className="us-soft"> · for {w.by === me ? 'you' : w.by}</span> : null}
+                  {!w.done && (
+                    <div className="us-soft" style={{ fontSize: 12 }}>
+                      {w.next ? `✈️ next chance: ${w.next.person === me ? 'you' : w.next.person}, ${day(w.next.date)}` : 'No layover there in the saved rosters yet'}
+                    </div>
+                  )}
+                </div>
+                <button className="us-x" title="Delete" onClick={() => confirm(`Delete "${w.item}"?`) && act({ op: 'remove', id: w.id })}>×</button>
+              </li>
+            ))}
+            {wishes.length === 0 && <li className="us-soft">Nothing yet. Try “matcha KitKats” from Tokyo.</li>}
+          </ul>
+          <form className="us-inline us-wish-form" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'wish', item: d.get('item'), city: d.get('city') }, f) }}>
+            <input name="item" placeholder="Matcha KitKats" required maxLength={80} aria-label="What to bring back" />
+            <input name="city" placeholder="Tokyo" required maxLength={40} aria-label="From which city" style={{ maxWidth: 120 }} />
+            <button disabled={busy}>Add</button>
+          </form>
+        </section>
+
+        {/* 5 · Bucket list */}
+        <section className="us-card">
+          <h2>Bucket list 🌍</h2>
+          <p className="us-soft" style={{ marginTop: -4 }}>Places you want to go together. They show as 🤍 on the globe below and turn ❤️ once you pin a trip there.</p>
+          <ul className="us-wishes">
+            {buckets.map(b => (
+              <li key={b.id} className={b.visited ? 'done' : ''}>
+                <span className="us-check" aria-hidden="true">{b.visited ? '❤️' : '🤍'}</span>
+                <div className="us-wish-body">
+                  <b>{flag(b.country)} {b.city}</b>{b.visited ? <span className="us-soft"> · been there together ✨</span> : null}
+                  {b.note && <div className="us-soft" style={{ fontSize: 12 }}>{b.note}</div>}
+                </div>
+                <button className="us-x" title="Delete" onClick={() => confirm(`Remove ${b.city} from the bucket list?`) && act({ op: 'remove', id: b.id })}>×</button>
+              </li>
+            ))}
+            {buckets.length === 0 && <li className="us-soft">Dream big: Santorini, Iceland, the Maldives…</li>}
+          </ul>
+          <form className="us-inline us-wish-form" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'bucket', city: d.get('city'), note: d.get('note') }, f) }}>
+            <input name="city" placeholder="Santorini" required maxLength={60} aria-label="Place" style={{ maxWidth: 140 }} />
+            <input name="note" placeholder="Sunset in Oia" maxLength={120} aria-label="Why" />
+            <button disabled={busy}>Add</button>
+          </form>
+        </section>
+      </div>
+
+      {/* 6 · Travel map */}
       <section className="us-card">
         <h2>Our travel map 🗺️</h2>
         {memories.length === 0 && <p className="us-soft">Pin every city you’ve been to together, with a photo.</p>}
@@ -246,7 +339,7 @@ export default function UsBoard(props: {
           </div>
         )}
         <div className="us-map">
-          <MemoryGlobe memories={memories} picked={picked} onPick={setPicked} />
+          <MemoryGlobe memories={memories} picked={picked} onPick={setPicked} buckets={buckets.filter(b => !b.visited)} overlaps={overlaps} />
           <div className="us-photos">
             {memories.map(m => (
               <button key={m.id} className={`us-photo${picked === m.id ? ' on' : ''}`} onClick={() => setPicked(picked === m.id ? null : m.id)}>
@@ -368,10 +461,10 @@ export default function UsBoard(props: {
 }
 
 // A small draggable globe with a heart on every city you've been to together.
-function MemoryGlobe({ memories, picked, onPick }: { memories: Memory[]; picked: number | null; onPick: (id: number) => void }) {
+function MemoryGlobe({ memories, picked, onPick, buckets = [], overlaps = [] }: { memories: Memory[]; picked: number | null; onPick: (id: number) => void; buckets?: Bucket[]; overlaps?: Overlap[] }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const state = useRef({ memories, picked, onPick })
-  state.current = { memories, picked, onPick }
+  const state = useRef({ memories, picked, onPick, buckets, overlaps })
+  state.current = { memories, picked, onPick, buckets, overlaps }
   const view = useRef({ lon: 51.6, lat: 20, drag: false, x: 0, y: 0, moved: 0, idle: 0 })
 
   useEffect(() => {
@@ -409,7 +502,25 @@ function MemoryGlobe({ memories, picked, onPick }: { memories: Memory[]; picked:
         x.beginPath(); x.arc(p.x, p.y, dot, 0, 7); x.fill()
       }
       pins = []
-      const { memories: ms, picked: pk } = state.current
+      const { memories: ms, picked: pk, buckets: bs, overlaps: os } = state.current
+      // 🤍 Bucket list (not visited yet) and 💞 upcoming shared layovers.
+      x.textAlign = 'center'
+      for (const b of bs) {
+        const p = P([b.lat, b.lon])
+        if (p.z <= 0) continue
+        const s = Math.max(12, R * 0.075)
+        x.globalAlpha = 0.5 + 0.5 * p.z
+        x.font = `${s}px system-ui`
+        x.fillText('🤍', p.x, p.y + s * 0.35)
+        x.globalAlpha = 1
+      }
+      for (const o of os) {
+        const p = P(o.at)
+        if (p.z <= 0) continue
+        const s = Math.max(14, R * 0.09) * (1 + 0.12 * Math.sin(ts / 250))
+        x.font = `${s}px system-ui`
+        x.fillText('💞', p.x, p.y + s * 0.35)
+      }
       for (const m of ms) {
         const p = P([m.lat, m.lon])
         if (p.z <= 0) continue
@@ -508,6 +619,25 @@ const CSS = `
 .us-nophoto { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 28px; background: var(--clay-tint); }
 .us-cap { padding: 6px 8px; font-size: 12.5px; }
 .us-cap em { display: block; font-style: normal; color: var(--ink-soft); font-size: 12px; }
+.us-wrapped-link { display: flex; align-items: center; gap: 8px; text-decoration: none; margin: 0 0 14px; padding: 12px 16px; border-radius: 16px; color: #FBF3EA;
+  background: linear-gradient(110deg, #1E3258, #6B4E7A 55%, #C9703F); box-shadow: 0 6px 16px rgba(30,30,60,.2); font-size: 14px; }
+.us-wrapped-link span { margin-left: auto; font-size: 18px; }
+.us-hero-ideas { margin-top: 10px; }
+.us .us-ideas-btn { background: rgba(255,240,225,.16); color: #FBE9DA; border: 1px solid rgba(255,220,190,.3); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
+.us-ideas { list-style: none; margin: 8px 0 0; padding: 10px 12px; background: rgba(255,245,235,.12); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
+.us-windows .us-win-row { display: flex; justify-content: space-between; gap: 10px; }
+.us-windows li { flex-direction: column; align-items: stretch; }
+.us-windows .us-ideas-btn { align-self: flex-start; margin-top: 4px; padding: 3px 10px; font-size: 11.5px; }
+.us-overlaps { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.us-overlap { background: rgba(255,214,107,.16); border: 1px solid rgba(255,214,107,.35); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.us-overlap span { opacity: .85; }
+.us-wishes { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.us-wishes li { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.us-wishes li.done .us-wish-body b { text-decoration: line-through; opacity: .6; }
+.us-wish-body { flex: 1; min-width: 0; }
+.us .us-check { background: none; border: 0; padding: 0; font-size: 17px; line-height: 1.2; cursor: pointer; }
+.us-wish-form { display: flex; gap: 6px; }
+.us-wish-form input { flex: 1; min-width: 0; }
 .us-count-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; border-radius: 999px; padding: 2px 7px; }
 .us-gallery { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); }
 .us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
