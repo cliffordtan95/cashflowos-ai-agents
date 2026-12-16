@@ -73,19 +73,24 @@ export default async function Trips() {
   const lastDay = people.reduce((m, p) => (p.end > m ? p.end : m), today)
   const days: string[] = []
   for (let d = today; d <= lastDay && days.length < 62; d = addDays(d, 1)) days.push(d)
-  const awayOn = (person: string, d: string) => {
+  // One day for one person. A day spent fully away shows the airport code; a day
+  // with any time at home shows 🏠 plus "back 06:55" (landing) and/or "→ HEL 22:38"
+  // (pick-up, or ~estimate); a same-day turnaround shows its code with out–back times.
+  type DayInfo = { hours: number; iata: string; full: boolean; turn: { iata: string; out: string; back: string } | null; back: string | null; out: { iata: string; at: string; est: boolean } | null }
+  const awayOn = (person: string, d: string): DayInfo => {
     const s = dayStart(d), e = s + 24 * HOUR
-    let hours = 0, iata = '', onlyLateReturn = true, backAt = 0
+    const info: DayInfo = { hours: 0, iata: '', full: false, turn: null, back: null, out: null }
     for (const a of away.get(person) ?? []) {
       const o = Math.min(e, a.end) - Math.max(s, a.start)
-      if (o > 0) {
-        hours += o / HOUR; iata = iata || a.iata
-        // Home again in the small hours (e.g. landed 23:10, home 00:40): that day is a day off, not a trip day.
-        if (a.start < s && a.end <= s + 6 * HOUR) backAt = a.end
-        else onlyLateReturn = false
-      }
+      if (o <= 0) continue
+      info.hours += o / HOUR; info.iata = info.iata || a.iata
+      const startsToday = a.start >= s, endsToday = a.end <= e
+      if (!startsToday && !endsToday) info.full = true
+      else if (startsToday && endsToday) info.turn = { iata: a.iata, out: (a.pickup ? '' : '~') + fmtTime(a.start), back: fmtTime(a.land ?? a.end) }
+      else if (endsToday) info.back = fmtTime(a.land !== null && a.land >= s ? a.land : a.end) // landed today, else home time after a late landing
+      else info.out = { iata: a.iata, at: fmtTime(a.start), est: !a.pickup }
     }
-    return { hours, iata, backAt: onlyLateReturn && backAt ? backAt : 0 }
+    return info
   }
   // 📟 Standby days from the rosters (PSBY, PASB…): person|date → code.
   const standby = new Map<string, string>()
@@ -144,7 +149,8 @@ export default async function Trips() {
         <>
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
-            Airport code = away that day (faded = part of the day) · 🏠 = home (or “back 00:40” after a late landing) · 🏃 = standby (at home, could be
+            Airport code = away all day · 🏠 = home; “back 06:55” = lands that day, “→ HEL 22:38” = pick-up that day (~ =
+            estimate until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (at home, could be
             called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
             💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
           </p>
@@ -170,7 +176,7 @@ export default async function Trips() {
                       if (d < p.start || d > p.end) return <td key={d} style={{ ...cell, color: 'var(--ink-faint)' }}>·</td>
                       const a = awayOn(p.person, d)
                       const sb = standby.get(`${p.person}|${d}`)
-                      if ((a.hours === 0 || a.backAt) && sb)
+                      if (!a.full && !a.turn && !a.out && sb)
                         return (
                           <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}: at home, could be called out`}>
                             🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
@@ -178,16 +184,35 @@ export default async function Trips() {
                           </td>
                         )
                       if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
-                      if (a.backAt)
+                      const tiny: CSSProperties = { fontSize: 8.5, lineHeight: 1.15, whiteSpace: 'nowrap' }
+                      if (a.turn)
                         return (
-                          <td key={d} style={cell} title={`Home from ${fmtTime(a.backAt)} (back from ${a.iata})`}>
-                            🏠<div style={{ fontSize: 8.5, color: 'var(--ink-faint)', lineHeight: 1.1 }}>back {fmtTime(a.backAt)}</div>
+                          <td key={d} style={{ ...cell, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: 0.8 }} title={`Turnaround to ${a.turn.iata}: out ${a.turn.out}, lands back ${a.turn.back}`}>
+                            <b>{a.turn.iata}</b>
+                            <div style={tiny}>{a.turn.out}</div>
+                            <div style={tiny}>↩ {a.turn.back}</div>
+                          </td>
+                        )
+                      if (!a.full)
+                        return (
+                          <td
+                            key={d}
+                            style={cell}
+                            title={[a.back && `Back in Doha ${a.back}`, a.out && `${a.out.est ? 'Leaves home about' : 'Pick-up'} ${a.out.at} for ${a.out.iata}`].filter(Boolean).join(' · ')}
+                          >
+                            🏠
+                            {a.back && <div style={{ ...tiny, color: 'var(--ink-soft)' }}>back {a.back}</div>}
+                            {a.out && (
+                              <div style={{ ...tiny, color: PERSON_COLOURS[i % 4], fontWeight: 700 }}>
+                                → {a.out.iata} {a.out.est ? '~' : ''}{a.out.at}
+                              </div>
+                            )}
                           </td>
                         )
                       return (
                         <td
                           key={d}
-                          style={{ ...cell, fontWeight: 700, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: a.hours >= 23 ? 1 : 0.55 }}
+                          style={{ ...cell, fontWeight: 700, color: '#fff', background: PERSON_COLOURS[i % 4] }}
                         >
                           {a.iata}
                         </td>
