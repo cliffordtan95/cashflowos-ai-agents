@@ -10,7 +10,8 @@ import { travelStats } from '@/lib/travel-stats'
 //   goal   → title, amount = target, meta { emoji, saved, history[{who,amount,at}] }
 //   split  → title, amount = total, status open|settled, meta { paid_by, share }
 //            share = the part of the bill the OTHER person owes (0.5 = 50/50)
-//   memory → title = city, due_date = date, meta { lat, lon, country, note, photo }
+//   memory → title = city, due_date = date, meta { lat, lon, country, note, photos[] (≤10) }
+//            (older rows may have a single meta.photo instead; both are read)
 // Both logins (owner and crew) may read and write these. No AI anywhere here.
 
 export const PHOTO_BUCKET = 'memories'
@@ -31,7 +32,7 @@ export function couple(rows: Rec[]): { owner: string; partner: string } {
 
 export type Goal = { id: number; title: string; target: number; saved: number; emoji: string; history: { who: string; amount: number; at: string }[]; done: boolean }
 export type Split = { id: number; title: string; amount: number; paidBy: string; share: number; date: string; settled: boolean }
-export type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photo: string | null }
+export type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photos: string[] }
 
 export const goals = (rows: Rec[]): Goal[] =>
   rows
@@ -61,6 +62,12 @@ export const splits = (rows: Rec[]): Split[] =>
     }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
 
+export const MAX_PHOTOS = 10
+const photosOf = (meta: any): string[] =>
+  Array.isArray(meta?.photos) ? meta.photos.map(String) : meta?.photo ? [String(meta.photo)] : []
+const cleanPhotos = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter((p): p is string => typeof p === 'string' && /^[a-z0-9/_.-]{5,120}$/i.test(p)).slice(0, MAX_PHOTOS)
+
 export const memories = (rows: Rec[]): Memory[] =>
   rows
     .filter(r => r.category === 'memory' && Number.isFinite(Number(r.meta?.lat)) && Number.isFinite(Number(r.meta?.lon)))
@@ -72,7 +79,7 @@ export const memories = (rows: Rec[]): Memory[] =>
       lat: Number(r.meta.lat),
       lon: Number(r.meta.lon),
       note: String(r.meta?.note ?? ''),
-      photo: r.meta?.photo ? String(r.meta.photo) : null,
+      photos: photosOf(r.meta),
     }))
     .sort((a, b) => b.date.localeCompare(a.date))
 
@@ -93,15 +100,13 @@ export function balance(rows: Rec[]): { owes: string | null; to: string | null; 
 }
 
 // Signed URLs for the photos (the bucket is private), valid for a day.
-export async function photoUrls(list: Memory[]): Promise<Record<number, string>> {
-  const withPhoto = list.filter(m => m.photo)
-  if (!withPhoto.length || !supabaseConfigured) return {}
-  const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(withPhoto.map(m => m.photo!), 86_400)
-  const out: Record<number, string> = {}
-  for (const m of withPhoto) {
-    const hit = data?.find(d => d.path === m.photo)
-    if (hit?.signedUrl) out[m.id] = hit.signedUrl
-  }
+export async function photoUrls(list: Memory[]): Promise<Record<number, string[]>> {
+  const paths = list.flatMap(m => m.photos)
+  if (!paths.length || !supabaseConfigured) return {}
+  const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 86_400)
+  const url = new Map((data ?? []).map(d => [d.path, d.signedUrl]))
+  const out: Record<number, string[]> = {}
+  for (const m of list) out[m.id] = m.photos.map(p => url.get(p)).filter((u): u is string => !!u)
   return out
 }
 
@@ -175,13 +180,13 @@ export async function settleUp(): Promise<Result> {
   return error ? fail('Could not settle up.') : { ok: true, message: 'All settled 🤝' }
 }
 
-export async function addMemory(input: { city?: unknown; country?: unknown; date?: unknown; note?: unknown; photo?: unknown }): Promise<Result> {
+export async function addMemory(input: { city?: unknown; country?: unknown; date?: unknown; note?: unknown; photos?: unknown }): Promise<Result> {
   const city = clean(input.city, 60)
   if (!city) return fail('Which city?')
   const place = await geocode(city, clean(input.country, 2).toUpperCase() || undefined)
   if (!place) return fail(`I couldn't find "${city}" on the map. Try the city's English name.`)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date ?? '')) ? String(input.date) : new Date().toISOString().slice(0, 10)
-  const photo = typeof input.photo === 'string' && /^[a-z0-9/_.-]{5,120}$/i.test(input.photo) ? input.photo : null
+  const photos = cleanPhotos(input.photos)
   const { data, error } = await supabase
     .from('records')
     .insert({
@@ -190,11 +195,27 @@ export async function addMemory(input: { city?: unknown; country?: unknown; date
       status: 'saved',
       amount: 0,
       due_date: date,
-      meta: { lat: place.lat, lon: place.lon, country: place.country, note: clean(input.note, 200), photo },
+      meta: { lat: place.lat, lon: place.lon, country: place.country, note: clean(input.note, 200), photos },
     })
     .select('id')
     .single()
   return error ? fail('Could not save the memory.') : { ok: true, id: data.id, message: `📍 ${place.name} added to your map.` }
+}
+
+// Add more photos to an existing pin (up to MAX_PHOTOS in total).
+export async function addPhotos(id: unknown, input: unknown): Promise<Result> {
+  const n = Number(id)
+  const { data } = await supabase.from('records').select('id,category,meta').eq('id', n).maybeSingle()
+  if (!data || data.category !== 'memory') return fail('Not found.')
+  const have = photosOf(data.meta)
+  const add = cleanPhotos(input)
+  const photos = [...have, ...add].slice(0, MAX_PHOTOS)
+  const dropped = add.length - (photos.length - have.length)
+  if (dropped > 0) await supabase.storage.from(PHOTO_BUCKET).remove(add.slice(add.length - dropped))
+  const { photo: _old, ...rest } = data.meta ?? {}
+  const { error } = await supabase.from('records').update({ meta: { ...rest, photos } }).eq('id', n)
+  if (error) return fail('Could not add the photos.')
+  return { ok: true, message: `📷 ${photos.length - have.length} photo${photos.length - have.length === 1 ? '' : 's'} added${dropped > 0 ? ` (max ${MAX_PHOTOS} per place)` : ''}.` }
 }
 
 // Remove one of the "Us" rows (never anything else).
@@ -203,7 +224,7 @@ export async function removeUs(id: unknown): Promise<Result> {
   if (!Number.isInteger(n)) return fail('Which one?')
   const { data } = await supabase.from('records').select('id,category,meta').eq('id', n).maybeSingle()
   if (!data || !['goal', 'split', 'memory'].includes(String(data.category))) return fail('Not found.')
-  if (data.category === 'memory' && data.meta?.photo) await supabase.storage.from(PHOTO_BUCKET).remove([String(data.meta.photo)])
+  if (data.category === 'memory' && photosOf(data.meta).length) await supabase.storage.from(PHOTO_BUCKET).remove(photosOf(data.meta))
   const { error } = await supabase.from('records').delete().eq('id', n)
   return error ? fail('Could not delete it.') : { ok: true, message: 'Removed.' }
 }
