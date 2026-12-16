@@ -4,6 +4,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
 import { geocode } from '@/lib/weather'
 import { travelStats } from '@/lib/travel-stats'
+import { globeData } from '@/lib/globe'
 
 // ❤️ "Us" — the things the two of you share: savings goals, split expenses and
 // a travel map of places you've been together. Plain rows in `records`:
@@ -12,6 +13,10 @@ import { travelStats } from '@/lib/travel-stats'
 //            share = the part of the bill the OTHER person owes (0.5 = 50/50)
 //   memory → title = city, due_date = date, meta { lat, lon, country, note, photos[] (≤10) }
 //            (older rows may have a single meta.photo instead; both are read)
+//   wish   → title = the thing ("matcha KitKats"), status open|done, meta { city, by }
+//            "Bring me back…": whoever lands in that city next gets reminded the day before.
+//   bucket → title = city, meta { lat, lon, country, note } — places you WANT to go.
+//            It counts as visited as soon as the travel map has a pin within 60 km.
 // Both logins (owner and crew) may read and write these. No AI anywhere here.
 
 export const PHOTO_BUCKET = 'memories'
@@ -61,6 +66,54 @@ export const splits = (rows: Rec[]): Split[] =>
       settled: r.status === 'settled',
     }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+
+export type Wish = { id: number; item: string; city: string; by: string; done: boolean; date: string }
+export type Bucket = { id: number; city: string; country: string; lat: number; lon: number; note: string; visited: boolean }
+
+export const wishes = (rows: Rec[]): Wish[] =>
+  rows
+    .filter(r => r.category === 'wish')
+    .map(r => ({ id: r.id, item: r.title, city: String(r.meta?.city ?? ''), by: String(r.meta?.by ?? ''), done: r.status === 'done', date: String(r.created_at).slice(0, 10) }))
+    .sort((a, b) => Number(a.done) - Number(b.done) || b.id - a.id)
+
+// Does a roster trip go to this wish's city? Matches the city name or airport code
+// ("Tokyo" matches both HND and NRT trips, "NRT" only Narita).
+export const tripMatchesCity = (trip: Rec, city: string) => {
+  const c = city.trim().toLowerCase()
+  if (!c) return false
+  const tc = String(trip.meta?.city ?? '').toLowerCase()
+  return tc === c || String(trip.meta?.iata ?? '').toLowerCase() === c || (c.length > 3 && (tc.startsWith(c) || c.startsWith(tc)) && !!tc)
+}
+
+// The next layover (not a turnaround) in a city, for "next chance: Clifford, 28 Dec".
+export function nextChance(rows: Rec[], city: string): { person: string; date: string; leave: string | null } | null {
+  const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
+  const t = rows
+    // Only trips that haven't left Doha yet: a reminder for one already under way is too late.
+    .filter(r => r.category === 'trip' && r.status !== 'turnaround' && tripMatchesCity(r, city) &&
+      (r.meta?.leave_doh ? Date.parse(`${r.meta.leave_doh}:00+03:00`) > Date.now() : String(r.meta?.arrive_date ?? r.due_date) > today))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))[0]
+  return t ? { person: String(t.meta?.person ?? ''), date: String(t.meta?.arrive_date ?? t.due_date), leave: t.meta?.leave_doh ?? null } : null
+}
+
+const kmBetween = (a: [number, number], b: [number, number]) => {
+  const r = Math.PI / 180
+  const d = Math.sin(((b[0] - a[0]) * r) / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2
+  return 2 * 6371 * Math.asin(Math.sqrt(d))
+}
+
+export function buckets(rows: Rec[]): Bucket[] {
+  const pins = memories(rows)
+  return rows
+    .filter(r => r.category === 'bucket')
+    .map(r => {
+      const lat = Number(r.meta?.lat), lon = Number(r.meta?.lon)
+      const visited = pins.some(m => m.city.toLowerCase() === r.title.toLowerCase() || kmBetween([lat, lon], [m.lat, m.lon]) < 60)
+      return { id: r.id, city: r.title, country: String(r.meta?.country ?? ''), lat, lon, note: String(r.meta?.note ?? ''), visited }
+    })
+    .filter(b => Number.isFinite(b.lat) && Number.isFinite(b.lon))
+    .sort((a, b) => Number(a.visited) - Number(b.visited) || a.id - b.id)
+}
 
 export const MAX_PHOTOS = 10
 const photosOf = (meta: any): string[] =>
@@ -240,6 +293,47 @@ export async function editMemory(id: unknown, input: { city?: unknown; date?: un
   return error ? fail('Could not save the changes.') : { ok: true, message: `✏️ ${title} updated.` }
 }
 
+// 🛍️ "Bring me back…" — something to buy on a layover in a city.
+export async function addWish(input: { item?: unknown; city?: unknown; by?: unknown }): Promise<Result> {
+  const item = clean(input.item, 80)
+  const city = clean(input.city, 40)
+  if (!item) return fail('What should we bring back?')
+  if (!city) return fail('From which city?')
+  const { data, error } = await supabase
+    .from('records')
+    .insert({ title: item, category: 'wish', status: 'open', amount: 0, meta: { city, by: clean(input.by, 30) } })
+    .select('id')
+    .single()
+  if (error) return fail('Could not save the wish.')
+  const next = nextChance(await getRecords(), city)
+  return {
+    ok: true, id: data.id,
+    message: `🛍️ Added: ${item} from ${city}.` + (next ? ` Next chance: ${next.person}'s layover on ${new Date(next.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}.` : ' No layover there in the saved rosters yet; Ginger will remind whoever gets one.'),
+  }
+}
+
+export async function setWishDone(id: unknown, done: unknown): Promise<Result> {
+  const n = Number(id)
+  const { data } = await supabase.from('records').select('id,category').eq('id', n).maybeSingle()
+  if (!data || data.category !== 'wish') return fail('Not found.')
+  const { error } = await supabase.from('records').update({ status: done ? 'done' : 'open' }).eq('id', n)
+  return error ? fail('Could not update it.') : { ok: true, message: done ? '✅ Got it!' : 'Back on the list.' }
+}
+
+// 🌍 Bucket list: a place you want to go together.
+export async function addBucket(input: { city?: unknown; country?: unknown; note?: unknown }): Promise<Result> {
+  const city = clean(input.city, 60)
+  if (!city) return fail('Which place?')
+  const place = await geocode(city, clean(input.country, 2).toUpperCase() || undefined)
+  if (!place) return fail(`I couldn't find "${city}" on the map. Try the city's English name.`)
+  const { data, error } = await supabase
+    .from('records')
+    .insert({ title: place.name || city, category: 'bucket', status: 'open', amount: 0, meta: { lat: place.lat, lon: place.lon, country: place.country, note: clean(input.note, 120) } })
+    .select('id')
+    .single()
+  return error ? fail('Could not save it.') : { ok: true, id: data.id, message: `🌍 ${place.name} is on your bucket list.` }
+}
+
 // Make one photo the cover of a place (the cover is simply the first photo).
 export async function setCover(id: unknown, index: unknown): Promise<Result> {
   const n = Number(id), i = Number(index)
@@ -260,7 +354,7 @@ export async function removeUs(id: unknown): Promise<Result> {
   const n = Number(id)
   if (!Number.isInteger(n)) return fail('Which one?')
   const { data } = await supabase.from('records').select('id,category,meta').eq('id', n).maybeSingle()
-  if (!data || !['goal', 'split', 'memory'].includes(String(data.category))) return fail('Not found.')
+  if (!data || !['goal', 'split', 'memory', 'wish', 'bucket'].includes(String(data.category))) return fail('Not found.')
   if (data.category === 'memory' && photosOf(data.meta).length) await supabase.storage.from(PHOTO_BUCKET).remove(photosOf(data.meta))
   const { error } = await supabase.from('records').delete().eq('id', n)
   return error ? fail('Could not delete it.') : { ok: true, message: 'Removed.' }
@@ -334,6 +428,34 @@ export const COUPLE_TOOLS = [
       required: ['city'],
     },
   },
+  {
+    name: 'add_wish',
+    description: '"Bring me back…" wishlist: something to buy on a layover ("bring me back matcha KitKats from Tokyo", "add Tim Tams from Sydney to our wishlist"). Whoever gets the next layover in that city is reminded on Telegram the day before.',
+    input_schema: {
+      type: 'object' as const,
+      properties: { item: { type: 'string' }, city: { type: 'string', description: 'City (or airport code) to buy it in' } },
+      required: ['item', 'city'],
+    },
+  },
+  {
+    name: 'add_bucket_place',
+    description: 'Add a place the couple WANT to visit together to their bucket list ("add Santorini to our bucket list").',
+    input_schema: {
+      type: 'object' as const,
+      properties: { city: { type: 'string' }, country_code: { type: 'string', description: 'ISO 2-letter, if known' }, note: { type: 'string' } },
+      required: ['city'],
+    },
+  },
+  {
+    name: 'our_lists',
+    description: 'The couple\'s "bring me back" wishlist (with the next layover chance for each) and their bucket list of places to visit (with which ones they have been to). Use for "what\'s on our wishlist", "what should I buy in Tokyo", "our bucket list".',
+    input_schema: { type: 'object' as const, properties: {} },
+  },
+  {
+    name: 'shared_layovers',
+    description: 'Layovers where BOTH of the couple are in the same city at the same time, from the saved rosters (estimated local times). Use for "are we ever in the same city", "can we meet on a layover".',
+    input_schema: { type: 'object' as const, properties: {} },
+  },
 ]
 export const COUPLE_TOOL_NAMES = new Set(COUPLE_TOOLS.map(t => t.name))
 
@@ -348,6 +470,8 @@ export async function runCoupleTool(name: string, input: any, speaker?: string):
     if (name === 'add_to_goal') return forModel(await addToGoal({ ...input, who: self(input?.who) }))
     if (name === 'create_goal') return forModel(await addGoal(input ?? {}))
     if (name === 'add_memory') return forModel(await addMemory({ ...input, country: input?.country_code }))
+    if (name === 'add_wish') return forModel(await addWish({ ...input, by: speaker }))
+    if (name === 'add_bucket_place') return forModel(await addBucket({ ...input, country: input?.country_code }))
     const rows = await getRecords()
     if (name === 'couple_balance') {
       const b = balance(rows)
@@ -363,6 +487,25 @@ export async function runCoupleTool(name: string, input: any, speaker?: string):
         by_country: t.list.map(c => ({ country: `${c.flag} ${c.name}`, trips: c.trips, cities: c.cities.map(x => `${x.city} ${x.trips}x`).join(', ') })),
         rule: 'Pins in the same place within 14 days count as one trip.',
       })
+    }
+    if (name === 'our_lists') {
+      return JSON.stringify({
+        bring_me_back: wishes(rows).filter(w => !w.done).map(w => {
+          const nx = nextChance(rows, w.city)
+          return { item: w.item, city: w.city, for: w.by || null, next_chance: nx ? `${nx.person}, layover from ${nx.date}` : 'no layover there in the saved rosters yet' }
+        }),
+        bought: wishes(rows).filter(w => w.done).slice(0, 5).map(w => `${w.item} (${w.city})`),
+        bucket_list: buckets(rows).map(b => ({ place: b.city, country: b.country, been_together: b.visited, note: b.note || undefined })),
+        note: 'Ticking items off and deleting are done on the Us page.',
+      })
+    }
+    if (name === 'shared_layovers') {
+      const now = Date.now()
+      const o = (await globeData(rows)).overlaps.filter(x => x.end > now)
+      const f = (ms: number, tz: string) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+      return JSON.stringify(o.length
+        ? { shared: o.map(x => ({ city: x.city, from: f(x.start, x.tz), until: f(x.end, x.tz), hours: Math.round((x.end - x.start) / 3_600_000), times: `${x.city} local time, estimated from flight times` })) }
+        : { shared: [], message: 'No shared layovers in the saved rosters. Ginger alerts you both on Telegram as soon as a new roster shows one.' })
     }
     if (name === 'couple_goals') {
       return JSON.stringify(goals(rows).map(g => ({ goal: `${g.emoji} ${g.title}`, saved: g.saved, target: g.target, percent: Math.min(100, Math.round((g.saved / g.target) * 100)) })))

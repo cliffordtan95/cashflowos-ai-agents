@@ -40,8 +40,24 @@ export type GlobeData = {
   duties: GlobeDuty[]
   standby: { person: string; date: string; code: string }[]
   together: { start: number; end: number }[]
+  overlaps: Overlap[]
   range: [number, number]
   ginger: string[]
+}
+
+// 🛬🛬 Both on a layover in the same city at the same time (estimated landing to
+// estimated take-off, from the roster's Doha times). Times are ms; tz is the city's zone.
+export type Overlap = { code: string; city: string; at: [number, number]; tz: string; start: number; end: number; people: string[] }
+export function layoverOverlaps(stays: GlobeStay[], minHours = 2): Overlap[] {
+  const out: Overlap[] = []
+  for (let i = 0; i < stays.length; i++) for (let j = i + 1; j < stays.length; j++) {
+    const a = stays[i], b = stays[j]
+    if (a.person === b.person) continue
+    const same = a.code === b.code || a.city.toLowerCase() === b.city.toLowerCase()
+    const start = Math.max(a.start, b.start), end = Math.min(a.end, b.end)
+    if (same && end - start >= minHours * HOUR) out.push({ code: a.code, city: a.city, at: a.at, tz: a.tz, start, end, people: [a.person, b.person] })
+  }
+  return out.sort((x, y) => x.start - y.start)
 }
 
 const COLOURS = ['#7FB2E5', '#E59AC0', '#B49AE5', '#E5C07F']
@@ -161,6 +177,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     duties,
     standby,
     together: tg.windows.map(w => ({ start: w.start, end: w.end })),
+    overlaps: layoverOverlaps(stays),
     range,
     ginger: gingerLines(rows, tg, !!opts.crew),
   }
