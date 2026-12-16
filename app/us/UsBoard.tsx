@@ -86,6 +86,7 @@ export default function UsBoard(props: {
   // New-place form: the photos picked so far (with previews) and which one is the cover.
   const [chosen, setChosen] = useState<{ file: File; url: string }[]>([])
   const [coverIdx, setCoverIdx] = useState(0)
+  const [editing, setEditing] = useState<number | null>(null)
   const pickFiles = (list: FileList | null) => {
     chosen.forEach(c => URL.revokeObjectURL(c.url))
     const files = imageFiles(list)
@@ -259,15 +260,33 @@ export default function UsBoard(props: {
         {(() => {
           const m = memories.find(x => x.id === picked)
           if (!m) return null
+          const isEditing = editing === m.id
           const urls = (photos[m.id] ?? []).map((u, index) => ({ u, index })).filter(x => x.u)
           const room = MAX_PHOTOS - m.photos.length
           return (
             <div className="us-gallery">
               <div className="us-gallery-head">
                 <b>{m.city}</b>{m.date ? ` · ${longDay(m.date)}` : ''} · {urls.length} photo{urls.length === 1 ? '' : 's'}
-                <button className="us-x" aria-label="Close" onClick={() => setPicked(null)}>×</button>
+                {!isEditing && <button className="us-edit-btn" onClick={() => setEditing(m.id)}>✏️ Edit</button>}
+                <button className="us-x" aria-label="Close" onClick={() => { setPicked(null); setEditing(null) }}>×</button>
               </div>
-              {m.note && <p className="us-soft" style={{ margin: '0 0 8px' }}>{m.note}</p>}
+              {isEditing ? (
+                <form className="us-edit"
+                  onSubmit={async e => {
+                    e.preventDefault()
+                    const d = new FormData(e.currentTarget)
+                    await act({ op: 'edit', id: m.id, city: d.get('city'), date: d.get('date'), note: d.get('note') })
+                    setEditing(null)
+                  }}>
+                  <label>Place<input name="city" defaultValue={m.city} required maxLength={60} /></label>
+                  <label>Date<input name="date" type="date" defaultValue={m.date} /></label>
+                  <label className="us-edit-note">Description<textarea name="note" defaultValue={m.note} maxLength={200} rows={2} /></label>
+                  <div className="us-edit-actions">
+                    <button disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+                    <button type="button" className="us-ghost" onClick={() => setEditing(null)}>Cancel</button>
+                  </div>
+                </form>
+              ) : m.note && <p className="us-soft" style={{ margin: '0 0 8px' }}>{m.note}</p>}
               {urls.length > 0 && (
                 <div className="us-strip">
                   {urls.map(({ u, index }) => (
@@ -492,7 +511,13 @@ const CSS = `
 .us-count-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; border-radius: 999px; padding: 2px 7px; }
 .us-gallery { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); }
 .us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
-.us-gallery-head .us-x { margin-left: auto; }
+.us-gallery-head .us-x { margin-left: 4px; }
+.us .us-edit-btn { margin-left: auto; background: none; color: var(--clay); border: 1px solid var(--line); font-size: 13px; padding: 4px 10px; }
+.us-edit { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.us-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); flex: 1 1 140px; }
+.us-edit .us-edit-note { flex: 1 1 100%; }
+.us-edit textarea { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); resize: vertical; }
+.us-edit-actions { display: flex; gap: 8px; }
 .us-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
 .us-shot { position: relative; margin: 0; flex: none; scroll-snap-align: center; max-width: 88%; }
 .us-shot img { max-width: 100% !important; }
