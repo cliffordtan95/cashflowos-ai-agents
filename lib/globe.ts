@@ -1,6 +1,7 @@
 import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
 // the saved rosters: flight legs (with estimated airborne times), layover stays,
@@ -20,6 +21,9 @@ export type GlobeLeg = {
   start: number
   end: number
   flight: string | null
+  leaveHome?: number         // out of Doha: pick-up, else the 3h estimate
+  pickup?: number | null     // keyed-in pick-up time
+  wake?: number | null       // wake-up from the pick-up
 }
 export type GlobeStay = { person: string; at: [number, number]; code: string; city: string; start: number; end: number; tz: string }
 // A duty = one flight's working day: from sign-on until the plane lands.
@@ -30,6 +34,8 @@ export type GlobeDuty = {
   estimated: boolean // no report time on the roster → estimated sign-on
   where: string // city where you sign on
   tz: string // that city's time zone, so the sign-on shows in local time
+  pickup?: number | null // out of Doha only: keyed-in pick-up and the wake-up from it
+  wake?: number | null
   flight: string | null
   route: string // e.g. "DOH → HND"
 }
@@ -38,7 +44,7 @@ export type GlobeData = {
   legs: GlobeLeg[]
   stays: GlobeStay[]
   duties: GlobeDuty[]
-  standby: { person: string; date: string; code: string }[]
+  standby: { person: string; date: string; code: string; start?: string }[]
   together: { start: number; end: number }[]
   overlaps: Overlap[]
   range: [number, number]
@@ -151,11 +157,12 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     const tz = tzOf.get(code) ?? 'UTC'
     const city = String(m.city ?? code)
     if (leave !== null) {
-      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: qr(m.flight_out) })
-      const report = m.report_doh ? dohaMs(m.report_doh) : NaN
+      legs.push({ person, from: DOHA, to: at, fromCode: 'DOH', toCode: code, start: leave, end: landed, flight: qr(m.flight_out), leaveHome: leaveHomeOf(m)!, pickup: pickupOf(m), wake: wakeOf(m) })
+      const rep = reportOf(m, t.status)!
       duties.push({
-        person, signOn: Number.isFinite(report) ? report : leave - 2.25 * HOUR, end: landed, estimated: !Number.isFinite(report),
+        person, signOn: rep.ms, end: landed, estimated: rep.source !== 'roster',
         where: 'Doha', tz: 'Asia/Qatar', flight: qr(m.flight_out), route: `DOH → ${code}`,
+        pickup: pickupOf(m), wake: wakeOf(m),
       })
     }
     if (back !== null) {
@@ -171,7 +178,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
   duties.sort((a, b) => a.signOn - b.signOn)
   const standby = rows
     .filter(r => r.category === 'roster' && r.meta?.person)
-    .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY') })))
+    .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined })))
 
   const tg = upcomingTogether(rows)
   return {

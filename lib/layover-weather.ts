@@ -27,6 +27,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -40,6 +41,7 @@ export type Trip = {
   leave_doh: string | null   // "YYYY-MM-DDTHH:MM" Doha time; null = already away when the roster starts
   return_doh: string | null  // "YYYY-MM-DDTHH:MM" Doha time; null = still away when the roster ends
   report_doh: string | null  // sign-on (report) time in Doha for the outbound flight, if printed
+  aircraft?: string          // outbound aircraft type as printed (77W, 359, 320…) → wide/narrow body
   flight_out?: string
   flight_back?: string
 }
@@ -48,7 +50,7 @@ export type Roster = {
   person: string
   start: string              // YYYY-MM-DD
   end: string                // YYYY-MM-DD
-  standby: { date: string; code: string }[]
+  standby: { date: string; code: string; start?: string; end?: string }[]
   trips: Trip[]
   role?: string | null       // "wife", "husband"… from the caption, for labels
 }
@@ -80,6 +82,7 @@ function validTrip(t: any): Trip | null {
     leave_doh: leave,
     return_doh: back,
     report_doh: report,
+    aircraft: clean(t?.aircraft, 8).toUpperCase() || undefined,
     flight_out: clean(t?.flight_out, 10) || undefined,
     flight_back: clean(t?.flight_back, 10) || undefined,
   }
@@ -102,14 +105,16 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
         `You read airline crew rosters. Home base is ${HOME_BASE} (Doha, UTC+3). ` +
         `Give: crew_name = the crew member's usual first name as printed (for "Mr. Guan Yu Clifford Tan" use ` +
         `"Clifford"); period_start and period_end = the roster's date range; standby = every standby duty day ` +
-        `(codes such as PASB, PSBY) with its date and code. ` +
+        `(codes such as PASB, PSBY) with its date, code, and its start and end times as "HH:MM" (the standby's ` +
+        `RPT/report time is its start). ` +
         `trips = every trip away from ${HOME_BASE}, INCLUDING same-day turnarounds. For each trip: the outstation ` +
         `IATA code, the city it serves (NRT → Tokyo, GRU → São Paulo, HEL → Helsinki), ISO-2 country code, ` +
         `arrive_date = LOCAL date the outbound flight lands at the outstation, depart_date = LOCAL date the ` +
         `return flight leaves the outstation, both flight numbers, ` +
         `leave_doh = the outbound flight's departure from ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
         `return_doh = the return flight's arrival at ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
-        `report_doh = the report/sign-on time (RPT) for that outbound flight in Doha local time, or null if not shown. ` +
+        `report_doh = the time marked RPT (report/sign-on) for that outbound flight, Doha local time, or null if not shown; ` +
+        `aircraft = the outbound flight's aircraft type exactly as printed (e.g. 77W, 359, 388, 320, 738), or "" if not shown. ` +
         `The roster may be a phone photo or screenshot, possibly sideways: read every digit carefully. ` +
         `All roster times are local; use the roster's UTC DIFF table to tell when a return flight lands in ` +
         `Doha on the NEXT day (e.g. leaving London 20:50 and landing Doha 06:35 means the next day). ` +
@@ -132,7 +137,12 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
                 type: 'array',
                 items: {
                   type: 'object',
-                  properties: { date: { type: 'string' }, code: { type: 'string' } },
+                  properties: {
+                    date: { type: 'string' },
+                    code: { type: 'string' },
+                    start: { type: 'string', description: 'HH:MM standby start (its report time), or ""' },
+                    end: { type: 'string', description: 'HH:MM standby end, or ""' },
+                  },
                   required: ['date', 'code'],
                 },
               },
@@ -148,7 +158,8 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
                     depart_date: { type: 'string', description: 'YYYY-MM-DD' },
                     leave_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
                     return_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
-                    report_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
+                    report_doh: { type: ['string', 'null'], description: 'RPT time, YYYY-MM-DDTHH:MM Doha time, or null' },
+                    aircraft: { type: 'string', description: 'Outbound aircraft type as printed, or ""' },
                     flight_out: { type: 'string' },
                     flight_back: { type: 'string' },
                   },
@@ -180,7 +191,10 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
     const standby = (Array.isArray(u.standby) ? u.standby : [])
       .filter((s: any) => isDate(s?.date))
       .slice(0, 31)
-      .map((s: any) => ({ date: s.date, code: clean(s.code, 6).toUpperCase() }))
+      .map((s: any) => {
+        const hm = (x: any) => (typeof x === 'string' && /^\d{2}:\d{2}$/.test(x.trim()) ? x.trim() : undefined)
+        return { date: s.date, code: clean(s.code, 6).toUpperCase(), start: hm(s.start), end: hm(s.end) }
+      })
     return { person: clean(u.crew_name, 30) || 'Crew', start: u.period_start, end: u.period_end, standby, trips }
   } catch (e) {
     console.error('[CFO] roster read failed:', e)
@@ -200,6 +214,12 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
       ((x.category === 'roster' && x.meta?.start <= r.end && x.meta?.end >= r.start) ||
         (x.category === 'trip' && String(x.meta?.depart_date ?? x.due_date) >= r.start && String(x.due_date) <= r.end)),
   )
+  // Pick-up times and wide/narrow choices were keyed in by hand: carry them over
+  // to the same flight in the new copy of the roster.
+  const kept = new Map<string, { pickup?: string; body?: string }>()
+  for (const x of stale)
+    if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body))
+      kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body })
   if (stale.length) await supabase.from('records').delete().in('id', stale.map(x => x.id))
 
   await supabase.from('records').insert({
@@ -232,6 +252,8 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         leave_doh: t.leave_doh,
         return_doh: t.return_doh,
         report_doh: t.report_doh,
+        aircraft: t.aircraft,
+        ...(t.leave_doh ? kept.get(t.leave_doh) ?? {} : {}),
         flight_out: t.flight_out,
         flight_back: t.flight_back,
         lat: place?.lat,
@@ -309,7 +331,7 @@ export function togetherWindows(rows: Rec[], minHours = MIN_TOGETHER_HOURS): { p
       .filter(r => r.category === 'trip' && r.meta?.person === p && (r.meta?.leave_doh || r.meta?.return_doh))
       .map(r => {
         const roster = mine.find(x => String(r.meta?.depart_date ?? r.due_date) >= x.meta.start && String(r.due_date) <= x.meta.end)
-        const s = r.meta?.leave_doh ? dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS : roster ? dohaMs(`${roster.meta.start}T00:00`) : NaN
+        const s = r.meta?.leave_doh ? leaveHomeOf(r.meta)! : roster ? dohaMs(`${roster.meta.start}T00:00`) : NaN
         const e = r.meta?.return_doh ? dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS : roster ? dohaMs(`${roster.meta.end}T23:59`) : NaN
         return [s, e] as Span
       })
@@ -361,6 +383,9 @@ export type Plan = {
   leavesBy: string | null
   signOn: number | null
   signOnEstimated: boolean
+  departs: number | null     // the leaving person's flight departure
+  pickup: number | null      // keyed-in pick-up (null = leave-home is the 3h estimate)
+  wakeUp: number | null      // from the pick-up: 2h before for the wife, 1h for the owner
   fullDays: string[]
   sleep: SleepBlock[]
   awakeHours: number
@@ -373,11 +398,13 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 export function planWindow(w: Window, rows: Rec[]): Plan {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person)
   const arr = trips.find(r => r.meta?.return_doh && dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS === w.start)
-  const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS === w.end)
+  const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && leaveHomeOf(r.meta) === w.end)
   const depMs = dep ? dohaMs(dep.meta.leave_doh) : null
   const ready = w.start // already home: the window starts when they walk in the door
-  const signOn = dep && depMs !== null ? (dep.meta.report_doh ? dohaMs(dep.meta.report_doh) : depMs - 2.25 * HOUR) : null
-  const wake = dep ? w.end - HOUR : w.end // up 1h before leaving home
+  const rep = dep ? reportOf(dep.meta, dep.status) : null
+  const signOn = rep ? rep.ms : null
+  // Up at the wake-up time (2h before pick-up for the wife, 1h for the owner); no pick-up yet → 1h before leaving.
+  const wake = dep ? wakeOf(dep.meta) ?? w.end - HOUR : w.end
   const sleep: SleepBlock[] = []
   const add = (s0: number, e0: number, label: string, minH: number) => {
     const s = Math.max(s0, ready)
@@ -414,7 +441,10 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     arrivedBy: arr ? String(arr.meta.person) : null,
     leavesBy: dep ? String(dep.meta.person) : null,
     signOn,
-    signOnEstimated: !!dep && !dep.meta.report_doh,
+    signOnEstimated: !!rep && rep.source !== 'roster',
+    departs: depMs,
+    pickup: dep ? pickupOf(dep.meta) : null,
+    wakeUp: dep ? wakeOf(dep.meta) : null,
     fullDays,
     sleep,
     awakeHours: Math.max(0, (Math.min(wake, w.end) - ready - slept) / HOUR),
@@ -437,7 +467,7 @@ export function awaySpans(rows: Rec[]): Map<string, { start: number; end: number
     if (t.category !== 'trip' || !t.meta?.person || !(t.meta?.leave_doh || t.meta?.return_doh)) continue
     const p = String(t.meta.person)
     const ro = rosters.find(x => x.meta.person === p && String(t.due_date) >= x.meta.start && String(t.due_date) <= x.meta.end)
-    const s = t.meta.leave_doh ? dohaMs(t.meta.leave_doh) - LEAVE_HOME_BEFORE_MS : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
+    const s = t.meta.leave_doh ? leaveHomeOf(t.meta)! : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
     const e = t.meta.return_doh ? dohaMs(t.meta.return_doh) + HOME_AFTER_LANDING_MS : ro ? dohaMs(`${ro.meta.end}T23:59`) : NaN
     if (!Number.isFinite(s) || !Number.isFinite(e)) continue
     out.set(p, [...(out.get(p) ?? []), { start: s, end: e, iata: String(t.meta.iata ?? '') }])
@@ -693,7 +723,10 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
           where: `${r.meta.city} (${r.meta.iata})`,
           type: r.status,
           leaves_doha: r.meta.leave_doh ? fmtWhen(dohaMs(r.meta.leave_doh)) : 'already away',
-          leaves_home: r.meta.leave_doh ? fmtWhen(dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS) : 'already away',
+          report: (() => { const x = reportOf(r.meta, r.status); return x ? `${fmtWhen(x.ms)} (${x.source === 'roster' ? 'RPT on roster' : `${x.source}-body${x.guessed ? ', estimated' : ''}`})` : null })(),
+          pick_up: pickupOf(r.meta) ? fmtWhen(pickupOf(r.meta)!) : r.meta.leave_doh ? 'not set yet' : null,
+          wake_up: wakeOf(r.meta) ? fmtWhen(wakeOf(r.meta)!) : null,
+          leaves_home: r.meta.leave_doh ? fmtWhen(leaveHomeOf(r.meta)!) + (pickupOf(r.meta) ? '' : ' (estimate, no pick-up set)') : 'already away',
           back_in_doha: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh)) : 'after this roster',
           home_by: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS) : 'after this roster',
           flights: [r.meta.flight_out, r.meta.flight_back].filter(Boolean).join(' / ') || null,
@@ -711,7 +744,8 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
           const p = planWindow(w, rows)
           return {
             both_home_from: fmtWhen(w.start) + (p.arrivedBy ? ` (${p.arrivedBy} gets home; landed ${fmtTime(w.start - HOME_AFTER_LANDING_MS)})` : ''),
-            both_home_until: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} leaves home; flight departs ${fmtTime(w.end + LEAVE_HOME_BEFORE_MS)})` : ''),
+            both_home_until: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} ${p.pickup ? 'is picked up' : 'leaves home (estimate, no pick-up set)'}; reports ${p.signOn ? fmtTime(p.signOn) : '?'}${p.signOnEstimated ? ' est.' : ''}; flight departs ${p.departs ? fmtTime(p.departs) : '?'})` : ''),
+            wake_up: p.wakeUp ? fmtWhen(p.wakeUp) : null,
             hours_together_at_home: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''),
             awake_together_at_home: fmtHours(p.awakeHours),
             full_days_together: p.fullDays.map(fmtDay),
@@ -720,7 +754,7 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
             standby: w.standby,
           }
         }),
-        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Windows are door-to-door (both_home_from/until are HOME times, not flight times): they leave home 3h before departure and are home 1h30 after landing. Say "home"/"leaves home" for those times and give the flight times separately. Sleep times are suggestions (up 1h before leaving home). List every window; give full days and the sleep plan clearly.',
+        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Windows are door-to-door (both_home_from/until are HOME times, not flight times): they leave home at the pick-up time (estimated 3h before departure until a pick-up is set) and are home 1h30 after landing. Say "home"/"leaves home"/"pick-up" for those times and give report and flight times separately. Sleep times are suggestions (up at the wake-up time: 2h before pick-up for the wife, 1h for the owner). List every window; give full days and the sleep plan clearly.',
       })
     }
     if (name === 'add_trip') {

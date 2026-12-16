@@ -5,6 +5,7 @@ import { sendMessage } from '@/lib/telegram'
 import { upcomingTogether, fmtHours } from '@/lib/layover-weather'
 import { describe } from '@/lib/weather'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
+import { reportOf, pickupOf, wakeOf } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
@@ -95,13 +96,38 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
     const est = Number.isFinite(lat) && Number.isFinite(lon) ? flightMs([25.273, 51.608], [lat, lon]) : null
     if (m.leave_doh) {
       const dep = dohaMs(m.leave_doh)
-      const leave = dep - LEAVE_HOME_BEFORE_MS
+      const pickup = pickupOf(m)
+      const wake = wakeOf(m)
+      const rep = reportOf(m, t.status)
+      const leave = pickup ?? dep - LEAVE_HOME_BEFORE_MS
+      const fl = m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')} ` : ''
+      const times = `🧾 report ${rep ? hhmm(rep.ms) : '?'}${rep && rep.source !== 'roster' ? ' (est.)' : ''} · ✈️ departs ${hhmm(dep)}`
       const me = chatOf(who)
       if (me) alerts.push({
-        key: `leave:${t.id}:${m.leave_doh}`,
+        key: `leave:${t.id}:${m.leave_doh}:${m.pickup ?? 'est'}`,
         due: leave - 30 * 60_000,
+        until: leave,
         to: [me],
-        text: async () => `🚪 <b>Leave home in 30 min</b> (${hhmm(leave)}) for ${m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')} ` : ''}to ${city}, departing ${hhmm(dep)}.${est ? await weatherNow(lat, lon) : ''}`,
+        text: async () => pickup
+          ? `🚐 <b>Pick-up in 30 min</b> (${hhmm(pickup)}) for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`
+          : `🚪 <b>Leave home in 30 min</b> (about ${hhmm(leave)}) for ${fl}to ${city}.\n${times}${est ? await weatherNow(lat, lon) : ''}`,
+      })
+      // ⏰ Wake-up from the keyed-in pick-up (2h before for the wife, 1h for the owner).
+      // Sent up to 10 min early, since alerts run every 10 minutes. Not held back by quiet hours.
+      if (me && wake) alerts.push({
+        key: `wake:${t.id}:${m.pickup}`,
+        due: wake - 10 * 60_000,
+        until: pickup!,
+        to: [me],
+        text: async () => `⏰ <b>Time to wake up</b> (${hhmm(wake)}) · 🚐 pick-up ${hhmm(pickup!)} for ${fl}to ${city}.\n${times}`,
+      })
+      // 🚐 No pick-up keyed in yet: one nudge the day before (waking hours).
+      if (me && !pickup) alerts.push({
+        key: `askpickup:${t.id}:${m.leave_doh}`,
+        due: polite(dep - 24 * HOUR),
+        until: dep - 4 * HOUR,
+        to: [me],
+        text: async () => `🚐 <b>What's your pick-up time</b> for ${fl}to ${city}? ${times}.\nReply e.g. <i>pick up 21:30</i> and I'll set your wake-up and tell the app.`,
       })
       // Landed at the outstation (estimated) — a layover only, not a turnaround.
       if (est && t.status !== 'turnaround') alerts.push({

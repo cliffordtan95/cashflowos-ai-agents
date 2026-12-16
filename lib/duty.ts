@@ -1,0 +1,82 @@
+// 🧾 Duty times for a flight out of Doha — one set of rules for the whole app
+// (Trips page, home chips, globe, together windows, Telegram alerts, Ginger).
+//
+//  · REPORT (sign-on): the RPT time printed on the roster. If the roster doesn't
+//    show one: 110 min before departure on a wide-body, 120 min on a narrow-body.
+//    Standby days: the report time IS the standby start time.
+//  · PICK-UP: not on the roster — keyed in by the crew member (app or Ginger).
+//  · WAKE-UP: 2h before pick-up for the wife, 1h before pick-up for the owner.
+//  · LEAVE HOME: the pick-up time; until one is keyed in, estimated at 3h before
+//    departure.
+// Pure functions, no server imports, so the browser can use them too.
+
+const MIN = 60_000
+const HOUR = 60 * MIN
+
+export const WIDE_REPORT_MIN = 110
+export const NARROW_REPORT_MIN = 120
+export const LEAVE_HOME_EST_MS = 3 * HOUR // only until a pick-up time is keyed in
+export const HOME_AFTER_LANDING_MS = 1.5 * HOUR
+
+export const dohaMs = (s: string) => Date.parse(`${s}:00+03:00`)
+export const isDohaDateTime = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)
+
+export type Body = 'wide' | 'narrow'
+type Meta = Record<string, any>
+
+// Aircraft type as printed on rosters (77W, 359, 388, 320, 738, 7M8…) → body.
+export function bodyOf(aircraft: unknown): Body | null {
+  const a = String(aircraft ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(BOEING|AIRBUS)/, '')
+  if (!a) return null
+  if (/^(B?73|7M|38M|B?757|75|A?31|A?32|32[0-9NQ]|21N|20N|E\d|CR)/.test(a)) return 'narrow'
+  if (/^(B?7[4-8]|A?3[3-8]|77|78|35|38|33|34)/.test(a)) return 'wide'
+  return null
+}
+
+export type Report = { ms: number; source: 'roster' | Body; guessed: boolean; body: Body | null }
+
+// Sign-on in Doha for a trip's outbound flight. null when it doesn't leave Doha.
+export function reportOf(meta: Meta, status?: string | null): Report | null {
+  if (!isDohaDateTime(meta?.leave_doh)) return null
+  const dep = dohaMs(meta.leave_doh)
+  const chosen: Body | null = meta?.body === 'wide' || meta?.body === 'narrow' ? meta.body : bodyOf(meta?.aircraft)
+  if (isDohaDateTime(meta?.report_doh)) return { ms: dohaMs(meta.report_doh), source: 'roster', guessed: false, body: chosen }
+  // No aircraft known: long layovers are usually wide-bodies, turnarounds narrow.
+  const body: Body = chosen ?? (status === 'turnaround' ? 'narrow' : 'wide')
+  return { ms: dep - (body === 'wide' ? WIDE_REPORT_MIN : NARROW_REPORT_MIN) * MIN, source: body, guessed: !chosen, body }
+}
+
+export const wakeLeadMs = (meta: Meta) => (String(meta?.role ?? '').toLowerCase() === 'wife' ? 2 * HOUR : HOUR)
+
+export const pickupOf = (meta: Meta): number | null => (isDohaDateTime(meta?.pickup) ? dohaMs(meta.pickup) : null)
+
+export function wakeOf(meta: Meta): number | null {
+  const p = pickupOf(meta)
+  return p === null ? null : p - wakeLeadMs(meta)
+}
+
+// When they walk out of the door: the pick-up, else the 3h estimate.
+export function leaveHomeOf(meta: Meta): number | null {
+  if (!isDohaDateTime(meta?.leave_doh)) return null
+  return pickupOf(meta) ?? dohaMs(meta.leave_doh) - LEAVE_HOME_EST_MS
+}
+
+// "21:30" typed for a flight departing 19 Dec 01:20 → 18 Dec 21:30 (the last
+// time of day with that clock reading before departure). null if not HH:MM or
+// more than 12h before departure.
+export function pickupFromClock(leaveDoh: string, hhmm: string): string | null {
+  const m = String(hhmm).trim().match(/^(\d{1,2})[:.h]?(\d{2})$/)
+  if (!m || !isDohaDateTime(leaveDoh)) return null
+  const h = Number(m[1]), mi = Number(m[2])
+  if (h > 23 || mi > 59) return null
+  const dep = dohaMs(leaveDoh)
+  let day = leaveDoh.slice(0, 10)
+  const at = (d: string) => `${d}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
+  if (dohaMs(at(day)) >= dep) day = new Date(Date.parse(day + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10)
+  const iso = at(day)
+  return dep - dohaMs(iso) <= 12 * HOUR ? iso : null
+}
+
+// Standby start "HH:MM" on a day → its report time.
+export const standbyReport = (date: string, start: unknown): number | null =>
+  typeof start === 'string' && /^\d{2}:\d{2}$/.test(start) ? dohaMs(`${date}T${start}`) : null
