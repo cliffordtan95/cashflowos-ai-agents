@@ -6,9 +6,11 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
-import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg } from './CrewGlobe'
+import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
+import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor } from './CrewGlobe'
 
 export type Moon = { href: string; label: string; icon: string; color: string; badge?: number }
+export type Pin = { lat: number; lon: number; city: string }
 
 const DOHA: P2 = [25.273, 51.608]
 const D = Math.PI / 180
@@ -19,6 +21,12 @@ const LAND: P2[] = LAND_DOTS.split(';').flatMap(row => {
   const [lat, lons] = row.split(':')
   return lons ? lons.split(',').map(lo => [Number(lat), Number(lo)] as P2) : []
 })
+
+const longCountdown = (ms: number) => {
+  const m = Math.max(0, Math.floor(ms / 60_000))
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60
+  return d ? `${d}d ${h}h ${String(mm).padStart(2, '0')}m` : `${h}h ${String(mm).padStart(2, '0')}m`
+}
 
 const greet = (t: number) => {
   const h = Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Qatar' }))
@@ -33,14 +41,18 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, moons, crew,
-}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean }) {
+  data, me, moons, crew, pins = [],
+}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean; pins?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(() => Date.now())
   const [narrow, setNarrow] = useState(false)
   const [q, setQ] = useState('')
-  const [chat, setChat] = useState<{ q: string; a: string | null } | null>(null)
+  const [chat, setChat] = useState<{ q: string; a: string | null }[]>([])
+  const [install, setInstall] = useState<null | 'ios' | 'android'>(null)
+  const installEvt = useRef<any>(null)
+  const pinsRef = useRef(pins)
+  pinsRef.current = pins
   const drag = useRef({ on: false, x: 0, y: 0, at: 0, dl: 0, dt: 0 })
 
   useEffect(() => {
@@ -48,7 +60,14 @@ export default function HorizonHome({
     const el = wrapRef.current
     const ro = el ? new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640)) : null
     if (el && ro) ro.observe(el)
-    return () => { clearInterval(t); ro?.disconnect() }
+    // 📲 "Install Ginger" hint on phones that aren't running it as an app yet.
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
+    const dismissed = localStorage.getItem('ginger-install-hint') === 'no'
+    const phone = /iphone|ipad|android/i.test(navigator.userAgent)
+    if (!standalone && !dismissed && phone && /iphone|ipad/i.test(navigator.userAgent)) setInstall('ios')
+    const onPrompt = (e: Event) => { e.preventDefault(); installEvt.current = e; if (!standalone && !dismissed) setInstall('android') }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    return () => { clearInterval(t); ro?.disconnect(); window.removeEventListener('beforeinstallprompt', onPrompt) }
   }, [])
 
   // Where is everyone right now?
@@ -127,15 +146,29 @@ export default function HorizonHome({
       x.setLineDash([R / 50, R / 50])
       for (const pl1 of pl) {
         if (pl1.w.mode === 'home') continue
+        // Flying: the whole route of this flight; on a layover: Doha → there.
+        const [a, b] = pl1.w.mode === 'fly' ? [pl1.w.leg.from, pl1.w.leg.to] : [DOHA, pl1.ll]
         x.beginPath()
         let on = false
         for (let i = 0; i <= 48; i++) {
-          const p = P(slerp(DOHA, pl1.ll, i / 48))
+          const p = P(slerp(a, b, i / 48))
           if (p.z > 0) { if (on) x.lineTo(p.x, p.y); else x.moveTo(p.x, p.y); on = true } else on = false
         }
         x.stroke()
       }
       x.setLineDash([])
+
+      // ❤️ Places you've been together (from the Us page's travel map).
+      x.textAlign = 'center'
+      for (const m of pinsRef.current) {
+        const p = P([m.lat, m.lon])
+        if (p.z <= 0.05) continue
+        const s = Math.max(10, R * 0.055)
+        x.globalAlpha = 0.55 + 0.45 * p.z
+        x.font = `${s}px system-ui`
+        x.fillText('❤️', p.x, p.y + s * 0.35)
+        x.globalAlpha = 1
+      }
 
       // Ginger glowing at Doha HQ.
       const dh = P(DOHA)
@@ -158,6 +191,14 @@ export default function HorizonHome({
         if (pl1.w.mode === 'home' && homeCount > 1) p = { ...p, x: p.x + (homeIdx++ - (homeCount - 1) / 2) * R * 0.22 }
         // Round portrait in uniform (his dark grey, hers burgundy), ringed in their colour.
         const r = Math.max(16, R * 0.095)
+        if (pl1.w.mode === 'fly') {
+          // Flying: they sit on top of their aircraft, which points the way it's going.
+          const lg = pl1.w.leg
+          const ahead = P(slerp(lg.from, lg.to, Math.min(1, pl1.w.f + 0.01)))
+          const bob = Math.sin(ts / 300) * r * 0.06
+          p = { ...p, y: p.y - r * 0.55 + bob }
+          airliner(x, p.x, p.y + r * 0.95, r * 1.7, ahead.x < P(pl1.ll).x, planeColor(pl1.p.look, pl1.color))
+        }
         x.fillStyle = pl1.color
         x.beginPath(); x.arc(p.x, p.y, r + 3, 0, 7); x.fill()
         x.save()
@@ -167,15 +208,6 @@ export default function HorizonHome({
         const img = pl1.p.look === 'female' ? avatars.female : avatars.male
         if (img.complete) x.drawImage(img, p.x - 1.05 * r, p.y - 0.95 * r, 2.1 * r, 2.76 * r)
         x.restore()
-        if (pl1.w.mode === 'fly') {
-          // Small plane badge while they're in the air.
-          x.fillStyle = '#fff'
-          x.beginPath(); x.arc(p.x + r * 0.8, p.y - r * 0.8, r * 0.42, 0, 7); x.fill()
-          x.fillStyle = pl1.color
-          x.font = `${Math.round(r * 0.5)}px system-ui`
-          x.textAlign = 'center'
-          x.fillText('✈', p.x + r * 0.8, p.y - r * 0.62)
-        }
       }
       raf = requestAnimationFrame(frame)
     }
@@ -203,10 +235,16 @@ export default function HorizonHome({
   // The small print: where each person is, their local time, and their next duty.
   const chips = places.map(({ p, w, color }) => {
     const first = p.name
+    // Door to door: leaving home 3h before an outbound flight, home 1h30 after landing in Doha.
+    const outbound = data.legs.find(l => l.person === p.name && l.fromCode === 'DOH' && l.start > now && l.start - LEAVE_HOME_BEFORE_MS - now < 18 * HOUR)
+    const inbound = data.legs.find(l => l.person === p.name && l.toCode === 'DOH' && now >= l.start && now < l.end + HOME_AFTER_LANDING_MS)
     const where =
-      w.mode === 'fly' ? `✈️ ${w.leg.flight ?? ''} → ${w.leg.toCode} · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
+      w.mode === 'fly' ? `✈️ ${w.leg.flight ?? ''} → ${w.leg.toCode} · lands in ${countdown(w.leg.end - now)}${w.leg.toCode === 'DOH' ? ` · 🏠 home by ${clock(w.leg.end + HOME_AFTER_LANDING_MS, 'Asia/Qatar').split(' ')[1]}` : ''}`
         : w.mode === 'away' ? `${w.stay.city} ${clock(now, w.stay.tz).split(' ')[1]}`
-          : `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]}`
+          : inbound ? `🚗 on the way home · home by ${clock(inbound.end + HOME_AFTER_LANDING_MS, 'Asia/Qatar').split(' ')[1]}`
+            : outbound && now >= outbound.start - LEAVE_HOME_BEFORE_MS ? `🚗 heading to the airport · ${outbound.flight ?? ''} departs ${clock(outbound.start, 'Asia/Qatar').split(' ')[1]}`
+              : outbound ? `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]} · 🚪 leaves home ${clock(outbound.start - LEAVE_HOME_BEFORE_MS, 'Asia/Qatar').split(' ')[1]}`
+                : `Doha ${clock(now, 'Asia/Qatar').split(' ')[1]}`
     const mine = data.duties.filter(d => d.person === p.name)
     const current = mine.find(d => now >= d.signOn && now < d.end)
     const next = mine.find(d => d.signOn > now)
@@ -215,10 +253,11 @@ export default function HorizonHome({
     return { key: p.name, color, first, where, duty }
   })
   const tg = data.together.find(w => w.end > now)
+  // The big "next time you're both home" countdown under the greeting.
   const together = tg
     ? tg.start <= now
-      ? `❤️ Together now · until ${clock(tg.end, 'Asia/Qatar')}`
-      : `❤️ Together ${clock(tg.start, 'Asia/Qatar')} · ${Math.round(((tg.end - tg.start) / HOUR) * 4) / 4}h`
+      ? { lead: '❤️ Both home now', big: longCountdown(tg.end - now), tail: 'left together' }
+      : { lead: '❤️ Both home in', big: longCountdown(tg.start - now), tail: `${clock(tg.start, 'Asia/Qatar')} · ${Math.round(((tg.end - tg.start) / HOUR) * 2) / 2}h together` }
     : null
 
   const away = places.filter(p => p.w.mode !== 'home')
@@ -229,18 +268,23 @@ export default function HorizonHome({
     ...others.map(o => `${o.p.name} ${o.w.mode === 'home' ? 'is home in Doha' : o.w.mode === 'fly' ? 'is flying' : `is in ${o.w.mode === 'away' ? o.w.stay.city : ''}`}`),
   ].filter(Boolean).join(' · ')
 
+  const thinking = chat.length > 0 && chat[chat.length - 1].a === null
+  const threadRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { threadRef.current?.scrollTo({ top: 1e6, behavior: 'smooth' }) }, [chat])
+
   async function ask(e: React.FormEvent) {
     e.preventDefault()
     const text = q.trim()
-    if (!text || (chat && chat.a === null)) return
-    setChat({ q: text, a: null })
+    if (!text || thinking) return
+    const done = (a: string) => setChat(c => c.map((t, i) => (i === c.length - 1 ? { ...t, a } : t)))
+    setChat(c => [...c.slice(-5), { q: text, a: null }])
     setQ('')
     try {
       const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
       const j = await r.json().catch(() => ({}))
-      setChat({ q: text, a: String(j.answer || 'Sorry, something went wrong. Try again.') })
+      done(String(j.answer || 'Sorry, something went wrong. Try again.'))
     } catch {
-      setChat({ q: text, a: 'I could not reach the server. Check your connection and try again.' })
+      done('I could not reach the server. Check your connection and try again.')
     }
   }
 
@@ -256,7 +300,20 @@ export default function HorizonHome({
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
         {sub && <p>{sub}</p>}
+        {together && (
+          <Link href="/us" className="hz-count">
+            <span>{together.lead}</span> <b>{together.big}</b> <span>{together.tail}</span>
+          </Link>
+        )}
       </div>
+      {install && (
+        <div className="hz-install">
+          {install === 'ios'
+            ? <>📲 Install Ginger: tap <b>Share</b> <span aria-hidden="true">⬆️</span> then <b>Add to Home Screen</b></>
+            : <button className="hz-install-go" onClick={async () => { await installEvt.current?.prompt?.(); setInstall(null) }}>📲 Install Ginger on this phone</button>}
+          <button className="hz-x" aria-label="Hide" onClick={() => { localStorage.setItem('ginger-install-hint', 'no'); setInstall(null) }}>×</button>
+        </div>
+      )}
       <div className="hz-shadow" />
       <canvas ref={canvasRef} className="hz-globe" aria-label="Globe showing where each of you is right now" role="img" />
 
@@ -278,17 +335,20 @@ export default function HorizonHome({
             <i style={{ background: ch.color }} /><b>{ch.first}</b> · {ch.where} · {ch.duty}
           </span>
         ))}
-        {together && <span className="hz-chip">{together}</span>}
         {data.people.length === 0 && <span className="hz-chip">Send your roster to Ginger on Telegram with the caption &quot;roster&quot;</span>}
       </div>
 
-      {chat && (
-        <div className="hz-answer" role="status">
-          <button className="hz-x" onClick={() => setChat(null)} aria-label="Close">×</button>
-          <div className="hz-q">{chat.q}</div>
-          {chat.a === null
-            ? <div className="hz-a"><img src={gingerSrc} alt="" width={16} height={16} style={{ verticalAlign: -3 }} /> Ginger is thinking…</div>
-            : <div className="hz-a" dangerouslySetInnerHTML={{ __html: safeHtml(chat.a) }} />}
+      {chat.length > 0 && (
+        <div className="hz-answer" role="log" ref={threadRef}>
+          <button className="hz-x" onClick={() => setChat([])} aria-label="Close">×</button>
+          {chat.map((t, i) => (
+            <div key={i} className="hz-turn">
+              <div className="hz-q">{t.q}</div>
+              {t.a === null
+                ? <div className="hz-a"><img src={gingerSrc} alt="" width={16} height={16} style={{ verticalAlign: -3 }} /> Ginger is thinking…</div>
+                : <div className="hz-a" dangerouslySetInnerHTML={{ __html: safeHtml(t.a) }} />}
+            </div>
+          ))}
         </div>
       )}
       <form className="hz-ask" onSubmit={ask}>
@@ -296,11 +356,11 @@ export default function HorizonHome({
         <input
           value={q}
           onChange={e => setQ(e.target.value)}
-          placeholder={crew ? 'Ask Ginger about your roster…' : 'Ask Ginger…'}
+          placeholder={crew ? 'Ask Ginger: roster, weather, who owes who…' : 'Ask Ginger…'}
           aria-label="Ask Ginger"
           maxLength={1000}
         />
-        <button type="submit" aria-label="Send" disabled={!q.trim() || (chat !== null && chat.a === null)}>↑</button>
+        <button type="submit" aria-label="Send" disabled={!q.trim() || thinking}>↑</button>
       </form>
     </div>
   )
@@ -328,6 +388,17 @@ const CSS = `
   pointer-events: auto; animation: hz-bob 6s ease-in-out infinite; }
 .hz-m0 { left: 13%; top: 27%; } .hz-m1 { left: 10%; top: 57%; } .hz-m2 { right: 13%; top: 26%; } .hz-m3 { right: 10%; top: 56%; }
 .hz-n1 .hz-m0 { left: 14%; top: 40%; }
+.hz-n2 .hz-m0 { left: 13%; top: 36%; } .hz-n2 .hz-m1 { right: 13%; left: auto; top: 36%; }
+.hz-n5 .hz-m0 { left: 13%; top: 24%; } .hz-n5 .hz-m1 { left: 8%; top: 47%; } .hz-n5 .hz-m2 { left: 14%; top: 68%; }
+.hz-n5 .hz-m3 { right: 13%; top: 26%; } .hz-n5 .hz-m4 { right: 8%; top: 52%; }
+.hz-count { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; text-decoration: none;
+  background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.25); color: #FBE9DA; font-size: 12.5px; backdrop-filter: blur(4px); }
+.hz-count b { font-family: Georgia, serif; font-weight: 400; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
+.hz-install { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
+  background: rgba(250,242,232,.96); color: #3E3431; border-radius: 14px; padding: 8px 34px 8px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.hz-install .hz-x { top: 3px; }
+.hz-install-go { border: 0; background: #C9703F; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.hz-turn + .hz-turn { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(62,52,49,.1); }
 .hz-ball { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
   background: radial-gradient(circle at 35% 30%, #FFF4E6 0%, var(--c) 75%); box-shadow: 0 10px 24px rgba(10,10,30,.3), 0 0 0 1px rgba(255,255,255,.15);
   transition: transform .2s; }
@@ -354,6 +425,7 @@ const CSS = `
 /* Phones: globe on top, moons in a row underneath, chips stacked. */
 .hz-narrow { height: auto; min-height: calc(100dvh - 120px); }
 .hz-narrow .hz-hello { top: 40px; }
+.hz-narrow .hz-count b { font-size: 17px; }
 .hz-narrow .hz-hello h1 { font-size: 24px; }
 .hz-narrow .hz-globe { width: 86%; top: 36%; }
 .hz-narrow .hz-shadow { top: calc(36% + 41%); width: 46%; }
