@@ -44,14 +44,14 @@ export const BOT_TOOLS = [
     name: 'get_funnel',
     description:
       'The whole-business funnel/pipeline: Views → Leads → Appointments → Closed → Nurture, with ' +
-      'stage-to-stage conversion %, plus total open-pipeline RM value. Use for "how\'s my pipeline?", ' +
+      'stage-to-stage conversion %, plus total open-pipeline QAR value. Use for "how\'s my pipeline?", ' +
       '"pipeline value?", "how many leads / appointments?".',
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
     name: 'list_leads',
     description:
-      'List leads, optionally filtered by stage. Each lead has a deal value (RM), stage, and next step. ' +
+      'List leads, optionally filtered by stage. Each lead has a deal value (QAR), stage, and next step. ' +
       'Use for "show me open leads", "who\'s at appointment stage?", "what did we close?".',
     input_schema: {
       type: 'object' as const,
@@ -111,7 +111,7 @@ export const BOT_TOOLS = [
   {
     name: 'pending_vs_won',
     description:
-      'Money split: RM already won (closed leads + paid cash_in) vs RM still pending (open pipeline + ' +
+      'Money split: QAR already won (closed leads + paid cash_in) vs QAR still pending (open pipeline + ' +
       'unpaid invoices), with counts. Use for "how much is pending vs won?", "what\'s in the pipeline value?".',
     input_schema: { type: 'object' as const, properties: {} },
   },

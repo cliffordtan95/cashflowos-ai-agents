@@ -45,8 +45,8 @@ export const m = (r: Rec, k: string) => {
   return v === undefined || v === null || v === '' ? '—' : v
 }
 
-// Format a number as Malaysian Ringgit for display.
-export const rm = (n: number) => 'RM ' + Number(n || 0).toLocaleString('en-MY')
+// Format a number as Qatari Riyals (QAR) for display.
+export const rm = (n: number) => 'QAR ' + Number(n || 0).toLocaleString('en-US')
 
 // Today as YYYY-MM-DD (for due-date comparisons + seeds).
 export const todayISO = () => new Date().toISOString().slice(0, 10)

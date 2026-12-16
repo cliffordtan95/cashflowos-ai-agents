@@ -25,12 +25,12 @@ export const BOT_ACTION_TOOLS = [
     description:
       'Record a business expense (cash out) from what the owner typed (no photo). At or under the ' +
       'auto-file threshold it files itself (🟢, undoable); over it, it asks the owner to approve (🟡). ' +
-      'Use for "log RM45 Grab", "I spent 1200 on Facebook ads".',
+      'Use for "log QAR 45 Grab", "I spent 1200 on Facebook ads".',
     input_schema: {
       type: 'object' as const,
       properties: {
         merchant: { type: 'string', description: 'Who it was paid to (Grab, Adobe, Maybank…).' },
-        amount: { type: 'number', description: 'Amount in RM.' },
+        amount: { type: 'number', description: 'Amount in QAR.' },
         category: { type: 'string', description: 'Optional label (Meals, Software, Ads…).' },
       },
       required: ['merchant', 'amount'],
@@ -55,12 +55,12 @@ export const BOT_ACTION_TOOLS = [
     name: 'add_lead',
     description:
       'Add a new lead to the pipeline. Reversible, so it just does it (🟢) with an /undo. ' +
-      'Use for "add lead Angela, RM8000, ig", "new lead: Koperasi ABC".',
+      'Use for "add lead Angela, QAR 8000, ig", "new lead: Koperasi ABC".',
     input_schema: {
       type: 'object' as const,
       properties: {
         name: { type: 'string', description: 'Lead / person / company name.' },
-        value: { type: 'number', description: 'Optional deal value in RM.' },
+        value: { type: 'number', description: 'Optional deal value in QAR.' },
         stage: {
           type: 'string',
           enum: ['new', 'contacted', 'appointment', 'closed', 'nurture'],
@@ -75,15 +75,15 @@ export const BOT_ACTION_TOOLS = [
     name: 'log_cash_in',
     description:
       'Record NEW money coming IN, or a NEW amount someone owes the owner. Always asks first (🟡 Approve). ' +
-      'Set received=true when the money has already arrived ("X paid me RM50", "got RM5000 from Y"), and ' +
-      'received=false for money still owed ("X owes me RM57", "invoice ABC 3200"). Call once PER person. ' +
+      'Set received=true when the money has already arrived ("X paid me QAR 50", "got QAR 5000 from Y"), and ' +
+      'received=false for money still owed ("X owes me QAR 57", "invoice ABC 3200"). Call once PER person. ' +
       'If someone is paying back / returning / settling money they ALREADY owed, use mark_invoice_paid instead ' +
       '(this tool will also redirect to it automatically when it finds a matching unpaid entry).',
     input_schema: {
       type: 'object' as const,
       properties: {
         source: { type: 'string', description: 'Who it is from / what it is for.' },
-        amount: { type: 'number', description: 'Amount in RM.' },
+        amount: { type: 'number', description: 'Amount in QAR.' },
         customer: { type: 'string', description: 'Optional customer / person name.' },
         received: { type: 'boolean', description: 'true = the money is already in hand (paid); false = still owed. Default false.' },
       },
@@ -96,7 +96,7 @@ export const BOT_ACTION_TOOLS = [
       'Mark an existing unpaid Money In entry (an invoice, or money someone owes the owner) as PAID / collected. ' +
       'Money truth → asks first (🟡 Approve). Call once PER person, with just their name. ' +
       'Use for "mark Angela\'s invoice paid", "the ABC invoice is settled", "Austin paid me back", ' +
-      '"Jenny returned the RM57", "they all returned me" (one call for each person who owed).',
+      '"Jenny returned the QAR 57", "they all returned me" (one call for each person who owed).',
     input_schema: {
       type: 'object' as const,
       properties: {
@@ -172,7 +172,7 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       }
       const row = await proposeAndNotify({
         agentKey: 'expense', idempotencyKey: payload.idempotencyKey, payload, chatId,
-        text: `🧾 Log expense <b>${rm(amount)}</b>${merchant ? ` · ${merchant}` : ''}? That is over your RM${thresholdRM} auto-file limit.`,
+        text: `🧾 Log expense <b>${rm(amount)}</b>${merchant ? ` · ${merchant}` : ''}? That is over your QAR ${thresholdRM} auto-file limit.`,
       })
       return JSON.stringify(
         row

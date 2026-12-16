@@ -180,7 +180,7 @@ export async function addGoal(input: { title?: unknown; target?: unknown; emoji?
     .insert({ title, category: 'goal', status: 'active', amount: target, meta: { emoji, saved: 0, history: [] } })
     .select('id')
     .single()
-  return error ? fail('Could not save the goal.') : { ok: true, id: data.id, message: `Goal "${title}" added: RM${target}.` }
+  return error ? fail('Could not save the goal.') : { ok: true, id: data.id, message: `Goal "${title}" added: QAR ${target}.` }
 }
 
 export async function addToGoal(input: { id?: unknown; goal?: unknown; amount?: unknown; who?: unknown }): Promise<Result> {
@@ -200,7 +200,7 @@ export async function addToGoal(input: { id?: unknown; goal?: unknown; amount?: 
     .eq('id', g.id)
   if (error) return fail('Could not update the goal.')
   const pct = Math.min(100, Math.round((saved / g.target) * 100))
-  return { ok: true, id: g.id, message: `${g.emoji} ${g.title}: RM${saved} of RM${g.target} (${pct}%)${saved >= g.target ? ' 🎉 Goal reached!' : ''}` }
+  return { ok: true, id: g.id, message: `${g.emoji} ${g.title}: QAR ${saved} of QAR ${g.target} (${pct}%)${saved >= g.target ? ' 🎉 Goal reached!' : ''}` }
 }
 
 export async function addSplit(input: { title?: unknown; amount?: unknown; paid_by?: unknown; share?: unknown; date?: unknown }): Promise<Result> {
@@ -225,8 +225,8 @@ export async function addSplit(input: { title?: unknown; amount?: unknown; paid_
     .single()
   if (error) return fail('Could not save it.')
   const b = balance(await getRecords())
-  const now = b.owes ? `${b.owes} owes ${b.to} RM${b.amount.toFixed(2)}` : 'You are all square'
-  return { ok: true, id: data.id, message: `Added "${title}" RM${amount} paid by ${paidBy}. ${now}.` }
+  const now = b.owes ? `${b.owes} owes ${b.to} QAR ${b.amount.toFixed(2)}` : 'You are all square'
+  return { ok: true, id: data.id, message: `Added "${title}" QAR ${amount} paid by ${paidBy}. ${now}.` }
 }
 
 export async function settleUp(): Promise<Result> {
@@ -367,14 +367,14 @@ export const COUPLE_TOOLS = [
   {
     name: 'split_expense',
     description:
-      'Log a SHARED expense between the couple to split ("I paid RM240 for dinner, split it", "she paid the groceries 180"). ' +
+      'Log a SHARED expense between the couple to split ("I paid QAR 240 for dinner, split it", "she paid the groceries 180"). ' +
       'paid_by = the first name of who paid. share = the fraction the OTHER person owes, 0.5 for 50/50 (default), 1 if it was entirely for the other person. ' +
       'Not for business expenses or money owed by customers.',
     input_schema: {
       type: 'object' as const,
       properties: {
         title: { type: 'string' },
-        amount: { type: 'number', description: 'RM total of the bill' },
+        amount: { type: 'number', description: 'QAR total of the bill' },
         paid_by: { type: 'string', description: 'First name of who paid' },
         share: { type: 'number', description: 'Fraction the other person owes. Default 0.5' },
       },
@@ -398,10 +398,10 @@ export const COUPLE_TOOLS = [
   },
   {
     name: 'create_goal',
-    description: 'Create a NEW shared savings goal for the couple ("start a Japan trip goal of RM8000"). Ask for the target amount if not given.',
+    description: 'Create a NEW shared savings goal for the couple ("start a Japan trip goal of QAR 8000"). Ask for the target amount if not given.',
     input_schema: {
       type: 'object' as const,
-      properties: { title: { type: 'string' }, target: { type: 'number', description: 'RM target' }, emoji: { type: 'string', description: 'One fitting emoji' } },
+      properties: { title: { type: 'string' }, target: { type: 'number', description: 'QAR target' }, emoji: { type: 'string', description: 'One fitting emoji' } },
       required: ['title', 'target'],
     },
   },
@@ -476,7 +476,7 @@ export async function runCoupleTool(name: string, input: any, speaker?: string):
     if (name === 'couple_balance') {
       const b = balance(rows)
       return JSON.stringify({
-        balance: b.owes ? `${b.owes} owes ${b.to} RM${b.amount.toFixed(2)}` : 'All square',
+        balance: b.owes ? `${b.owes} owes ${b.to} QAR ${b.amount.toFixed(2)}` : 'All square',
         open: splits(rows).filter(s => !s.settled).slice(0, 10).map(s => ({ title: s.title, rm: s.amount, paid_by: s.paidBy, other_owes: round2(s.amount * s.share), date: s.date })),
       })
     }
