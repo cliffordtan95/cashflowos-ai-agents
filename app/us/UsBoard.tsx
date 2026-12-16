@@ -83,6 +83,16 @@ export default function UsBoard(props: {
   const [note, setNote] = useState<string | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
+  // New-place form: the photos picked so far (with previews) and which one is the cover.
+  const [chosen, setChosen] = useState<{ file: File; url: string }[]>([])
+  const [coverIdx, setCoverIdx] = useState(0)
+  const pickFiles = (list: FileList | null) => {
+    chosen.forEach(c => URL.revokeObjectURL(c.url))
+    const files = imageFiles(list)
+    if (files.length > MAX_PHOTOS) setNote(`Up to ${MAX_PHOTOS} photos per place: using the first ${MAX_PHOTOS}.`)
+    setChosen(files.slice(0, MAX_PHOTOS).map(file => ({ file, url: URL.createObjectURL(file) })))
+    setCoverIdx(0)
+  }
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
@@ -249,7 +259,7 @@ export default function UsBoard(props: {
         {(() => {
           const m = memories.find(x => x.id === picked)
           if (!m) return null
-          const urls = photos[m.id] ?? []
+          const urls = (photos[m.id] ?? []).map((u, index) => ({ u, index })).filter(x => x.u)
           const room = MAX_PHOTOS - m.photos.length
           return (
             <div className="us-gallery">
@@ -260,7 +270,14 @@ export default function UsBoard(props: {
               {m.note && <p className="us-soft" style={{ margin: '0 0 8px' }}>{m.note}</p>}
               {urls.length > 0 && (
                 <div className="us-strip">
-                  {urls.map((u, i) => <img key={u} src={u} alt={`${m.city} photo ${i + 1}`} loading="lazy" />)}
+                  {urls.map(({ u, index }) => (
+                    <figure key={u} className="us-shot">
+                      <img src={u} alt={`${m.city} photo ${index + 1}`} loading="lazy" />
+                      {index === 0
+                        ? <span className="us-cover-tag">⭐ Cover</span>
+                        : <button className="us-cover-btn" disabled={busy} onClick={() => act({ op: 'cover', id: m.id, index })}>☆ Make cover</button>}
+                    </figure>
+                  ))}
                 </div>
               )}
               <div className="us-gallery-actions">
@@ -294,20 +311,34 @@ export default function UsBoard(props: {
               e.preventDefault()
               const f = e.currentTarget
               const d = new FormData(f)
-              const files = imageFiles(d.getAll('photo'))
-              if (files.length > MAX_PHOTOS) { setNote(`Up to ${MAX_PHOTOS} photos per place: pick ${MAX_PHOTOS} or fewer.`); return }
+              // The cover goes first; the rest keep the order they were picked in.
+              const files = chosen.length ? [chosen[coverIdx], ...chosen.filter((_, k) => k !== coverIdx)].map(c => c.file) : []
               setBusy(true)
               const up = await uploadAll(files, (n, t) => setUploading(`Uploading ${Math.min(n + 1, t)}/${t}…`))
               setUploading(null)
               if (up.error && !up.paths.length) { setBusy(false); setNote(up.error); return }
               await act({ op: 'memory', city: d.get('city'), date: d.get('date'), note: d.get('note'), photos: up.paths }, f)
+              pickFiles(null)
               if (up.error) setNote(up.error)
             }}
           >
             <input name="city" placeholder="Kyoto" required maxLength={60} aria-label="City" />
             <input name="date" type="date" aria-label="When" />
             <input name="note" placeholder="Cherry blossoms, our anniversary" maxLength={200} aria-label="Note" />
-            <label className="us-pick">📷 Photos (up to {MAX_PHOTOS})<input name="photo" type="file" accept="image/*" multiple aria-label="Photos, up to 10" /></label>
+            <label className="us-pick">📷 Photos (up to {MAX_PHOTOS})<input name="photo" type="file" accept="image/*" multiple aria-label="Photos, up to 10" onChange={e => pickFiles(e.currentTarget.files)} /></label>
+            {chosen.length > 0 && (
+              <div className="us-chosen">
+                <p className="us-soft" style={{ margin: 0, fontSize: 12 }}>{chosen.length > 1 ? 'Tap a photo to make it the cover.' : 'This will be the cover.'}</p>
+                <div className="us-chosen-grid">
+                  {chosen.map((c, k) => (
+                    <button type="button" key={c.url} className={`us-thumb${k === coverIdx ? ' on' : ''}`} onClick={() => setCoverIdx(k)} aria-label={`Photo ${k + 1}${k === coverIdx ? ', cover' : ''}`}>
+                      <img src={c.url} alt="" />
+                      {k === coverIdx && <span className="us-cover-tag">⭐ Cover</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <button disabled={busy}>{uploading ?? (busy ? 'Saving…' : 'Save')}</button>
           </form>
         </details>
@@ -463,6 +494,16 @@ const CSS = `
 .us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
 .us-gallery-head .us-x { margin-left: auto; }
 .us-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+.us-shot { position: relative; margin: 0; flex: none; scroll-snap-align: center; max-width: 88%; }
+.us-shot img { max-width: 100% !important; }
+.us-cover-tag { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #FFD66B; font-size: 12px; border-radius: 999px; padding: 3px 9px; pointer-events: none; }
+.us .us-cover-btn { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; border-radius: 999px; padding: 3px 10px; border: 0; }
+.us-chosen { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.us-chosen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.us .us-thumb { position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: none; aspect-ratio: 1; }
+.us .us-thumb.on { border-color: #E0A93B; }
+.us-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.us-thumb .us-cover-tag { left: 4px; bottom: 4px; font-size: 10px; padding: 1px 6px; }
 .us-strip img { height: min(320px, 56vw); width: auto; max-width: 88%; object-fit: cover; border-radius: 10px; scroll-snap-align: center; flex: none; }
 .us-gallery-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .us-addphotos { background: var(--clay); color: #fff; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
