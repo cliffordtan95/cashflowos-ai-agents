@@ -4,6 +4,7 @@
 import type { CSSProperties } from 'react'
 import { getRecords, todayISO, type Rec } from '@/lib/records'
 import {
+  LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS,
   tripForecast, upcomingTogether, planWindow, awaySpans, rosterPeople,
   fmtHours, fmtWhen, fmtTime, fmtSleep, fmtDay,
 } from '@/lib/layover-weather'
@@ -22,6 +23,8 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 const fmtD = (iso?: string) =>
   iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
 const fmtDT = (s?: string | null) => (s ? fmtWhen(Date.parse(`${s}:00+03:00`)) : '—')
+// Door-to-door: leave home 3h before departure, home 1h30 after landing.
+const homeTime = (s: string, shift: number) => fmtTime(Date.parse(`${s}:00+03:00`) + shift)
 
 const h2: CSSProperties = { fontSize: '1.1rem', marginTop: '1.75rem', marginBottom: '.6rem' }
 const card: CSSProperties = {
@@ -169,7 +172,7 @@ export default async function Trips() {
           ) : (
             <>
               <p style={soft}>
-                Suggested sleep: home 1h after landing, up 2h before sign-on, nights 23:00–07:00, a 4h nap before a night
+                Times are door to door: leave home 3h before the flight, home 1h30 after landing. Suggested sleep: up 1h before leaving home, nights 23:00–07:00, a 4h nap before a night
                 flight, a 5h recovery sleep after a night landing. Rules of thumb, not company rules.
               </p>
               {together.windows.map((w, i) => {
@@ -258,8 +261,14 @@ function TripTable({ rows, forecasts }: { rows: Rec[]; forecasts: Map<number, Da
         {rows.map(r => (
           <tr key={r.id}>
             <td data-label="Where">{r.title}</td>
-            <td data-label="Leaves Doha">{r.meta?.leave_doh ? fmtDT(r.meta.leave_doh) : fmtD(r.meta?.arrive_date)}</td>
-            <td data-label="Back in Doha">{r.meta?.return_doh ? fmtDT(r.meta.return_doh) : fmtD(r.meta?.depart_date)}</td>
+            <td data-label="Leaves Doha">
+              {r.meta?.leave_doh ? fmtDT(r.meta.leave_doh) : fmtD(r.meta?.arrive_date)}
+              {r.meta?.leave_doh && <div style={soft}>🚪 leave home {homeTime(r.meta.leave_doh, -LEAVE_HOME_BEFORE_MS)}</div>}
+            </td>
+            <td data-label="Back in Doha">
+              {r.meta?.return_doh ? fmtDT(r.meta.return_doh) : fmtD(r.meta?.depart_date)}
+              {r.meta?.return_doh && <div style={soft}>🏠 home by {homeTime(r.meta.return_doh, HOME_AFTER_LANDING_MS)}</div>}
+            </td>
             <td data-label="Flights">{[r.meta?.flight_out, r.meta?.flight_back].filter(Boolean).join(' / ') || '—'}</td>
             <td data-label="Weather">
               <Weather days={forecasts.get(r.id) ?? []} turnaround={r.status === 'turnaround'} />
