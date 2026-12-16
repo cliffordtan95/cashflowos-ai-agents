@@ -16,6 +16,7 @@ const PRIMARY = [
 
 // Everything not on the bottom bar lives in the More sheet.
 const MORE: MoreTab[] = [
+  { href: '/us', label: 'Us', ico: '❤️' },
   { href: '/dashboard', label: 'Dashboard', ico: '📊' },
   { href: '/leads', label: 'Leads', ico: '🧲' },
   { href: '/customers', label: 'Customers', ico: '🧑‍🤝‍🧑' },
@@ -35,6 +36,10 @@ export default function BottomNav({ crew }: { crew?: boolean }) {
         <Link href="/" className={path === '/' ? 'active' : ''}>
           <span className="ico" aria-hidden="true">🌍</span>
           Home
+        </Link>
+        <Link href="/us" className={path === '/us' ? 'active' : ''}>
+          <span className="ico" aria-hidden="true">❤️</span>
+          Us
         </Link>
         <Link href="/trips" className={path === '/trips' ? 'active' : ''}>
           <span className="ico" aria-hidden="true">✈️</span>
