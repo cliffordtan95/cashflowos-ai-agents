@@ -75,12 +75,17 @@ export default async function Trips() {
   for (let d = today; d <= lastDay && days.length < 62; d = addDays(d, 1)) days.push(d)
   const awayOn = (person: string, d: string) => {
     const s = dayStart(d), e = s + 24 * HOUR
-    let hours = 0, iata = ''
+    let hours = 0, iata = '', onlyLateReturn = true, backAt = 0
     for (const a of away.get(person) ?? []) {
       const o = Math.min(e, a.end) - Math.max(s, a.start)
-      if (o > 0) { hours += o / HOUR; iata = iata || a.iata }
+      if (o > 0) {
+        hours += o / HOUR; iata = iata || a.iata
+        // Home again in the small hours (e.g. landed 23:10, home 00:40): that day is a day off, not a trip day.
+        if (a.start < s && a.end <= s + 6 * HOUR) backAt = a.end
+        else onlyLateReturn = false
+      }
     }
-    return { hours, iata }
+    return { hours, iata, backAt: onlyLateReturn && backAt ? backAt : 0 }
   }
   // 📟 Standby days from the rosters (PSBY, PASB…): person|date → code.
   const standby = new Map<string, string>()
@@ -139,7 +144,7 @@ export default async function Trips() {
         <>
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
-            Airport code = away that day (faded = part of the day) · 🏠 = home all day · 🏃 = standby (at home, could be
+            Airport code = away that day (faded = part of the day) · 🏠 = home (or “back 00:40” after a late landing) · 🏃 = standby (at home, could be
             called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
             💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
           </p>
@@ -165,7 +170,7 @@ export default async function Trips() {
                       if (d < p.start || d > p.end) return <td key={d} style={{ ...cell, color: 'var(--ink-faint)' }}>·</td>
                       const a = awayOn(p.person, d)
                       const sb = standby.get(`${p.person}|${d}`)
-                      if (a.hours === 0 && sb)
+                      if ((a.hours === 0 || a.backAt) && sb)
                         return (
                           <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}: at home, could be called out`}>
                             🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
@@ -173,6 +178,12 @@ export default async function Trips() {
                           </td>
                         )
                       if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
+                      if (a.backAt)
+                        return (
+                          <td key={d} style={cell} title={`Home from ${fmtTime(a.backAt)} (back from ${a.iata})`}>
+                            🏠<div style={{ fontSize: 8.5, color: 'var(--ink-faint)', lineHeight: 1.1 }}>back {fmtTime(a.backAt)}</div>
+                          </td>
+                        )
                       return (
                         <td
                           key={d}
