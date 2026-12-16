@@ -55,8 +55,8 @@ const CREW_HELP = [
   '🌤️ <b>Layover weather</b> — "weather for my next trip?" · "what should I pack for Tokyo?"',
   '🏠 <b>Together in Doha</b> — "when are we both in Doha?" · "when is our next full day together?"',
   '🗓️ <b>Schedule</b> — "where am I flying next?" · "where is Clifford on Friday?"',
-  '🤝 <b>Split</b> — "I paid RM180 for groceries, split it" · "who owes who?"',
-  '🎯 <b>Goals</b> — "add RM200 to our Japan trip" · "how are our goals?"',
+  '🤝 <b>Split</b> — "I paid QAR 180 for groceries, split it" · "who owes who?"',
+  '🎯 <b>Goals</b> — "add QAR 200 to our Japan trip" · "how are our goals?"',
   '🗺️ <b>Travel map</b> — "add Kyoto to our map, we went in April"',
   '🛍️ <b>Bring me back</b> — "bring me back matcha KitKats from Tokyo"',
   '🌍 <b>Bucket list</b> — "add Santorini to our bucket list"',
@@ -77,7 +77,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024 // ~8 MB — reject bigger BEFORE downloa
 
 // The /start + /help capability card. Mirrors the read tools (bot-tools.ts) and the
 // action tools (bot-actions.ts) so the owner knows what to ask. Telegram HTML.
-const HELP_CARD = JARVIS.personal ? ['🤖 <b>Ginger</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '✈️ <b>Layover weather</b> — send your roster (PDF or photo) with the caption "roster", then ask "weather for my next trip?"', '🏠 <b>Together in Doha</b> — once both rosters are in, ask "when are we both in Doha?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent RM32 on Grab", "got salary RM4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
+const HELP_CARD = JARVIS.personal ? ['🤖 <b>Ginger</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '✈️ <b>Layover weather</b> — send your roster (PDF or photo) with the caption "roster", then ask "weather for my next trip?"', '🏠 <b>Together in Doha</b> — once both rosters are in, ask "when are we both in Doha?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent QAR 32 on Grab", "got salary QAR 4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
   `🤖 <b>${jarvisName()}</b> — I run your business from your records. Ask me anything:\n\n` +
   `💰 <b>Money</b> — "cash in this week?" · "who owes me?" · "overdue invoices?"\n` +
   `🏞️ <b>Pipeline</b> — "open leads?" · "pipeline value?" · "pending vs won?"\n` +
@@ -85,7 +85,7 @@ const HELP_CARD = JARVIS.personal ? ['🤖 <b>Ginger</b> — your personal money
   `📣 <b>Content</b> — "what's scheduled?"\n` +
   `🤝 <b>People</b> — "who do I follow up with?" · "draft a follow-up for Angela"\n` +
   `🚨 <b>Triage</b> — "what needs my attention today?"\n\n` +
-  `I can also <b>DO</b> things — "log RM45 Grab", "add task chase supplier Friday", ` +
+  `I can also <b>DO</b> things — "log QAR 45 Grab", "add task chase supplier Friday", ` +
   `"add lead Angela 8000", "mark ABC invoice paid", "move Koochester to appointment".\n` +
   `Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Money stuff I propose ` +
   `and YOU tap ✅ Approve. I never message your customers.`
@@ -533,7 +533,7 @@ function buildProposalText(v: VisionResult, limit: number): string {
   if (typeof v.amount === 'number' && v.amount > 0) {
     return (
       `🧾 Receipt read: <b>${amt}</b>${bits ? ` · ${bits}` : ''}. ` +
-      `That's over your RM${limit} auto-file limit — file it to Cash Out?`
+      `That's over your QAR ${limit} auto-file limit — file it to Cash Out?`
     )
   }
   return `🗂️ Looks like a document${v.merchant ? ` from ${v.merchant}` : ''}. File it to your Vault?`
