@@ -56,11 +56,17 @@ export const female = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 8
 <path d="M32 56 L32 80" stroke="${BURGUNDY_LIGHT}" stroke-width="1.5"/>
 <circle cx="32" cy="63" r="1.2" fill="#D9B45A"/><circle cx="32" cy="70" r="1.2" fill="#D9B45A"/>
 <rect x="28" y="40" width="8" height="8" fill="${SKIN}"/>
+<path d="M24.5 44.5 Q32 50 39.5 44.5 L40 48.5 Q32 54.5 24 48.5 Z" fill="#D9B45A"/>
+<path d="M24.3 46.6 Q32 52.2 39.7 46.6 L39.8 47.8 Q32 53.5 24.2 47.8 Z" fill="#E07FA6"/>
+<path d="M38 46 Q45 46.5 50.5 52 Q49 55.5 45.5 56 Q44 50.5 38.5 50 Z" fill="#E07FA6"/>
+<path d="M39 48.6 Q45.5 49.5 48.8 54.6" stroke="#D9B45A" stroke-width="1.3" fill="none"/>
+<path d="M40 50 Q46 52 47 58.5 Q44 59.5 42 58 Q42.5 53.5 39 51.5 Z" fill="#6FA8B5"/>
+<path d="M40.6 52 Q44.5 54 45.3 58.2" stroke="${CREAM}" stroke-width="1" fill="none"/>
+<circle cx="39" cy="48.6" r="2.4" fill="${BURGUNDY_LIGHT}"/><circle cx="39" cy="48.6" r="1.1" fill="#D9B45A"/>
 <circle cx="32" cy="30" r="13.5" fill="${SKIN}"/>
 <path d="M18.5 31 Q18 16 32 16 Q46 16 45.5 31 Q44 22 32 22 Q22 22 18.5 31 Z" fill="${HAIR}"/>
 <path d="M17 18 Q32 9 47 15 L46 20 Q32 15 18 22 Z" fill="${BURGUNDY}"/>
 <path d="M19 14 Q31 4 45 10 L47 15 Q32 9 17 18 Z" fill="${BURGUNDY_LIGHT}"/>
-<path d="M45 13 Q54 22 50 40 Q48 46 44 47 Q47 36 44 22 Z" fill="${CREAM}" opacity=".95"/>
 <circle cx="27" cy="31" r="1.5" fill="#2b2b2b"/><circle cx="37" cy="31" r="1.5" fill="#2b2b2b"/>
 <path d="M29 36 Q32 38.5 35 36" stroke="#C2566A" stroke-width="1.6" fill="none" stroke-linecap="round"/>
 <circle cx="24.5" cy="34" r="1.8" fill="#F3A9A9" opacity=".6"/><circle cx="39.5" cy="34" r="1.8" fill="#F3A9A9" opacity=".6"/>
@@ -312,7 +318,8 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         if (!q.vis) return
         if (x.w.mode === 'fly') {
           const ahead = proj(slerp(x.w.leg.from, x.w.leg.to, Math.min(1, x.w.f + 0.01)), 0.14 * Math.sin(Math.PI * Math.min(1, x.w.f + 0.01)))
-          plane(ctx, q.x, q.y, Math.atan2(ahead.y - q.y, ahead.x - q.x), x.p.color)
+          const bobP = Math.sin(ts / 300) * 1.5
+          airliner(ctx, q.x, q.y - 18 + bobP, 40, ahead.x < q.x, planeColor(x.p.look, x.p.color))
         }
         const bob = x.w.mode === 'fly' ? Math.sin(ts / 300) * 1.5 : 0
         ctx.save()
@@ -322,7 +329,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         ctx.clip()
         ctx.drawImage(img, q.x - 25, q.y - 68 + bob, 50, 65)
         ctx.restore()
-        tag(ctx, label, q.x, q.y - 6 + bob, x.p.color)
+        tag(ctx, label, q.x, q.y + (x.w.mode === 'fly' ? 6 : -6) + bob, x.p.color)
       })
       if (atHome.length >= 2 && dq.vis) {
         ctx.font = '16px system-ui'
@@ -457,17 +464,33 @@ function tag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, 
   ctx.fillText(text, x, y + 14)
 }
 
-function plane(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, color: string) {
+// Her aircraft is blue (her ring stays pink); everyone else's plane uses their colour.
+export const planeColor = (look: string, color: string) => (look === 'female' ? '#3F86D6' : color)
+
+// A side-view airliner, drawn under a crew portrait so they "ride" it.
+// faceLeft flips it to fly right-to-left; s = half its length in pixels.
+export function airliner(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, faceLeft: boolean, color: string) {
   ctx.save()
   ctx.translate(x, y)
-  ctx.rotate(angle)
-  ctx.fillStyle = color
+  if (faceLeft) ctx.scale(-1, 1)
+  ctx.fillStyle = 'rgba(60,62,74,.9)' // far wing
+  ctx.beginPath(); ctx.moveTo(-0.05 * s, 0.05 * s); ctx.lineTo(-0.42 * s, 0.45 * s); ctx.lineTo(-0.25 * s, 0.45 * s); ctx.lineTo(0.25 * s, 0.05 * s); ctx.fill()
+  ctx.fillStyle = color // tail fin
+  ctx.beginPath(); ctx.moveTo(-0.92 * s, -0.1 * s); ctx.lineTo(-1.04 * s, -0.62 * s); ctx.lineTo(-0.82 * s, -0.62 * s); ctx.lineTo(-0.5 * s, -0.1 * s); ctx.fill()
+  ctx.fillStyle = '#F8F5F0' // fuselage
   ctx.beginPath()
-  ctx.moveTo(9, 0)
-  ctx.lineTo(-6, -2); ctx.lineTo(-2, -8); ctx.lineTo(-5, -8); ctx.lineTo(-10, -2)
-  ctx.lineTo(-12, -2); ctx.lineTo(-11, 0); ctx.lineTo(-12, 2); ctx.lineTo(-10, 2)
-  ctx.lineTo(-5, 8); ctx.lineTo(-2, 8); ctx.lineTo(-6, 2)
-  ctx.closePath()
-  ctx.fill()
+  ctx.moveTo(-1.0 * s, -0.12 * s); ctx.lineTo(0.72 * s, -0.15 * s)
+  ctx.quadraticCurveTo(1.08 * s, -0.12 * s, 1.08 * s, 0.02 * s)
+  ctx.quadraticCurveTo(1.02 * s, 0.15 * s, 0.72 * s, 0.15 * s)
+  ctx.lineTo(-0.82 * s, 0.13 * s); ctx.closePath(); ctx.fill()
+  ctx.strokeStyle = 'rgba(20,20,40,.25)'; ctx.lineWidth = 1; ctx.stroke()
+  ctx.fillStyle = color // cheatline + windows
+  ctx.fillRect(-0.85 * s, 0.05 * s, 1.6 * s, 0.035 * s)
+  for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.arc(i * 0.11 * s, -0.03 * s, Math.max(0.8, 0.022 * s), 0, 7); ctx.fill() }
+  ctx.fillStyle = '#2E3448' // cockpit window
+  ctx.beginPath(); ctx.moveTo(0.86 * s, -0.08 * s); ctx.lineTo(0.98 * s, -0.06 * s); ctx.lineTo(0.95 * s, -0.01 * s); ctx.lineTo(0.85 * s, -0.02 * s); ctx.fill()
+  ctx.fillStyle = 'rgba(60,62,74,.95)' // near engine
+  ctx.beginPath(); ctx.ellipse(0.05 * s, 0.26 * s, 0.16 * s, 0.07 * s, 0, 0, 7); ctx.fill()
   ctx.restore()
 }
+
