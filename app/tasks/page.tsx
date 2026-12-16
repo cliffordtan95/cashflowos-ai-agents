@@ -6,6 +6,7 @@ import { getRole } from '@/lib/role'
 import { couple } from '@/lib/couple'
 import { canSee, whoOf, isDone } from '@/lib/tasks'
 import TaskBoard, { type TaskItem } from './TaskBoard'
+import TaskTick from '@/app/_components/TaskTick'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export default async function Tasks() {
 
   return (
     <>
-      <h1 className="ph">Tasks ✅</h1>
+      <h1 className="ph">Tasks <TaskTick open={items.filter(i => !i.done && (i.list === 'both' || i.list === (role === 'crew' ? 'partner' : 'owner'))).length} /></h1>
       <p className="cap">
         {role === 'crew'
           ? `Your own list and the one you share with ${owner}. Tell Ginger “add task …” to add one from Telegram.`
