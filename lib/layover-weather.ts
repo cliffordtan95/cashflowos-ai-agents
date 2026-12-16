@@ -25,6 +25,9 @@ const ROSTER_MIME = new Set(['image/jpeg', 'image/png', 'application/pdf'])
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
+// Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
+import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
+export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
 
@@ -304,8 +307,8 @@ export function togetherWindows(rows: Rec[], minHours = MIN_TOGETHER_HOURS): { p
       .filter(r => r.category === 'trip' && r.meta?.person === p && (r.meta?.leave_doh || r.meta?.return_doh))
       .map(r => {
         const roster = mine.find(x => String(r.meta?.depart_date ?? r.due_date) >= x.meta.start && String(r.due_date) <= x.meta.end)
-        const s = r.meta?.leave_doh ? dohaMs(r.meta.leave_doh) : roster ? dohaMs(`${roster.meta.start}T00:00`) : NaN
-        const e = r.meta?.return_doh ? dohaMs(r.meta.return_doh) : roster ? dohaMs(`${roster.meta.end}T23:59`) : NaN
+        const s = r.meta?.leave_doh ? dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS : roster ? dohaMs(`${roster.meta.start}T00:00`) : NaN
+        const e = r.meta?.return_doh ? dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS : roster ? dohaMs(`${roster.meta.end}T23:59`) : NaN
         return [s, e] as Span
       })
       .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && e > s)
@@ -342,7 +345,8 @@ export function windowLine(w: Window, plan?: Plan): string {
 // ---------------------------------------------------------------------------
 // Plan for one window: full days together + suggested sleep (Doha time).
 // Rules of thumb, not company rules:
-//  · home 1h after landing; leave home 1h before sign-on; up 1h before that.
+//  · windows are already door-to-door: home 1h30 after landing, leave home 3h
+//    before departure; up 1h before leaving home.
 //  · sign-on = the roster's report time, else ~2h15 before departure.
 //  · nights 23:00–07:00; a morning flight → early night (~7h);
 //    a night flight (20:00–07:00) → 4h nap before it;
@@ -366,19 +370,20 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 
 export function planWindow(w: Window, rows: Rec[]): Plan {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person)
-  const arr = trips.find(r => r.meta?.return_doh && dohaMs(r.meta.return_doh) === w.start)
-  const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && dohaMs(r.meta.leave_doh) === w.end)
-  const ready = w.start + (arr ? HOUR : 0)
-  const signOn = dep ? (dep.meta.report_doh ? dohaMs(dep.meta.report_doh) : w.end - 2.25 * HOUR) : null
-  const wake = signOn !== null ? signOn - 2 * HOUR : w.end
+  const arr = trips.find(r => r.meta?.return_doh && dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS === w.start)
+  const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS === w.end)
+  const depMs = dep ? dohaMs(dep.meta.leave_doh) : null
+  const ready = w.start // already home: the window starts when they walk in the door
+  const signOn = dep && depMs !== null ? (dep.meta.report_doh ? dohaMs(dep.meta.report_doh) : depMs - 2.25 * HOUR) : null
+  const wake = dep ? w.end - HOUR : w.end // up 1h before leaving home
   const sleep: SleepBlock[] = []
   const add = (s0: number, e0: number, label: string, minH: number) => {
     const s = Math.max(s0, ready)
     const e = Math.min(e0, wake)
     if (e - s >= minH * HOUR && !sleep.some(b => s < b.end && e > b.start)) sleep.push({ start: s, end: e, label })
   }
-  const morningFlight = dep ? hourDoha(w.end) >= 6 && hourDoha(w.end) < 13 : false
-  const nightFlight = dep ? hourDoha(w.end) >= 20 || hourDoha(w.end) < 6 : false
+  const morningFlight = depMs !== null ? hourDoha(depMs) >= 6 && hourDoha(depMs) < 13 : false
+  const nightFlight = depMs !== null ? hourDoha(depMs) >= 20 || hourDoha(depMs) < 6 : false
   for (let d = addDays(dohaDate(w.start), -1); dohaMs(`${d}T23:00`) < w.end; d = addDays(d, 1)) {
     let s = dohaMs(`${d}T23:00`)
     let e = dohaMs(`${addDays(d, 1)}T07:00`)
@@ -386,12 +391,12 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     if (morningFlight && e > wake && wake > s - 4 * HOUR) {
       e = wake
       s = Math.min(s, wake - 7 * HOUR)
-      label = `Early night (${dep!.meta.person} flies at ${fmtTime(w.end)})`
+      label = `Early night (${dep!.meta.person} leaves home at ${fmtTime(w.end)})`
     }
     add(s, e, label, 4)
   }
   if (arr && (hourDoha(w.start) >= 21 || hourDoha(w.start) < 9)) add(ready, ready + 5 * HOUR, `Recovery sleep (${arr.meta.person} just landed)`, 2)
-  if (nightFlight) add(wake - 4 * HOUR, wake, `Nap before ${dep!.meta.person}'s ${fmtTime(w.end)} flight`, 2)
+  if (nightFlight) add(wake - 4 * HOUR, wake, `Nap before ${dep!.meta.person}'s ${fmtTime(depMs!)} flight`, 2)
   sleep.sort((a, b) => a.start - b.start)
 
   const fullDays: string[] = []
@@ -430,8 +435,8 @@ export function awaySpans(rows: Rec[]): Map<string, { start: number; end: number
     if (t.category !== 'trip' || !t.meta?.person || !(t.meta?.leave_doh || t.meta?.return_doh)) continue
     const p = String(t.meta.person)
     const ro = rosters.find(x => x.meta.person === p && String(t.due_date) >= x.meta.start && String(t.due_date) <= x.meta.end)
-    const s = t.meta.leave_doh ? dohaMs(t.meta.leave_doh) : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
-    const e = t.meta.return_doh ? dohaMs(t.meta.return_doh) : ro ? dohaMs(`${ro.meta.end}T23:59`) : NaN
+    const s = t.meta.leave_doh ? dohaMs(t.meta.leave_doh) - LEAVE_HOME_BEFORE_MS : ro ? dohaMs(`${ro.meta.start}T00:00`) : NaN
+    const e = t.meta.return_doh ? dohaMs(t.meta.return_doh) + HOME_AFTER_LANDING_MS : ro ? dohaMs(`${ro.meta.end}T23:59`) : NaN
     if (!Number.isFinite(s) || !Number.isFinite(e)) continue
     out.set(p, [...(out.get(p) ?? []), { start: s, end: e, iata: String(t.meta.iata ?? '') }])
   }
@@ -683,7 +688,9 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
           where: `${r.meta.city} (${r.meta.iata})`,
           type: r.status,
           leaves_doha: r.meta.leave_doh ? fmtWhen(dohaMs(r.meta.leave_doh)) : 'already away',
+          leaves_home: r.meta.leave_doh ? fmtWhen(dohaMs(r.meta.leave_doh) - LEAVE_HOME_BEFORE_MS) : 'already away',
           back_in_doha: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh)) : 'after this roster',
+          home_by: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS) : 'after this roster',
           flights: [r.meta.flight_out, r.meta.flight_back].filter(Boolean).join(' / ') || null,
         })),
       })
@@ -708,7 +715,7 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
             standby: w.standby,
           }
         }),
-        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Sleep times are suggestions (home 1h after landing, up 2h before sign-on). List every window; give full days and the sleep plan clearly.',
+        note: 'Doha time. A full day = at least 10 waking hours together at home between 08:00 and 22:00. Windows are door-to-door: they leave home 3h before departure and are home 1h30 after landing. Sleep times are suggestions (up 1h before leaving home). List every window; give full days and the sleep plan clearly.',
       })
     }
     if (name === 'add_trip') {
