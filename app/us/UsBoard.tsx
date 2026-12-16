@@ -21,7 +21,7 @@ const LAND: P2[] = LAND_DOTS.split(';').flatMap(row => {
   const [lat, lons] = row.split(':')
   return lons ? lons.split(',').map(lo => [Number(lat), Number(lo)] as P2) : []
 })
-const rm = (n: number) => `RM${n.toLocaleString('en-MY', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
+const rm = (n: number) => `QAR ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 const when = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
 const day = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -210,7 +210,7 @@ export default function UsBoard(props: {
                   <div className="us-goal-title">{g.title} {g.done && <span className="pill">🎉 reached</span>}</div>
                   <div className="us-soft">{rm(g.saved)} of {rm(g.target)} · {Math.round(pct * 100)}%{last ? ` · last: ${last.who || 'someone'} ${last.amount > 0 ? '+' : ''}${rm(last.amount)}` : ''}</div>
                   <form className="us-inline" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; act({ op: 'contribute', id: g.id, amount: Number(new FormData(f).get('amount')) }, f) }}>
-                    <input name="amount" type="number" step="0.01" placeholder="RM" required aria-label={`Add to ${g.title}`} />
+                    <input name="amount" type="number" step="0.01" placeholder="QAR" required aria-label={`Add to ${g.title}`} />
                     <button disabled={busy}>Add</button>
                     <button type="button" className="us-x" title="Delete goal" onClick={() => confirm(`Delete the goal "${g.title}"?`) && act({ op: 'remove', id: g.id })}>×</button>
                   </form>
@@ -223,7 +223,7 @@ export default function UsBoard(props: {
             <form onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'goal', title: d.get('title'), target: Number(d.get('target')), emoji: d.get('emoji') }, f) }}>
               <input name="emoji" placeholder="🗾" maxLength={4} style={{ width: 52 }} aria-label="Emoji" />
               <input name="title" placeholder="Japan trip" required maxLength={60} aria-label="Goal name" />
-              <input name="target" type="number" step="0.01" min="1" placeholder="Target RM" required aria-label="Target" />
+              <input name="target" type="number" step="0.01" min="1" placeholder="Target QAR" required aria-label="Target" />
               <button disabled={busy}>Save</button>
             </form>
           </details>
@@ -238,7 +238,7 @@ export default function UsBoard(props: {
           </div>
           <form className="us-split" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'split', title: d.get('title'), amount: Number(d.get('amount')), paid_by: d.get('paid_by'), share: Number(d.get('share')) }, f) }}>
             <input name="title" placeholder="Dinner at Nobu" maxLength={80} aria-label="What for" />
-            <input name="amount" type="number" step="0.01" min="0.01" placeholder="RM" required aria-label="Amount" />
+            <input name="amount" type="number" step="0.01" min="0.01" placeholder="QAR" required aria-label="Amount" />
             <select name="paid_by" defaultValue={me} aria-label="Who paid">
               <option value={owner}>{owner} paid</option>
               <option value={partner}>{partner} paid</option>
@@ -256,7 +256,7 @@ export default function UsBoard(props: {
                 <span>{rm(s.amount)}{!s.settled && <button className="us-x" title="Delete" onClick={() => act({ op: 'remove', id: s.id })}>×</button>}</span>
               </li>
             ))}
-            {splits.length === 0 && <li className="us-soft">Nothing yet. Tip: tell Ginger “I paid RM120 for groceries, split it”.</li>}
+            {splits.length === 0 && <li className="us-soft">Nothing yet. Tip: tell Ginger “I paid QAR 120 for groceries, split it”.</li>}
           </ul>
         </section>
       </div>
