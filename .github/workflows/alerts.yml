@@ -1,0 +1,14 @@
+# 🔔 Ginger trip alerts: every 10 minutes, ask the live site to send any
+# Telegram alerts that are due (leave home, landed, home by, both home).
+# Free on GitHub; uses no Anthropic API credit. Timing can drift a few minutes.
+name: Ginger trip alerts
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --max-time 60 https://ginger-ai-agents.vercel.app/api/alerts
