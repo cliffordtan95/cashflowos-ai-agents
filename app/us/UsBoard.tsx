@@ -1,0 +1,380 @@
+'use client'
+// ❤️ The shared "Us" page: countdown to the next time you're both home, savings
+// goals with progress rings, split expenses with a running balance, and a
+// travel map (a little globe with a heart for every city, plus photos).
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { LAND_DOTS } from '@/lib/land-dots'
+
+type Window = { start: number; end: number; rosterEnd: boolean; fullDays: string[] }
+type Goal = { id: number; title: string; target: number; saved: number; emoji: string; history: { who: string; amount: number; at: string }[]; done: boolean }
+type Split = { id: number; title: string; amount: number; paidBy: string; share: number; date: string; settled: boolean }
+type Memory = { id: number; city: string; country: string; date: string; lat: number; lon: number; note: string; photo: string | null }
+type P2 = [number, number]
+
+const D = Math.PI / 180
+const LAND: P2[] = LAND_DOTS.split(';').flatMap(row => {
+  const [lat, lons] = row.split(':')
+  return lons ? lons.split(',').map(lo => [Number(lat), Number(lo)] as P2) : []
+})
+const rm = (n: number) => `RM${n.toLocaleString('en-MY', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
+const when = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
+const day = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDay = (iso: string) => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
+const hrs = (ms: number) => {
+  const h = ms / 3_600_000
+  return h >= 48 ? `${Math.floor(h / 24)}d ${Math.round(h % 24)}h` : `${Math.round(h * 2) / 2}h`
+}
+function parts(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 }
+}
+
+async function post(body: object) {
+  const r = await fetch('/api/us', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  return (await r.json().catch(() => ({ ok: false, message: 'Something went wrong.' }))) as { ok: boolean; message: string }
+}
+
+// Shrink a photo in the browser (≤1600px JPEG) before uploading.
+async function shrink(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file)
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k)
+  c.height = Math.round(img.height * k)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return new Promise(res => c.toBlob(b => res(b!), 'image/jpeg', 0.85))
+}
+
+export default function UsBoard(props: {
+  me: string; owner: string; partner: string
+  together: Window[]; goals: Goal[]; splits: Split[]
+  balance: { owes: string | null; to: string | null; amount: number }
+  memories: Memory[]; photos: Record<number, string>
+}) {
+  const { me, owner, partner, together, goals, splits, balance, memories, photos } = props
+  const router = useRouter()
+  const [now, setNow] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  async function act(body: object, reset?: HTMLFormElement) {
+    setBusy(true)
+    const r = await post(body)
+    setBusy(false)
+    setNote(r.message)
+    if (r.ok) { reset?.reset(); router.refresh() }
+  }
+
+  const next = together.find(w => w.end > now)
+  const isNow = next && next.start <= now
+  const cd = next ? parts((isNow ? next.end : next.start) - now) : null
+  const other = me === owner ? partner : owner
+
+  return (
+    <div className="us">
+      <style>{CSS}</style>
+      <h1 className="ph">Us ❤️</h1>
+      <p className="cap">{owner} &amp; {partner}: time together, shared goals, who owes who, and everywhere you&apos;ve been.</p>
+      {note && <div className="us-note" role="status" onClick={() => setNote(null)}>{note}</div>}
+
+      {/* 1 · Together countdown */}
+      <section className="us-hero">
+        <div className="us-hero-label">{!next ? 'Together at home' : isNow ? "You're both home right now 🏠" : 'Next time you’re both home'}</div>
+        {cd ? (
+          <>
+            <div className="us-count" aria-live="off">
+              {[['d', cd.d], ['h', cd.h], ['m', cd.m], ['s', cd.s]].map(([k, v]) => (
+                <span key={k as string}><b>{String(v).padStart(2, '0')}</b><i>{k === 'd' ? 'days' : k === 'h' ? 'hrs' : k === 'm' ? 'min' : 'sec'}</i></span>
+              ))}
+            </div>
+            <div className="us-hero-sub">
+              {isNow ? `left together · until ${when(next!.end)}` : `${when(next!.start)} → ${next!.rosterEnd ? 'end of roster' : when(next!.end)} · ${hrs(next!.end - next!.start)}${next!.rosterEnd ? '+' : ''}`}
+              {next!.fullDays.length ? ` · ❤️ full days: ${next!.fullDays.map(day).join(', ')}` : ''}
+            </div>
+          </>
+        ) : (
+          <div className="us-hero-sub">Send both rosters to Ginger (caption &quot;roster&quot; / &quot;wife roster&quot;) to see this.</div>
+        )}
+        {together.filter(w => w !== next && w.end > now).length > 0 && (
+          <ul className="us-windows">
+            {together.filter(w => w !== next && w.end > now).slice(0, 4).map(w => (
+              <li key={w.start}>
+                <span>{when(w.start)}</span>
+                <span>{hrs(w.end - w.start)}{w.rosterEnd ? '+' : ''}{w.fullDays.length ? ` · ❤️ ${w.fullDays.length} full day${w.fullDays.length > 1 ? 's' : ''}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="us-hero-foot">Door to door: you leave home 3h before the flight and get home 1h30 after landing.</div>
+      </section>
+
+      <div className="us-cols">
+        {/* 2 · Shared goals */}
+        <section className="us-card">
+          <h2>Shared goals 🎯</h2>
+          {goals.length === 0 && <p className="us-soft">Save up for something together: a trip, a house deposit, a new sofa.</p>}
+          {goals.map(g => {
+            const pct = Math.min(1, g.target ? g.saved / g.target : 0)
+            const last = g.history[g.history.length - 1]
+            return (
+              <div key={g.id} className="us-goal">
+                <svg viewBox="0 0 44 44" className="us-ring" aria-hidden="true">
+                  <circle cx="22" cy="22" r="18" fill="none" stroke="var(--line)" strokeWidth="5" />
+                  <circle cx="22" cy="22" r="18" fill="none" stroke={g.done ? 'var(--sage)' : 'var(--clay)'} strokeWidth="5" strokeLinecap="round"
+                    strokeDasharray={`${pct * 113.1} 113.1`} transform="rotate(-90 22 22)" />
+                  <text x="22" y="26" textAnchor="middle" fontSize="12">{g.emoji}</text>
+                </svg>
+                <div className="us-goal-body">
+                  <div className="us-goal-title">{g.title} {g.done && <span className="pill">🎉 reached</span>}</div>
+                  <div className="us-soft">{rm(g.saved)} of {rm(g.target)} · {Math.round(pct * 100)}%{last ? ` · last: ${last.who || 'someone'} ${last.amount > 0 ? '+' : ''}${rm(last.amount)}` : ''}</div>
+                  <form className="us-inline" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; act({ op: 'contribute', id: g.id, amount: Number(new FormData(f).get('amount')) }, f) }}>
+                    <input name="amount" type="number" step="0.01" placeholder="RM" required aria-label={`Add to ${g.title}`} />
+                    <button disabled={busy}>Add</button>
+                    <button type="button" className="us-x" title="Delete goal" onClick={() => confirm(`Delete the goal "${g.title}"?`) && act({ op: 'remove', id: g.id })}>×</button>
+                  </form>
+                </div>
+              </div>
+            )
+          })}
+          <details className="us-new">
+            <summary>+ New goal</summary>
+            <form onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'goal', title: d.get('title'), target: Number(d.get('target')), emoji: d.get('emoji') }, f) }}>
+              <input name="emoji" placeholder="🗾" maxLength={4} style={{ width: 52 }} aria-label="Emoji" />
+              <input name="title" placeholder="Japan trip" required maxLength={60} aria-label="Goal name" />
+              <input name="target" type="number" step="0.01" min="1" placeholder="Target RM" required aria-label="Target" />
+              <button disabled={busy}>Save</button>
+            </form>
+          </details>
+        </section>
+
+        {/* 3 · Split expenses */}
+        <section className="us-card">
+          <h2>Split expenses 🤝</h2>
+          <div className={`us-balance${balance.owes ? '' : ' us-square'}`}>
+            {balance.owes ? <><b>{balance.owes === me ? 'You' : balance.owes}</b> {balance.owes === me ? 'owe' : 'owes'} <b>{balance.to === me ? 'you' : balance.to}</b> <span>{rm(balance.amount)}</span></> : <>All square ✨</>}
+            {balance.owes && <button disabled={busy} onClick={() => confirm('Mark everything as settled?') && act({ op: 'settle' })}>Settle up</button>}
+          </div>
+          <form className="us-split" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'split', title: d.get('title'), amount: Number(d.get('amount')), paid_by: d.get('paid_by'), share: Number(d.get('share')) }, f) }}>
+            <input name="title" placeholder="Dinner at Nobu" maxLength={80} aria-label="What for" />
+            <input name="amount" type="number" step="0.01" min="0.01" placeholder="RM" required aria-label="Amount" />
+            <select name="paid_by" defaultValue={me} aria-label="Who paid">
+              <option value={owner}>{owner} paid</option>
+              <option value={partner}>{partner} paid</option>
+            </select>
+            <select name="share" defaultValue="0.5" aria-label="How to split">
+              <option value="0.5">split 50/50</option>
+              <option value="1">all for the other</option>
+            </select>
+            <button disabled={busy}>Add</button>
+          </form>
+          <ul className="us-list">
+            {splits.map(s => (
+              <li key={s.id} className={s.settled ? 'us-settled' : ''}>
+                <span>{s.title}<em>{day(s.date)} · {s.paidBy} paid{s.share !== 0.5 ? ' · all for ' + (s.paidBy === owner ? partner : owner) : ''}</em></span>
+                <span>{rm(s.amount)}{!s.settled && <button className="us-x" title="Delete" onClick={() => act({ op: 'remove', id: s.id })}>×</button>}</span>
+              </li>
+            ))}
+            {splits.length === 0 && <li className="us-soft">Nothing yet. Tip: tell Ginger “I paid RM120 for groceries, split it”.</li>}
+          </ul>
+        </section>
+      </div>
+
+      {/* 4 · Travel map */}
+      <section className="us-card">
+        <h2>Our travel map 🗺️</h2>
+        <p className="us-soft">{memories.length ? `${memories.length} place${memories.length > 1 ? 's' : ''} together. Tap a heart.` : 'Pin every city you’ve been to together, with a photo.'}</p>
+        <div className="us-map">
+          <MemoryGlobe memories={memories} picked={picked} onPick={setPicked} />
+          <div className="us-photos">
+            {memories.map(m => (
+              <button key={m.id} className={`us-photo${picked === m.id ? ' on' : ''}`} onClick={() => setPicked(m.id)}>
+                {photos[m.id] ? <img src={photos[m.id]} alt={m.city} loading="lazy" /> : <span className="us-nophoto">📍</span>}
+                <span className="us-cap"><b>{m.city}</b>{m.date ? ` · ${longDay(m.date)}` : ''}{m.note ? <em>{m.note}</em> : null}</span>
+                {picked === m.id && <span className="us-x us-del" role="button" onClick={e => { e.stopPropagation(); if (confirm(`Remove ${m.city} from the map?`)) act({ op: 'remove', id: m.id }) }}>×</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+        <details className="us-new">
+          <summary>+ Add a place</summary>
+          <form
+            onSubmit={async e => {
+              e.preventDefault()
+              const f = e.currentTarget
+              const d = new FormData(f)
+              setBusy(true)
+              let photo: string | undefined
+              const file = d.get('photo')
+              if (file instanceof File && file.size) {
+                try {
+                  const fd = new FormData()
+                  fd.append('photo', new File([await shrink(file)], 'photo.jpg', { type: 'image/jpeg' }))
+                  const r = await fetch('/api/us/photo', { method: 'POST', body: fd }).then(x => x.json())
+                  if (!r.ok) { setBusy(false); setNote(r.message); return }
+                  photo = r.path
+                } catch { setBusy(false); setNote('Could not read that photo. Try a JPEG.'); return }
+              }
+              await act({ op: 'memory', city: d.get('city'), date: d.get('date'), note: d.get('note'), photo }, f)
+            }}
+          >
+            <input name="city" placeholder="Kyoto" required maxLength={60} aria-label="City" />
+            <input name="date" type="date" aria-label="When" />
+            <input name="note" placeholder="Cherry blossoms, our anniversary" maxLength={200} aria-label="Note" />
+            <input name="photo" type="file" accept="image/*" aria-label="Photo" />
+            <button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          </form>
+        </details>
+      </section>
+      <p className="us-soft" style={{ textAlign: 'center', marginTop: 18 }}>Signed in as {me}. {other} sees the same page.</p>
+    </div>
+  )
+}
+
+// A small draggable globe with a heart on every city you've been to together.
+function MemoryGlobe({ memories, picked, onPick }: { memories: Memory[]; picked: number | null; onPick: (id: number) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const state = useRef({ memories, picked, onPick })
+  state.current = { memories, picked, onPick }
+  const view = useRef({ lon: 51.6, lat: 20, drag: false, x: 0, y: 0, moved: 0, idle: 0 })
+
+  useEffect(() => {
+    const p = memories.find(m => m.id === picked)
+    if (p) { view.current.lon = p.lon; view.current.lat = Math.max(-50, Math.min(50, p.lat)); view.current.idle = performance.now() }
+  }, [picked, memories])
+
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const x = c.getContext('2d')!
+    let raf = 0
+    let pins: { id: number; x: number; y: number }[] = []
+    const frame = (ts: number) => {
+      const W = c.clientWidth
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(W * dpr) }
+      x.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const C = W / 2, R = W * 0.46, v = view.current
+      if (!v.drag && performance.now() - v.idle > 5000) v.lon += 0.04
+      const P = ([la, lo]: P2) => {
+        const l = (lo - v.lon) * D, p = la * D, p0 = v.lat * D
+        return { x: C + R * Math.cos(p) * Math.sin(l), y: C - R * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l)), z: Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l) }
+      }
+      x.clearRect(0, 0, W, W)
+      const g = x.createRadialGradient(C - R * 0.3, C - R * 0.4, R * 0.1, C, C, R)
+      g.addColorStop(0, '#4A6FA6'); g.addColorStop(0.7, '#223F6E'); g.addColorStop(1, '#13274A')
+      x.fillStyle = g
+      x.beginPath(); x.arc(C, C, R, 0, 7); x.fill()
+      const dot = Math.max(1, R / 130)
+      for (const ll of LAND) {
+        const p = P(ll)
+        if (p.z <= 0) continue
+        x.fillStyle = `rgba(255,236,210,${0.25 + 0.6 * p.z})`
+        x.beginPath(); x.arc(p.x, p.y, dot, 0, 7); x.fill()
+      }
+      pins = []
+      const { memories: ms, picked: pk } = state.current
+      for (const m of ms) {
+        const p = P([m.lat, m.lon])
+        if (p.z <= 0) continue
+        const s = (m.id === pk ? 1.5 : 1) * Math.max(14, R * 0.09) * (1 + 0.06 * Math.sin(ts / 400 + m.id))
+        x.font = `${s}px system-ui`
+        x.textAlign = 'center'
+        x.fillText('❤️', p.x, p.y + s * 0.35)
+        if (m.id === pk) {
+          x.font = `600 ${Math.max(11, R * 0.06)}px system-ui`
+          x.fillStyle = '#fff'
+          x.fillText(m.city, p.x, p.y - s * 0.6)
+        }
+        pins.push({ id: m.id, x: p.x, y: p.y })
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    const down = (e: PointerEvent) => { Object.assign(view.current, { drag: true, x: e.clientX, y: e.clientY, moved: 0 }); c.setPointerCapture(e.pointerId) }
+    const move = (e: PointerEvent) => {
+      const v = view.current
+      if (!v.drag) return
+      v.lon -= (e.clientX - v.x) * 0.4
+      v.lat = Math.max(-60, Math.min(60, v.lat + (e.clientY - v.y) * 0.4))
+      v.moved += Math.abs(e.clientX - v.x) + Math.abs(e.clientY - v.y)
+      v.x = e.clientX; v.y = e.clientY; v.idle = performance.now()
+    }
+    const up = (e: PointerEvent) => {
+      const v = view.current
+      v.drag = false; v.idle = performance.now()
+      if (v.moved < 6) {
+        const r = c.getBoundingClientRect()
+        const px = e.clientX - r.left, py = e.clientY - r.top
+        const hit = pins.map(p => ({ ...p, d: Math.hypot(p.x - px, p.y - py) })).sort((a, b) => a.d - b.d)[0]
+        if (hit && hit.d < 26) state.current.onPick(hit.id)
+      }
+    }
+    c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move); c.addEventListener('pointerup', up)
+    return () => { cancelAnimationFrame(raf); c.removeEventListener('pointerdown', down); c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', up) }
+  }, [])
+
+  return <canvas ref={ref} className="us-globe" role="img" aria-label="Globe with a heart on every place you've been together" />
+}
+
+const CSS = `
+.us { max-width: 980px; }
+.us-note { background: var(--clay-tint); color: var(--clay-deep); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; cursor: pointer; }
+.us-hero { border-radius: 22px; padding: 22px 22px 16px; color: #F7EEE4; margin-bottom: 18px;
+  background: linear-gradient(160deg,#0C172C 0%,#26406B 45%,#8C6A78 78%,#D39762 100%); box-shadow: 0 10px 30px rgba(30,30,60,.18); }
+.us-hero-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
+.us-count { display: flex; gap: 14px; margin: 10px 0 6px; flex-wrap: wrap; }
+.us-count span { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.1); border-radius: 14px; padding: 8px 12px; min-width: 64px; }
+.us-count b { font-family: Georgia, serif; font-weight: 400; font-size: clamp(30px, 6vw, 44px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.us-count i { font-style: normal; font-size: 11px; opacity: .75; }
+.us-hero-sub { font-size: 14px; opacity: .92; }
+.us-windows { list-style: none; padding: 0; margin: 14px 0 0; border-top: 1px solid rgba(255,255,255,.15); }
+.us-windows li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.us-hero-foot { font-size: 11.5px; opacity: .65; margin-top: 10px; }
+.us-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.us-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 16px; }
+.us-card h2 { font-size: 16px; margin: 0 0 10px; }
+.us-soft { color: var(--ink-soft); font-size: 13px; }
+.us-goal { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.us-ring { width: 52px; height: 52px; flex: none; }
+.us-goal-body { flex: 1; min-width: 0; }
+.us-goal-title { font-weight: 650; }
+.us-inline, .us-new form, .us-split { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.us input, .us select { border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 7px 9px; font-size: 14px; min-width: 0; color: var(--ink); }
+.us-inline input { width: 110px; }
+.us-split input[name=title] { flex: 1 1 140px; } .us-split input[name=amount] { width: 90px; }
+.us-new form input[name=title], .us-new form input[name=city], .us-new form input[name=note] { flex: 1 1 150px; }
+.us button { border: 0; background: var(--clay); color: #fff; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+.us button:disabled { opacity: .5; }
+.us .us-x { background: none; color: var(--ink-faint); padding: 2px 8px; font-size: 18px; line-height: 1; }
+.us-new { margin-top: 10px; } .us-new summary { cursor: pointer; color: var(--clay-deep); font-weight: 600; font-size: 14px; }
+.us-balance { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--clay-tint); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.us-balance span { font-weight: 700; font-size: 18px; color: var(--clay-deep); }
+.us-balance button { margin-left: auto; }
+.us-square { background: rgba(75,122,90,.12); color: var(--sage); }
+.us-list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 320px; overflow: auto; }
+.us-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.us-list em { display: block; font-style: normal; font-size: 12px; color: var(--ink-faint); }
+.us-settled { opacity: .45; }
+.us-map { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 16px; align-items: start; margin-top: 8px; }
+.us-globe { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
+.us-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.us .us-photo { position: relative; background: var(--paper); color: var(--ink); border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; text-align: left; display: flex; flex-direction: column; }
+.us .us-photo.on { border-color: var(--clay); }
+.us-photo img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+.us-nophoto { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 28px; background: var(--clay-tint); }
+.us-cap { padding: 6px 8px; font-size: 12.5px; }
+.us-cap em { display: block; font-style: normal; color: var(--ink-soft); font-size: 12px; }
+.us .us-del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.5); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }
+@media (max-width: 760px) {
+  .us-cols, .us-map { grid-template-columns: 1fr; }
+  .us-globe { max-width: 320px; margin: 0 auto; }
+  .us-count span { min-width: 56px; padding: 6px 8px; }
+}
+`
