@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover, editMemory, removeUs, couple, addWish, setWishDone, addBucket } from '@/lib/couple'
 import { dateIdeas } from '@/lib/date-ideas'
+import { setPickup, setBody } from '@/lib/pickup'
 import { getRecords } from '@/lib/records'
 
 // ❤️ The "Us" page's writes (goals, split expenses, travel map). Both logins may
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
     case 'wish-done': return Response.json(await setWishDone(b.id, b.done))
     case 'bucket': return Response.json(await addBucket(b))
     case 'ideas': return Response.json(await dateIdeas(b.start)) // the one paid call: Haiku, on tap only
+    case 'pickup': return Response.json(await setPickup(b.id, b.time, me)) // pick-up for a flight out of Doha; messages the other person
+    case 'body': return Response.json(await setBody(b.id, b.body))
     case 'remove': return Response.json(await removeUs(b.id))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })
   }
