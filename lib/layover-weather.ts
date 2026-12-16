@@ -247,13 +247,13 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
 
 // Typed trips ("add trip London 20-22 Dec") — no times, so they don't count for
 // the together-in-Doha finder, only for weather.
-export async function saveTypedTrip(t: Trip, person: string): Promise<boolean> {
+export async function saveTypedTrip(t: Trip, person: string, type?: 'layover' | 'turnaround'): Promise<boolean> {
   if (!supabaseConfigured) return false
   const place = await geocode(t.city, t.country_code)
   const { error } = await supabase.from('records').insert({
     title: `${t.city} (${t.iata})`,
     category: 'trip',
-    status: t.arrive_date === t.depart_date ? 'turnaround' : 'layover',
+    status: type ?? (t.arrive_date === t.depart_date ? 'turnaround' : 'layover'),
     amount: 0,
     due_date: t.arrive_date,
     meta: { key: `${person}-${t.arrive_date}-${t.iata}`, person, iata: t.iata, city: t.city, country: t.country_code,
@@ -629,8 +629,10 @@ export const WEATHER_TOOLS = [
   {
     name: 'add_trip',
     description:
-      'Save one trip/layover the owner typed (e.g. "add trip London 20-22 Dec"). Needs city, IATA if known, ' +
-      'ISO-2 country code, arrive_date and depart_date as YYYY-MM-DD, and optional person.',
+      'Save one trip the owner typed that is NOT already in a roster (e.g. "add trip London 20-22 Dec"). Needs city, ' +
+      'IATA if known, ISO-2 country code, arrive_date and depart_date as YYYY-MM-DD (a layover departs a later day ' +
+      'than it arrives), type layover or turnaround, and person = whose trip by name (omit for the owner). If it is ' +
+      'already saved the tool says so and adds nothing: then tell the owner the saved details instead.',
     input_schema: {
       type: 'object',
       properties: {
@@ -639,6 +641,7 @@ export const WEATHER_TOOLS = [
         country_code: { type: 'string' },
         arrive_date: { type: 'string' },
         depart_date: { type: 'string' },
+        type: { type: 'string', enum: ['layover', 'turnaround'] },
         person: { type: 'string' },
       },
       required: ['city', 'arrive_date', 'depart_date'],
@@ -723,7 +726,26 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
     if (name === 'add_trip') {
       const t = validTrip({ ...input, iata: input?.iata || clean(input?.city, 3), leave_doh: null, return_doh: null, report_doh: null })
       if (!t) return JSON.stringify({ status: 'error', message: 'I need a city plus arrive and depart dates (YYYY-MM-DD).' })
-      const ok = await saveTypedTrip(t, clean(input?.person, 30) || 'Me')
+      // Already in a roster (anyone's, within a day)? Then don't add a duplicate.
+      const near = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 86_400_000
+      const city = t.city.toLowerCase(), code = String(t.iata).toUpperCase()
+      const dups = rows.filter(r => r.category === 'trip' &&
+        (String(r.meta?.iata ?? '').toUpperCase() === code || String(r.meta?.city ?? '').toLowerCase() === city) &&
+        near(String(r.meta?.arrive_date ?? r.due_date), t.arrive_date))
+      const dup = dups.find(r => r.meta?.leave_doh) ?? dups[0] // a roster trip (with flight times) wins
+      if (dup) {
+        const m = dup.meta ?? {}
+        return JSON.stringify({
+          status: 'already_saved', person: m.person ?? null, where: `${m.city} (${m.iata})`, type: dup.status,
+          leaves_doha: m.leave_doh ? fmtWhen(dohaMs(m.leave_doh)) : m.arrive_date,
+          back_in_doha: m.return_doh ? fmtWhen(dohaMs(m.return_doh)) : m.depart_date,
+          flights: [m.flight_out, m.flight_back].filter(Boolean).join(' / ') || null,
+          message: 'Nothing added. Tell the owner it is already saved, with these details.',
+        })
+      }
+      const owner = rosterPeople(rows).find(p => !p.role)?.person
+      const type = input?.type === 'layover' || input?.type === 'turnaround' ? input.type : undefined
+      const ok = await saveTypedTrip(t, clean(input?.person, 30) || owner || 'Me', type)
       return JSON.stringify({ status: ok ? 'added' : 'error', trip: `${t.city} ${t.arrive_date} to ${t.depart_date}` })
     }
     return JSON.stringify({ status: 'error', message: `unknown tool ${name}` })
