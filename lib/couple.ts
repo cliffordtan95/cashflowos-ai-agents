@@ -219,6 +219,27 @@ export async function addPhotos(id: unknown, input: unknown): Promise<Result> {
   return { ok: true, message: `📷 ${photos.length - have.length} photo${photos.length - have.length === 1 ? '' : 's'} added${dropped > 0 ? ` (max ${MAX_PHOTOS} per place)` : ''}.` }
 }
 
+// Fix a place after posting: its name, date or note. A new name is looked up on the map again.
+export async function editMemory(id: unknown, input: { city?: unknown; date?: unknown; note?: unknown }): Promise<Result> {
+  const n = Number(id)
+  const { data } = await supabase.from('records').select('id,title,category,due_date,meta').eq('id', n).maybeSingle()
+  if (!data || data.category !== 'memory') return fail('Not found.')
+  const city = clean(input.city, 60)
+  if (!city) return fail('Which city?')
+  const date = String(input.date ?? '')
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('That date looks wrong.')
+  const meta = { ...(data.meta ?? {}), note: clean(input.note, 200) }
+  let title = data.title
+  if (city.toLowerCase() !== String(data.title).toLowerCase()) {
+    const place = await geocode(city)
+    if (!place) return fail(`I couldn't find "${city}" on the map. Try the city's English name.`)
+    title = place.name || city
+    Object.assign(meta, { lat: place.lat, lon: place.lon, country: place.country })
+  }
+  const { error } = await supabase.from('records').update({ title, due_date: date || data.due_date, meta }).eq('id', n)
+  return error ? fail('Could not save the changes.') : { ok: true, message: `✏️ ${title} updated.` }
+}
+
 // Make one photo the cover of a place (the cover is simply the first photo).
 export async function setCover(id: unknown, index: unknown): Promise<Result> {
   const n = Number(id), i = Number(index)
