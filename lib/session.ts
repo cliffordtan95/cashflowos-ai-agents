@@ -10,11 +10,13 @@
 
 export type Role = 'owner' | 'crew'
 export const SESSION_COOKIE = 'cfo_session'
-// What a crew login may open: the globe home page, Trips, and the Ask Ginger bar
-// (which gives crew the roster tools only). Everything else redirects home.
+// What a crew login may open: the globe home page, Trips, the shared "Us" page
+// (goals, split expenses, travel map) and its API, and the Ask Ginger bar (which
+// gives crew the roster + couple tools only). Everything else redirects home.
 export const CREW_HOME = '/'
 export const crewMayOpen = (path: string) =>
-  path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/')
+  path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/') ||
+  path === '/us' || path === '/api/us' || path === '/api/us/photo'
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()
