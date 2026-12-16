@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LAND_DOTS } from '@/lib/land-dots'
+import { travelStats } from '@/lib/travel-stats'
 
 type Window = { start: number; end: number; rosterEnd: boolean; fullDays: string[] }
 type Goal = { id: number; title: string; target: number; saved: number; emoji: string; history: { who: string; amount: number; at: string }[]; done: boolean }
@@ -76,6 +77,7 @@ export default function UsBoard(props: {
   const isNow = next && next.start <= now
   const cd = next ? parts((isNow ? next.end : next.start) - now) : null
   const other = me === owner ? partner : owner
+  const travel = travelStats(memories)
 
   return (
     <div className="us">
@@ -189,7 +191,26 @@ export default function UsBoard(props: {
       {/* 4 · Travel map */}
       <section className="us-card">
         <h2>Our travel map 🗺️</h2>
-        <p className="us-soft">{memories.length ? `${memories.length} place${memories.length > 1 ? 's' : ''} together. Tap a heart.` : 'Pin every city you’ve been to together, with a photo.'}</p>
+        {memories.length === 0 && <p className="us-soft">Pin every city you’ve been to together, with a photo.</p>}
+        {memories.length > 0 && (
+          <div className="us-travel">
+            <div className="us-travel-totals">
+              <span><b>{travel.countries}</b>{travel.countries === 1 ? 'country' : 'countries'}</span>
+              <span><b>{travel.cities}</b>{travel.cities === 1 ? 'city' : 'cities'}</span>
+              <span><b>{travel.trips}</b>{travel.trips === 1 ? 'trip' : 'trips'}</span>
+            </div>
+            <ul className="us-countries">
+              {travel.list.map(c => (
+                <li key={c.code || c.name}>
+                  <span className="us-flag" aria-hidden="true">{c.flag}</span>
+                  <span className="us-cname"><b>{c.name}</b> · {c.trips} {c.trips === 1 ? 'trip' : 'trips'}</span>
+                  <span className="us-cities">{c.cities.map(x => `${x.city} ${x.trips}×`).join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="us-soft" style={{ fontSize: 12 }}>Photos from the same place within 2 weeks count as one trip. Tap a heart on the globe to see its photo.</p>
+          </div>
+        )}
         <div className="us-map">
           <MemoryGlobe memories={memories} picked={picked} onPick={setPicked} />
           <div className="us-photos">
@@ -362,6 +383,13 @@ const CSS = `
 .us-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .us-list em { display: block; font-style: normal; font-size: 12px; color: var(--ink-faint); }
 .us-settled { opacity: .45; }
+.us-travel-totals { display: flex; gap: 10px; margin: 4px 0 10px; }
+.us-travel-totals span { flex: 1; background: var(--clay-tint); border-radius: 12px; padding: 8px 10px; text-align: center; font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; }
+.us-travel-totals b { font-family: Georgia, serif; font-weight: 400; font-size: 26px; color: var(--clay-deep); line-height: 1.1; }
+.us-countries { list-style: none; padding: 0; margin: 0 0 6px; }
+.us-countries li { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.us-flag { grid-row: span 2; font-size: 22px; line-height: 1.2; }
+.us-cities { color: var(--ink-soft); font-size: 12.5px; }
 .us-map { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 16px; align-items: start; margin-top: 8px; }
 .us-globe { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
 .us-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
