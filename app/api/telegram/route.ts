@@ -58,6 +58,8 @@ const CREW_HELP = [
   '🤝 <b>Split</b> — "I paid RM180 for groceries, split it" · "who owes who?"',
   '🎯 <b>Goals</b> — "add RM200 to our Japan trip" · "how are our goals?"',
   '🗺️ <b>Travel map</b> — "add Kyoto to our map, we went in April"',
+  '🛍️ <b>Bring me back</b> — "bring me back matcha KitKats from Tokyo"',
+  '🌍 <b>Bucket list</b> — "add Santorini to our bucket list"',
 ].join(String.fromCharCode(10))
 
 // The autonomy dial (§7b): spend AT or UNDER this auto-files (🟢); OVER it asks
