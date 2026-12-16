@@ -3,7 +3,7 @@ import { getRecords, getPendingCount } from '@/lib/records'
 import { globeData } from '@/lib/globe'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getRole } from '@/lib/role'
-import { memories } from '@/lib/couple'
+import { memories, buckets } from '@/lib/couple'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,5 +30,5 @@ export default async function Home() {
         { href: '/approvals', label: 'Approvals', icon: '🙋', color: '#CF8164', badge: pending || undefined },
       ]
 
-  return <HorizonHome data={await globeData(rows, { crew })} me={me} moons={moons} crew={crew} pins={memories(rows).map(m => ({ lat: m.lat, lon: m.lon, city: m.city }))} />
+  return <HorizonHome data={await globeData(rows, { crew })} me={me} moons={moons} crew={crew} pins={memories(rows).map(m => ({ lat: m.lat, lon: m.lon, city: m.city }))} wants={buckets(rows).filter(b => !b.visited).map(b => ({ lat: b.lat, lon: b.lon, city: b.city }))} />
 }
