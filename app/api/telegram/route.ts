@@ -55,6 +55,9 @@ const CREW_HELP = [
   '🌤️ <b>Layover weather</b> — "weather for my next trip?" · "what should I pack for Tokyo?"',
   '🏠 <b>Together in Doha</b> — "when are we both in Doha?" · "when is our next full day together?"',
   '🗓️ <b>Schedule</b> — "where am I flying next?" · "where is Clifford on Friday?"',
+  '🤝 <b>Split</b> — "I paid RM180 for groceries, split it" · "who owes who?"',
+  '🎯 <b>Goals</b> — "add RM200 to our Japan trip" · "how are our goals?"',
+  '🗺️ <b>Travel map</b> — "add Kyoto to our map, we went in April"',
 ].join(String.fromCharCode(10))
 
 // The autonomy dial (§7b): spend AT or UNDER this auto-files (🟢); OVER it asks
