@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 // category='lead'; its `status` is the funnel stage. We show FOUR columns:
 //   New (new + contacted — both "top of funnel") → Appointment → Closed → Nurture
 // so the numbers here match the Dashboard funnel exactly (getFunnel groups
-// new+contacted together as "Leads"). Per card: potential RM + next follow-up.
+// new+contacted together as "Leads"). Per card: potential QAR + next follow-up.
 const COLUMNS: { key: string; label: string; statuses: string[] }[] = [
   { key: 'new', label: 'New', statuses: ['new', 'contacted'] },
   { key: 'appointment', label: 'Appointment', statuses: ['appointment'] },
@@ -15,7 +15,7 @@ const COLUMNS: { key: string; label: string; statuses: string[] }[] = [
   { key: 'nurture', label: 'Nurture', statuses: ['nurture'] },
 ]
 
-// Potential RM for a lead: prefer the explicit meta.potential, else the amount.
+// Potential QAR for a lead: prefer the explicit meta.potential, else the amount.
 function potential(r: Rec): number {
   const p = r.meta?.potential
   return Number(p ?? r.amount ?? 0)
