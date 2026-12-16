@@ -125,10 +125,14 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
   const duties: GlobeDuty[] = []
   const tripRows = rows.filter(t => t.category === 'trip' && t.meta?.person && (t.meta.leave_doh || t.meta.return_doh))
   const tzOf = new Map<string, string>()
+  // Time zones are saved on each trip when the roster is read (meta.tz); only
+  // older trips without one are looked up online (slow on a cold server).
   await Promise.all(
     tripRows.map(async t => {
       const lat = Number(t.meta.lat), lon = Number(t.meta.lon)
-      if (Number.isFinite(lat) && Number.isFinite(lon)) tzOf.set(String(t.meta.iata ?? ''), await stationTz(lat, lon))
+      const saved = typeof t.meta.tz === 'string' && t.meta.tz.includes('/') ? t.meta.tz : null
+      if (saved) tzOf.set(String(t.meta.iata ?? ''), saved)
+      else if (Number.isFinite(lat) && Number.isFinite(lon)) tzOf.set(String(t.meta.iata ?? ''), await stationTz(lat, lon))
     }),
   )
   for (const t of tripRows) {
