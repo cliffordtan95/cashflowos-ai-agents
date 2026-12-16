@@ -115,9 +115,9 @@ export default async function Trips() {
         <>
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
-            Airport code = away that day (faded = part of the day) · 🏠 = home all day · 📟 = standby (at home, could be
-            called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💛 / yellow = together, but one of you
-            is on standby · a number = hours together that day.
+            Airport code = away that day (faded = part of the day) · 🏠 = home all day · 🏃 = standby (at home, could be
+            called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
+            💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
           </p>
           <div style={{ overflowX: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13 }}>
             <table style={{ borderCollapse: 'collapse' }}>
@@ -144,7 +144,7 @@ export default async function Trips() {
                       if (a.hours === 0 && sb)
                         return (
                           <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb}): at home, could be called out`}>
-                            📟<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
+                            🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
                           </td>
                         )
                       if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
@@ -172,7 +172,13 @@ export default async function Trips() {
                           title={caution ? 'Together, but one of you is on standby and could be called out' : undefined}
                           style={{ ...cell, fontWeight: 600, background: caution ? '#FFF3C4' : fullDays.has(d) ? 'var(--clay-tint)' : undefined, color: caution && !fullDays.has(d) ? '#8A6A00' : undefined }}
                         >
-                          {fullDays.has(d) ? (caution ? '💛' : '❤️') : h >= 1 ? `${caution ? '💛 ' : ''}${Math.round(h)}h` : ''}
+                          {h >= 1 && (
+                            <>
+                              {caution ? '💛' : fullDays.has(d) ? '❤️' : '💙'}
+                              {/* Hours together that day (on standby: if no call-out). A plain full day needs no number. */}
+                              {(caution || !fullDays.has(d)) && <div style={{ fontSize: 10, lineHeight: 1.2 }}>{Math.round(h)}h</div>}
+                            </>
+                          )}
                         </td>
                       )
                     })}
