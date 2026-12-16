@@ -204,15 +204,19 @@ function gingerLines(rows: Rec[], tg: ReturnType<typeof upcomingTogether>, crew:
     const full = p.fullDays.length ? ` · ❤️ ${p.fullDays.map(fmtDay).join(', ')}` : ''
     out.push(`${best.start <= now ? 'Together now' : 'Next together'}: ${fmtWhen(best.start)} · ${fmtHours(best.hours)}${full}`)
   }
-  if (crew) return out.length ? out : ['No time together found in the saved rosters yet.']
-  const today = new Date(now + 3 * HOUR).toISOString().slice(0, 10)
-  const soon = new Date(now + 3 * HOUR + 7 * 86_400_000).toISOString().slice(0, 10)
   const done = /^(done|closed|paid|filed|cancelled|canceled)$/i
-  const tasks = rows
-    .filter(r => r.category === 'task' && !done.test(r.status || ''))
+  const listOf = (r: Rec) => (r.meta?.for === 'both' || r.meta?.for === 'partner' ? r.meta.for : 'owner')
+  const myTasks = rows
+    .filter(r => r.category === 'task' && !done.test(r.status || '') && (crew ? listOf(r) !== 'owner' : listOf(r) !== 'partner'))
     .sort((a, b) => String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999')))
     .slice(0, 3)
-  for (const t of tasks) out.push(`☑️ ${t.title}${t.due_date ? ` · ${fmtDay(t.due_date)}` : ''}`)
+  if (crew) {
+    for (const t of myTasks) out.push(`☑️ ${t.title}${t.due_date ? ` · ${fmtDay(t.due_date)}` : ''}`)
+    return out.length ? out.slice(0, 5) : ['No time together found in the saved rosters yet.']
+  }
+  const today = new Date(now + 3 * HOUR).toISOString().slice(0, 10)
+  const soon = new Date(now + 3 * HOUR + 7 * 86_400_000).toISOString().slice(0, 10)
+  for (const t of myTasks) out.push(`☑️ ${t.title}${t.due_date ? ` · ${fmtDay(t.due_date)}` : ''}`)
   const bills = rows
     .filter(r => r.category === 'cash_out' && !done.test(r.status || '') && r.due_date && r.due_date >= today && r.due_date <= soon)
     .slice(0, 2)

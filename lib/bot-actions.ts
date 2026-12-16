@@ -47,6 +47,7 @@ export const BOT_ACTION_TOOLS = [
         title: { type: 'string', description: 'What the task is.' },
         due_date: { type: 'string', description: 'Optional YYYY-MM-DD deadline.' },
         owner: { type: 'string', description: 'Optional person responsible.' },
+        for: { type: 'string', enum: ['me', 'both', 'her'], description: 'Which list: me = only the owner sees it (default), both = shared with his wife, her = the wife\'s own list.' },
       },
       required: ['title'],
     },
@@ -188,7 +189,7 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       const done = await runAutopilot('add-task', {
         op: 'insert', category: 'task', title, status: 'open',
         due_date: input?.due_date || null,
-        meta: { owner: input?.owner || undefined },
+        meta: { owner: input?.owner || undefined, for: input?.for === 'both' ? 'both' : input?.for === 'her' ? 'partner' : 'owner' },
         idempotencyKey: randomUUID(),
       })
       if (!done) return JSON.stringify({ status: 'noop', message: 'Already added.' })

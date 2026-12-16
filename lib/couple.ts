@@ -5,6 +5,7 @@ import { rosterPeople } from '@/lib/layover-weather'
 import { geocode } from '@/lib/weather'
 import { travelStats } from '@/lib/travel-stats'
 import { globeData } from '@/lib/globe'
+import { addTask, syncWishTask } from '@/lib/tasks'
 
 // ❤️ "Us" — the things the two of you share: savings goals, split expenses and
 // a travel map of places you've been together. Plain rows in `records`:
@@ -305,7 +306,12 @@ export async function addWish(input: { item?: unknown; city?: unknown; by?: unkn
     .select('id')
     .single()
   if (error) return fail('Could not save the wish.')
-  const next = nextChance(await getRecords(), city)
+  const rows = await getRecords()
+  const next = nextChance(rows, city)
+  // ✅ Also a task, on the list of whoever flies there next (else both of you).
+  const { owner } = couple(rows)
+  const forWho = next ? (next.person === owner ? 'owner' : 'partner') : 'both'
+  await addTask({ title: `🛍️ Bring back ${item} from ${city}`, due: next?.date ?? null, for: forWho, by: input.by, wishId: data.id }, 'owner')
   return {
     ok: true, id: data.id,
     message: `🛍️ Added: ${item} from ${city}.` + (next ? ` Next chance: ${next.person}'s layover on ${new Date(next.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}.` : ' No layover there in the saved rosters yet; Ginger will remind whoever gets one.'),
@@ -317,6 +323,7 @@ export async function setWishDone(id: unknown, done: unknown): Promise<Result> {
   const { data } = await supabase.from('records').select('id,category').eq('id', n).maybeSingle()
   if (!data || data.category !== 'wish') return fail('Not found.')
   const { error } = await supabase.from('records').update({ status: done ? 'done' : 'open' }).eq('id', n)
+  if (!error) await syncWishTask(n, { done: !!done })
   return error ? fail('Could not update it.') : { ok: true, message: done ? '✅ Got it!' : 'Back on the list.' }
 }
 
@@ -357,6 +364,7 @@ export async function removeUs(id: unknown): Promise<Result> {
   if (!data || !['goal', 'split', 'memory', 'wish', 'bucket'].includes(String(data.category))) return fail('Not found.')
   if (data.category === 'memory' && photosOf(data.meta).length) await supabase.storage.from(PHOTO_BUCKET).remove(photosOf(data.meta))
   const { error } = await supabase.from('records').delete().eq('id', n)
+  if (!error && data.category === 'wish') await syncWishTask(n, { removed: true })
   return error ? fail('Could not delete it.') : { ok: true, message: 'Removed.' }
 }
 

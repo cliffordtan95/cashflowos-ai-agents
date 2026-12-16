@@ -16,7 +16,8 @@ export const SESSION_COOKIE = 'cfo_session'
 export const CREW_HOME = '/'
 export const crewMayOpen = (path: string) =>
   path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/') ||
-  path === '/us' || path === '/us/wrapped' || path === '/api/us' || path === '/api/us/photo'
+  path === '/us' || path === '/us/wrapped' || path === '/api/us' || path === '/api/us/photo' ||
+  path === '/tasks' || path === '/api/tasks'
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()
