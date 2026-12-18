@@ -4,6 +4,7 @@ import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover,
 import { dateIdeas } from '@/lib/date-ideas'
 import { setPickup, setBody } from '@/lib/pickup'
 import { getRecords } from '@/lib/records'
+import { notifyPartner } from '@/lib/us-notify'
 
 // ❤️ The "Us" page's writes (goals, split expenses, travel map). Both logins may
 // use it: proxy.ts lets crew reach /api/us, and we re-check the signed cookie
@@ -16,17 +17,27 @@ export async function POST(req: Request) {
   if (!role) return Response.json({ ok: false, message: 'Please log in again.' }, { status: 401 })
 
   const b = await req.json().catch(() => ({}))
-  const { owner, partner } = couple(await getRecords())
+  const rows = await getRecords()
+  const { owner, partner } = couple(rows)
   const me = role === 'crew' ? partner : owner
+  const other = role === 'crew' ? owner : partner
   switch (b?.op) {
     case 'goal': return Response.json(await addGoal(b))
     case 'contribute': return Response.json(await addToGoal({ ...b, who: me }))
     case 'split': return Response.json(await addSplit(b))
     case 'settle': return Response.json(await settleUp())
-    case 'memory': return Response.json(await addMemory(b))
+    case 'memory': { // new place: tell the other person (free Telegram message)
+      const r = await addMemory(b)
+      if (r.ok && r.id) await notifyPartner(rows, me, other, r.id, 'place')
+      return Response.json(r)
+    }
     case 'edit': return Response.json(await editMemory(b.id, b))
     case 'cover': return Response.json(await setCover(b.id, b.index))
-    case 'photos': return Response.json(await addPhotos(b.id, b.photos))
+    case 'photos': { // more photos on a place: tell the other person
+      const r = await addPhotos(b.id, b.photos)
+      if (r.ok) await notifyPartner(rows, me, other, b.id, 'photos', b.photos)
+      return Response.json(r)
+    }
     case 'wish': return Response.json(await addWish({ ...b, by: me }))
     case 'wish-done': return Response.json(await setWishDone(b.id, b.done))
     case 'bucket': return Response.json(await addBucket(b))
