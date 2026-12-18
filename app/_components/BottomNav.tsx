@@ -18,6 +18,7 @@ const PRIMARY = [
 
 // Everything not on the bottom bar lives in the More sheet.
 const MORE = [
+  { href: '/brief', label: "Today's brief", ico: 'sun' },
   { href: '/us', label: 'Us', ico: 'us' },
   { href: '/tasks', label: 'Tasks', ico: 'tasks' },
   { href: '/trips', label: 'Trips', ico: 'trips' },

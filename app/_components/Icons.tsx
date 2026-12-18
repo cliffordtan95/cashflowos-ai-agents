@@ -1,6 +1,7 @@
 // Thin line icons for the phone bar and the More sheet (one consistent style,
 // colour follows the text colour). Add a new one by adding a key to PATHS.
 const PATHS: Record<string, React.ReactNode> = {
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>,
   home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" /></>,
   cashIn: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v9M8 12.5l4 4 4-4" /></>,
   cashOut: <><circle cx="12" cy="12" r="9" /><path d="M12 16.5v-9M8 11.5l4-4 4 4" /></>,
