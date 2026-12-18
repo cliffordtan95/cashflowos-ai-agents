@@ -15,6 +15,7 @@ import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
+import TogetherCards from './TogetherCards'
 
 export const dynamic = 'force-dynamic'
 
@@ -255,55 +256,11 @@ export default async function Trips() {
 
       {people.length >= 2 && (
         <>
-          <h2 className="ph" style={h2}>Together in Doha 🏠</h2>
+          <h2 className="ph" style={h2}>Together in Doha</h2>
           {together.windows.length === 0 ? (
             <p className="cap">No overlap in the saved rosters.</p>
           ) : (
-            <>
-              <p style={soft}>
-                Times are door to door: out at the pick-up time (about 1h before report until a pick-up is keyed in), home 1h30
-                after landing. Suggested sleep: up at the wake-up time, nights 23:00–07:00, a 4h nap before a night
-                flight, a 5h recovery sleep after a night landing. Rules of thumb, not company rules.
-              </p>
-              {together.windows.map((w, i) => {
-                const p = plans[i]
-                return (
-                  <div key={w.start} style={card}>
-                    <div style={{ fontWeight: 700 }}>
-                      {fmtWhen(w.start)} → {w.rosterEnd ? `end of roster (${fmtWhen(w.end)})` : fmtWhen(w.end)}
-                      <span style={{ color: 'var(--clay-deep)' }}> · {fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}</span>
-                    </div>
-                    <div style={soft}>
-                      {p.arrivedBy ? `${p.arrivedBy} lands ${fmtTime(w.start - HOME_AFTER_LANDING_MS)}, home ${fmtTime(w.start)}` : 'From the start of the roster'}
-                      {p.leavesBy
-                        ? ` · ${p.leavesBy}: ${p.wakeUp ? `⏰ wake ${fmtTime(p.wakeUp)}, ` : ''}${p.pickup ? `🚐 pick-up ${fmtTime(p.pickup)}` : `🚪 leaves ~${fmtTime(w.end)}`}, 🧾 report ${p.signOn ? fmtTime(p.signOn) : '—'}${p.signOnEstimated ? ' (est.)' : ''}, ✈️ ${p.departs ? fmtTime(p.departs) : '—'}`
-                        : ''}
-                    </div>
-                    <div style={{ marginTop: 8 }}>
-                      ⏰ Awake together at home: <b>{fmtHours(p.awakeHours)}</b>
-                      {p.fullDays.length > 0 && (
-                        <>
-                          {' '}· ❤️ Full day{p.fullDays.length > 1 ? 's' : ''}: <b>{p.fullDays.map(fmtDay).join(', ')}</b>
-                        </>
-                      )}
-                    </div>
-                    {p.sleep.length > 0 && (
-                      <div style={{ marginTop: 6 }}>
-                        😴 Sleep:
-                        <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-                          {p.sleep.map(b => (
-                            <li key={b.start}>
-                              {fmtSleep(b)} · {b.label}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {w.standby.length > 0 && <div style={{ marginTop: 6 }}>⚠️ Standby (could be called out): {w.standby.join(', ')}</div>}
-                  </div>
-                )
-              })}
-            </>
+            <TogetherCards windows={together.windows} plans={plans} />
           )}
         </>
       )}
