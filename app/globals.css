@@ -194,8 +194,11 @@ code {
     min-height: 48px;                       /* thumb-size touch target */
     background: none; border: none; cursor: pointer; font-family: inherit;
   }
-  .bottomnav a .ico, .bottomnav .bn-more .ico { font-size: 19px; line-height: 1; }
+  .bottomnav a .ico, .bottomnav .bn-more .ico { display: grid; place-items: center; width: 52px; height: 30px; border-radius: 999px; line-height: 1; transition: background .15s, color .15s; }
+  .bottomnav a, .bottomnav .bn-more { color: var(--ink-faint); font-size: 10.5px; font-weight: 500; letter-spacing: 0; gap: 2px; }
   .bottomnav a.active, .bottomnav .bn-more.active { color: var(--ink); font-weight: 600; }
+  .bottomnav a.active .ico, .bottomnav .bn-more.active .ico { background: var(--paper-2); }
+  .bottomnav a.active .i, .bottomnav .bn-more.active .i { stroke-width: 2.1; }
 }
 
 /* ============================================================
@@ -224,10 +227,11 @@ code {
 .ms-grid a {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   text-decoration: none; color: var(--ink); font-size: 12px; font-weight: 500;
-  padding: 16px 8px; background: var(--paper-2); border: 1px solid transparent; border-radius: var(--r-13);
+  padding: 16px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-13);
   text-align: center; min-height: 74px;
 }
-.ms-grid a .ms-ico { font-size: 22px; line-height: 1; }
+.ms-grid a .ms-ico { display: grid; place-items: center; line-height: 1; color: var(--ink-soft); }
+.ms-grid a.active .ms-ico { color: var(--ink); }
 .ms-grid a.active { background: var(--card); border-color: var(--ink); color: var(--ink); }
 .ms-close {
   width: 100%; margin-top: 14px; padding: 13px; border: 1px solid var(--line-2);
@@ -294,3 +298,10 @@ code {
 .nav .ttick{margin-left:6px;font-size:12px}
 .bn-dot{position:absolute;top:4px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:var(--honey);box-shadow:0 0 0 2px var(--card,#fff)}
 .bn-more{position:relative}
+
+/* line icons + status dot (phone bar, More sheet) */
+.i{display:block;flex-shrink:0}
+.i-wrap{position:relative;display:inline-grid;place-items:center}
+.i-dot{position:absolute;top:-1px;right:-3px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
+.i-dot.warn{background:var(--honey)}
+.i-dot.ok{background:var(--sage)}
