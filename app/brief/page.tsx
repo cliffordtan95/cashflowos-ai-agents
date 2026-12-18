@@ -46,10 +46,12 @@ export default async function Brief() {
     .sort((a, b) => String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999')))
   const owed = rows.filter(r => r.category === 'cash_in' && WAITING.includes((r.status || '').toLowerCase()))
   const sum = (rs: Rec[]) => rs.reduce((s, r) => s + Number(r.amount || 0), 0)
-  const inMonth = sum(rows.filter(r => r.category === 'cash_in' && r.status === 'paid' && (r.due_date || '').startsWith(month)))
-  const outMonth = sum(rows.filter(r => r.category === 'cash_out' && (r.due_date || '').startsWith(month)))
+  const when = (r: Rec) => r.due_date || r.created_at.slice(0, 10)
+  const inMonth = sum(rows.filter(r => r.category === 'cash_in' && !WAITING.includes((r.status || '').toLowerCase()) && when(r).startsWith(month)))
+  const outMonth = sum(rows.filter(r => r.category === 'cash_out' && when(r).startsWith(month)))
 
-  const sections = weather.split(/\n\n(?=\S)/).map(s => s.trim()).filter(Boolean)
+  // Split only at the section headers (🌤️ Layover weather, 🏠 Together in Doha next).
+  const sections = weather.split(/\n\n(?=(?:🌤️|🏠) <b>)/).map(s => s.trim()).filter(Boolean)
 
   return (
     <div className="br">
@@ -101,7 +103,7 @@ export default async function Brief() {
         const [head, ...body] = s.split('\n')
         return (
           <section className="br-card" key={i}>
-            <h2 dangerouslySetInnerHTML={{ __html: safe(head) }} />
+            <h2 className="br-h" dangerouslySetInnerHTML={{ __html: safe(head) }} />
             <pre className="br-pre" dangerouslySetInnerHTML={{ __html: safe(body.join('\n').replace(/^ {3}/gm, '')) }} />
           </section>
         )
@@ -129,6 +131,7 @@ const CSS = `
 .br-nums div{background:var(--paper);border-radius:12px;padding:10px 12px}
 .br-nums span{display:block;font-size:11px;color:var(--ink-faint);margin-bottom:3px}
 .br-nums b{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.br-card h2.br-h{display:block}
 .br-none{margin:0;font-size:14px;color:var(--ink-faint)}
 .br-pre{margin:0;white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;color:var(--ink-soft)}
 .br-pre b{color:var(--ink)}
