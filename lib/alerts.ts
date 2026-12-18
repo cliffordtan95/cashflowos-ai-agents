@@ -7,6 +7,8 @@ import { describe } from '@/lib/weather'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
 import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
+import { refreshLive } from '@/lib/flight-live'
+import { liveOf } from '@/lib/live-times'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
 // 🔔 Trip alerts to Telegram. Pure roster maths + free Open-Meteo weather, NO AI,
@@ -113,6 +115,7 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
   const partnerId = Number(allowed.find(id => Number(id) !== ownerId) || 0)
 
   const rows: Rec[] = await getRecords()
+  if (!dry) await refreshLive(rows, now).catch(() => 0) // live take-off / landing times (FlightAware)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person)
   const ownerName = rosters.find(r => !r.meta.role)?.meta.person
   const chatOf = (person: string) => (person === ownerName ? ownerId : partnerId)
@@ -125,6 +128,8 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
     const city = String(m.city ?? m.iata)
     const lat = Number(m.lat), lon = Number(m.lon)
     const est = Number.isFinite(lat) && Number.isFinite(lon) ? flightMs([25.273, 51.608], [lat, lon]) : null
+    const live = liveOf(m), lo = live.out ?? {}, lb = live.back ?? {}
+    const tracking = !!process.env.FLIGHTAWARE_API_KEY?.trim()
     if (m.leave_doh) {
       const dep = dohaMs(m.leave_doh)
       const pickup = pickupOf(m)
@@ -162,15 +167,26 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
         text: async () => `🚐 <b>What's your pick-up time</b> for ${fl}to ${city}? ${times}.\nReply e.g. <i>pick up 21:30</i> and I'll set your wake-up and tell the app.`,
       })
       // Landed at the outstation (estimated) — a layover only, not a turnaround.
+      // With live tracking: sent once FlightAware shows the landing (or 30 min after its estimate).
       if (est && t.status !== 'turnaround') alerts.push({
         key: `landed:${t.id}:${m.leave_doh}`,
-        due: polite(dep + est),
+        due: polite(lo.on ?? (lo.eon ?? dep + est) + (tracking ? 30 * 60_000 : 0)),
         to: othersOf(who),
-        text: async () => `✈️ <b>${who} should have landed in ${city}</b> (about ${hhmm(dep + est)} Doha time)${await weatherNow(lat, lon)}`,
+        text: async () => lo.on
+          ? `✈️ <b>${who} has landed in ${city}</b> (${hhmm(lo.on)} Doha time)${await weatherNow(lat, lon)}`
+          : `✈️ <b>${who} should have landed in ${city}</b> (about ${hhmm(lo.eon ?? dep + est)} Doha time)${await weatherNow(lat, lon)}`,
       })
     }
     if (m.return_doh) {
-      const land = dohaMs(m.return_doh)
+      const land = lb.on ?? lb.eon ?? dohaMs(m.return_doh)
+      // 🛬 Landed for real (FlightAware): the actual time and home by +1h30.
+      if (lb.on) alerts.push({
+        key: `landedhome:${t.id}:${m.return_doh}`,
+        due: polite(lb.on),
+        until: polite(lb.on) + 2 * HOUR,
+        to: othersOf(who),
+        text: async () => `🛬 <b>${who} has landed in Doha</b> at ${hhmm(lb.on!)} from ${city} · 🏠 home by about ${hhmm(lb.on! + HOME_AFTER_LANDING_MS)}`,
+      })
       alerts.push({
         key: `home:${t.id}:${m.return_doh}`,
         due: polite(land - 20 * 60_000),

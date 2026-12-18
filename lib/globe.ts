@@ -2,6 +2,7 @@ import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
 import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
+import { liveOf, withLiveLandings } from '@/lib/live-times'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
 // the saved rosters: flight legs (with estimated airborne times), layover stays,
@@ -150,10 +151,13 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     const dur = flightMs(DOHA, at)
     const person = String(m.person)
     const code = String(m.iata ?? '')
-    const leave = m.leave_doh ? dohaMs(m.leave_doh) : null
-    const back = m.return_doh ? dohaMs(m.return_doh) : null
-    const landed = leave !== null ? leave + dur : range[0]
-    const takeoff = back !== null ? back - dur : range[1]
+    // Live FlightAware times when we have them (actual, else its estimate), else the roster.
+    const lv = liveOf(m), o = lv.out ?? {}, b = lv.back ?? {}
+    const leave0 = m.leave_doh ? dohaMs(m.leave_doh) : null
+    const leave = leave0 === null ? null : o.off ?? Math.max(leave0, o.eoff ?? 0)
+    const back = m.return_doh ? b.on ?? b.eon ?? dohaMs(m.return_doh) : null
+    const landed = leave !== null ? o.on ?? o.eon ?? leave + dur : range[0]
+    const takeoff = back !== null ? b.off ?? b.eoff ?? back - dur : range[1]
     const tz = tzOf.get(code) ?? 'UTC'
     const city = String(m.city ?? code)
     if (leave !== null) {
@@ -180,7 +184,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     .filter(r => r.category === 'roster' && r.meta?.person)
     .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined })))
 
-  const tg = upcomingTogether(rows)
+  const tg = upcomingTogether(withLiveLandings(rows))
   return {
     people,
     legs,
