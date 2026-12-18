@@ -1,4 +1,4 @@
-// ‚òÄÔ∏è Today's brief in the app ‚Äî the same morning brief Ginger sends on Telegram,
+// ☀️ Today's brief in the app — the same morning brief Ginger sends on Telegram,
 // always up to date, built from your own data. No AI, so it costs nothing.
 // The partner's login sees trips, weather and shared tasks only (no money).
 import Link from 'next/link'
@@ -29,7 +29,7 @@ async function pendingYes(): Promise<string[]> {
     if (p.note) return String(p.note)
     if (p.text) return String(p.text)
     const bits = [p.title || p.merchant, Number(p.amount) > 0 ? rm(Number(p.amount)) : null].filter(Boolean)
-    return bits.length ? bits.join(' ¬∑ ') : a.agent_key
+    return bits.length ? bits.join(' · ') : a.agent_key
   })
 }
 
@@ -89,12 +89,12 @@ export default async function Brief() {
               return (
                 <li key={t.id}>
                   {t.title}
-                  {t.due_date ? <em className={late ? 'late' : now ? 'today' : ''}>{late ? 'Overdue ¬∑ ' : now ? 'Today ¬∑ ' : ''}{fmtDay(t.due_date)}</em> : null}
+                  {t.due_date ? <em className={late ? 'late' : now ? 'today' : ''}>{late ? 'Overdue · ' : now ? 'Today · ' : ''}{fmtDay(t.due_date)}</em> : null}
                 </li>
               )
             })}
           </ul>
-        ) : <p className="br-none">No open tasks. üéâ</p>}
+        ) : <p className="br-none">No open tasks. 🎉</p>}
       </section>
 
       {sections.map((s, i) => {
