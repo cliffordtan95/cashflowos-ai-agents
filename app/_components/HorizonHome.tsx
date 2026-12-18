@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { type CrewGlobeData, type P2, slerp, whereIs, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor } from './CrewGlobe'
+import { type CrewGlobeData, type P2, slerp, whereIs, workText, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor } from './CrewGlobe'
 
 export type Moon = { href: string; label: string; icon: React.ReactNode; color: string; badge?: number }
 export type Pin = { lat: number; lon: number; city: string }
@@ -315,8 +315,8 @@ export default function HorizonHome({
   const others = places.filter(p => p.p.name !== me)
   const meNow = places.find(p => p.p.name === me)
   const sub = [
-    meNow ? (meNow.w.mode === 'home' ? "You're home in Doha" : meNow.w.mode === 'fly' ? "You're flying" : `You're in ${meNow.w.mode === 'away' ? meNow.w.stay.city : ''}`) : null,
-    ...others.map(o => `${o.p.name} ${o.w.mode === 'home' ? 'is home in Doha' : o.w.mode === 'fly' ? 'is flying' : `is in ${o.w.mode === 'away' ? o.w.stay.city : ''}`}`),
+    meNow ? (meNow.w.mode === 'home' ? (meNow.w.work ? `You're ${workText(meNow.w)}` : "You're home in Doha") : meNow.w.mode === 'fly' ? "You're flying" : `You're in ${meNow.w.mode === 'away' ? meNow.w.stay.city : ''}`) : null,
+    ...others.map(o => `${o.p.name} ${o.w.mode === 'home' ? (o.w.work ? `is ${workText(o.w)}` : 'is home in Doha') : o.w.mode === 'fly' ? 'is flying' : `is in ${o.w.mode === 'away' ? o.w.stay.city : ''}`}`),
   ].filter(Boolean).join(' · ')
 
   const thinking = chat.length > 0 && chat[chat.length - 1].a === null

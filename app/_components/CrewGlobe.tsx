@@ -6,6 +6,7 @@
 // Uniforms are drawn in cabin-crew style (his dark grey, hers burgundy); no airline logos.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
+import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
 
 export type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
@@ -119,12 +120,24 @@ const landDots: P2[] = LAND_DOTS.split(';').flatMap(row => {
 export type Where =
   | { mode: 'fly'; leg: Leg; f: number }
   | { mode: 'away'; stay: Stay }
-  | { mode: 'home' }
+  | { mode: 'home'; work?: { out: boolean; leg: Leg } } // in Doha; work = out of the house for a flight
 export function whereIs(d: CrewGlobeData, person: string, t: number): Where {
   for (const leg of d.legs) if (leg.person === person && t >= leg.start && t < leg.end) return { mode: 'fly', leg, f: (t - leg.start) / (leg.end - leg.start) }
   for (const s of d.stays) if (s.person === person && t >= s.start && t < s.end) return { mode: 'away', stay: s }
+  // In Doha but not at home: left for the pick-up (or the 3h estimate) and not airborne yet,
+  // or landed and still on the way home (1h30 after landing).
+  for (const leg of d.legs) {
+    if (leg.person !== person) continue
+    if (leg.fromCode === 'DOH' && t >= (leg.leaveHome ?? leg.start - LEAVE_HOME_BEFORE_MS) && t < leg.start) return { mode: 'home', work: { out: true, leg } }
+    if (leg.toCode === 'DOH' && t >= leg.end && t < leg.end + HOME_AFTER_LANDING_MS) return { mode: 'home', work: { out: false, leg } }
+  }
   return { mode: 'home' }
 }
+// "at work · QR648 to KTM 01:20" / "on the way home" for someone in Doha but not at home.
+export const workText = (w: Where) =>
+  w.mode !== 'home' || !w.work ? null
+    : w.work.out ? `at work · ${w.work.leg.flight ?? 'flight'} to ${w.work.leg.toCode} ${clock(w.work.leg.start, 'Asia/Qatar').split(' ')[1]}`
+      : `on the way home from the airport`
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
 // 24-hour clock in any time zone, e.g. "Tue 21:25".
@@ -311,7 +324,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
           const i = atHome.indexOf(x)
           const off = (i - (atHome.length - 1) / 2) * 58 + (atHome.length === 1 ? 44 : 0)
           q = { ...dq, x: dq.x + off, y: dq.y - 4 }
-          label = `${x.p.name} · home`
+          label = `${x.p.name} · ${x.w.work ? (x.w.work.out ? 'at work' : 'heading home') : 'home'}`
         } else {
           const { ll, alt } = pos(x.w)
           q = proj(ll, alt)
@@ -379,7 +392,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         ? `✈️ ${w.leg.flight ?? ''} ${w.leg.fromCode}→${w.leg.toCode} · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
         : w.mode === 'away'
           ? `🏨 ${w.stay.city} · 🕘 ${clock(now, w.stay.tz)} local`
-          : `🏠 Doha · 🕘 ${clock(now, 'Asia/Qatar')}`
+          : w.work ? `🧳 Doha, ${workText(w)}` : `🏠 Doha · 🕘 ${clock(now, 'Asia/Qatar')}`
     // Next duty: on duty now (signed on, not landed yet), or the countdown to the next sign-on.
     const mine = data.duties.filter(d => d.person === p.name)
     const current = mine.find(d => now >= d.signOn && now < d.end)
