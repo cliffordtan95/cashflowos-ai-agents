@@ -17,11 +17,11 @@ export default function TaskBoard({ items, crew, owner, partner, today }: { item
   const lists: { key: Who; name: string; icon: string; color: string; hint: string }[] = crew
     ? [
         { key: 'partner', name: 'Mine', icon: '🌸', color: '#C27BA0', hint: 'Only you (and ' + owner + ') see these' },
-        { key: 'both', name: 'Both of us', icon: '💞', color: '#D97757', hint: 'You both see these' },
+        { key: 'both', name: 'Both of us', icon: '💞', color: '#4F6BED', hint: 'You both see these' },
       ]
     : [
         { key: 'owner', name: 'Mine', icon: '🙋', color: '#6E96C4', hint: 'Only you see these' },
-        { key: 'both', name: 'Both of us', icon: '💞', color: '#D97757', hint: `You and ${partner} see these` },
+        { key: 'both', name: 'Both of us', icon: '💞', color: '#4F6BED', hint: `You and ${partner} see these` },
         { key: 'partner', name: `${partner}'s`, icon: '🌸', color: '#C27BA0', hint: `${partner}'s own list` },
       ]
   const [tab, setTab] = useState<Who>(lists[0].key)
