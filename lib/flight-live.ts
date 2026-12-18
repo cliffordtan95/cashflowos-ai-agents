@@ -15,7 +15,7 @@ import { liveOf, type LiveLeg } from '@/lib/live-times'
 const HOUR = 3_600_000
 const MIN = 60_000
 const CAP = 800 // lookups a month = US$4, under the free US$5
-const USAGE_ID = -43 // bot_memory row that counts lookups per month
+const USAGE_ID = -44 // bot_memory row that counts FlightAware lookups per month (-42 alerts, -43 date ideas)
 const DOHA: [number, number] = [25.273, 51.608]
 const dohaMs = (s: string) => Date.parse(`${s}:00+03:00`)
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
