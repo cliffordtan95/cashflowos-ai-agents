@@ -16,6 +16,7 @@ import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
 import TogetherCards from './TogetherCards'
+import TripCards from './TripCards'
 
 export const dynamic = 'force-dynamic'
 
@@ -267,20 +268,24 @@ export default async function Trips() {
 
       {people.map((p, i) => (
         <section key={p.person}>
-          <h2 className="ph" style={{ ...h2, color: PERSON_COLOURS[i % 4] }}>
-            {label(p, i)} · roster ✈️
+          <h2 className="ph" style={{ ...h2, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 999, background: PERSON_COLOURS[i % 4], flex: 'none' }} />
+            {label(p, i)}
+            <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-faint)', marginLeft: 'auto' }}>
+              {byPerson(p.person).length} trip{byPerson(p.person).length === 1 ? '' : 's'}
+            </span>
           </h2>
-          <p style={soft}>
-            {fmtD(p.start)} – {fmtD(p.end)}
+          <p style={{ ...soft, margin: '-4px 0 10px', color: 'var(--ink-faint)' }}>
+            Roster {fmtD(p.start)} – {fmtD(p.end)}
           </p>
-          <TripTable rows={byPerson(p.person)} forecasts={forecasts} />
+          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} />
         </section>
       ))}
 
       {unassigned.length > 0 && (
         <section>
           <h2 className="ph" style={h2}>Other trips</h2>
-          <TripTable rows={unassigned} forecasts={forecasts} />
+          <TripCards rows={unassigned} forecasts={forecasts} color="var(--line-2)" />
         </section>
       )}
 
@@ -288,46 +293,5 @@ export default async function Trips() {
         <p className="cap">No trips yet. Send a roster to Ginger with the caption &quot;roster&quot;.</p>
       )}
     </>
-  )
-}
-
-function TripTable({ rows, forecasts }: { rows: Rec[]; forecasts: Map<number, DayForecast[]> }) {
-  if (!rows.length) return <p className="cap">No upcoming trips.</p>
-  return (
-    <table className="tbl">
-      <thead>
-        <tr>
-          <th>Where</th>
-          <th>Leaves Doha</th>
-          <th>Back in Doha</th>
-          <th>Flights</th>
-          <th>Weather</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(r => (
-          <tr key={r.id}>
-            <td data-label="Where">{r.title}</td>
-            <td data-label="Leaves Doha">
-              {r.meta?.leave_doh ? fmtDT(r.meta.leave_doh) : fmtD(r.meta?.arrive_date)}
-              {r.meta?.leave_doh && (
-                <div style={soft}>
-                  🧾 report {fmtTime(reportOf(r.meta, r.status)!.ms)}
-                  {pickupOf(r.meta) ? ` · 🚐 pick-up ${fmtTime(pickupOf(r.meta)!)}` : ` · 🚪 leave ~${fmtTime(leaveHomeOf(r.meta, r.status)!)}`}
-                </div>
-              )}
-            </td>
-            <td data-label="Back in Doha">
-              {r.meta?.return_doh ? fmtDT(r.meta.return_doh) : fmtD(r.meta?.depart_date)}
-              {r.meta?.return_doh && <div style={soft}>🏠 home by {homeTime(r.meta.return_doh, HOME_AFTER_LANDING_MS)}</div>}
-            </td>
-            <td data-label="Flights">{[r.meta?.flight_out, r.meta?.flight_back].filter(Boolean).join(' / ') || '—'}</td>
-            <td data-label="Weather">
-              <Weather days={forecasts.get(r.id) ?? []} turnaround={r.status === 'turnaround'} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   )
 }
