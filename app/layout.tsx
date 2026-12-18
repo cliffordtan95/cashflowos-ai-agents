@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 // theme-color drives the phone status-bar tint when installed to the home screen.
 export const viewport: Viewport = {
-  themeColor: '#FAF7F2',
+  themeColor: '#F6F6F7',
   width: 'device-width',
   initialScale: 1,
 }
@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="app">
           {/* Desktop sidebar — hidden on phones (BottomNav takes over ≤768px). */}
           <aside className="side">
-            <div className="brand"><span className="logo" aria-hidden="true">🤖</span> Ginger</div>
+            <div className="brand"><span className="logo" aria-hidden="true">🐺</span> Ginger</div>
             <Nav pendingCount={pending} crew={crew} openTasks={openTasks} />
             {!crew && <p className="hint">One <code>records</code> table behind every tab. Your robots live in <code>agents/</code>.</p>}
           </aside>
