@@ -1,7 +1,7 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
-import { readProfile, sessionRows, isStrength, targets, type Profile, type Log, type DayLog, type SetLog, type Place } from '@/lib/trainer-plan'
+import { readProfile, sessionRows, isStrength, targets, type Profile, type Log, type DayLog, type SetLog, type Place, type Start, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -12,7 +12,7 @@ import { readProfile, sessionRows, isStrength, targets, type Profile, type Log, 
 // The only paid call is readFood(): one small Haiku request, on tap only, at
 // most FOOD_PHOTOS_PER_DAY per person. The photo is never stored.
 export type Role = 'owner' | 'crew'
-export type Trainer = { id: number; profile: Profile | null; log: Log }
+export type Trainer = { id: number; profile: Profile | null; log: Log; start?: Start }
 type Result = { ok: boolean; message?: string; tip?: string }
 export const FOOD_PHOTOS_PER_DAY = 8
 const KEEP_DAYS = 120
@@ -22,13 +22,13 @@ export async function getTrainer(role: Role): Promise<Trainer | null> {
   const { data, error } = await supabase.from('records').select('id,meta').eq('category', 'trainer').eq('meta->>role', role).order('id').limit(1)
   if (error) throw new Error('trainer read failed')
   const r = data?.[0]
-  return r ? { id: r.id, profile: r.meta?.profile ?? null, log: r.meta?.log ?? {} } : null
+  return r ? { id: r.id, profile: r.meta?.profile ?? null, log: r.meta?.log ?? {}, start: r.meta?.start } : null
 }
 
 async function save(role: Role, t: Trainer | null, next: { profile: Profile | null; log: Log }): Promise<boolean> {
   const oldest = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)
   const log = Object.fromEntries(Object.entries(next.log).filter(([d]) => d >= oldest))
-  const meta = { role, profile: next.profile, log }
+  const meta = { role, profile: next.profile, log, ...(t?.start ? { start: t.start } : {}) }
   const q = t
     ? supabase.from('records').update({ meta }).eq('id', t.id).eq('category', 'trainer')
     : supabase.from('records').insert({ title: 'Trainer (private)', category: 'trainer', status: 'private', amount: 0, meta })
@@ -66,7 +66,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   switch (b.op) {
     case 'set': { // one set: kg + reps
       if (!id || !isStrength(id)) return { ok: false, message: 'Unknown workout.' }
-      const row = sessionRows(p, id, place, t.log, b.date).find(r => r.name === b.exercise)
+      const row = sessionRows(p, id, place, t.log, b.date, t.start).find(r => r.name === b.exercise)
       if (!row || row.fixed) return { ok: false, message: 'Unknown exercise.' }
       const sets = row.logged
       if (sets.length >= 8) return { ok: false, message: 'That is 8 sets already.' }
@@ -116,6 +116,32 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
 
 export type Food = { name: string; p: number; kcal: number; c: number; f: number; tip: string }
 // A JPEG data URL in, an ESTIMATE out. Nothing is saved until the person taps Add.
+// 📸 Food photos sent to a Claude chat (free: no API credit). The chat keeps a running
+// total per day; only what is new since the last import is added, so running this
+// twice never counts a meal twice. Used by scripts/widget-sync.ts, never by a page.
+export async function importChatFood(role: Role, totals: Record<string, Partial<Eaten>>): Promise<number> {
+  const t = await getTrainer(role)
+  if (!t?.profile || t.profile.careful) return 0
+  const log = { ...t.log }
+  const max: Eaten = { p: 500, kcal: 9000, c: 1200, f: 500 }
+  const keys = Object.keys(max) as (keyof Eaten)[]
+  let changed = 0
+  for (const [date, total] of Object.entries(totals)) {
+    if (!isDate(date) || !total || typeof total !== 'object') continue
+    const day = log[date] ?? {}
+    const now = {} as Eaten, food = {} as Eaten
+    for (const k of keys) {
+      now[k] = Math.round(num(total[k] ?? 0, 0, max[k]))
+      food[k] = Math.max(0, Math.min(max[k], (day.food?.[k] ?? 0) + now[k] - (day.chat?.[k] ?? 0)))
+    }
+    if (keys.every(k => now[k] === (day.chat?.[k] ?? 0))) continue
+    log[date] = { ...day, food, chat: now }
+    changed++
+  }
+  if (changed && !(await save(role, t, { profile: t.profile, log }))) throw new Error('could not save the food')
+  return changed
+}
+
 async function readFood(dataUrl: string, note: string, goal: number): Promise<Food | null> {
   const key = process.env.ANTHROPIC_API_KEY?.trim()
   const m = dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)

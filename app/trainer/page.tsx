@@ -28,14 +28,14 @@ export default async function Trainer() {
   if (p) {
     const log = mine!.log
     const s = schedule(rows, me ?? '', p, log, now, 7)
-    const ids = sessionIds(p, s.days, log)
+    const ids = sessionIds(p, s.days, log, mine!.start)
     const d = s.days[0]
     const id = ids[d.date]
     const place = d.home ? p.home : p.away
     const day = log[d.date] ?? {}
     const recent = Object.keys(log).filter(x => log[x].done).sort().reverse().slice(0, 5)
     board = {
-      now, day: d, session: { id, name: sessionName(p, id), place, strength: isStrength(id), rows: sessionRows(p, id, place, log, d.date) },
+      now, day: d, session: { id, name: sessionName(p, id), place, strength: isStrength(id), rows: sessionRows(p, id, place, log, d.date, mine!.start) },
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p),
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),

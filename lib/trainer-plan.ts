@@ -112,8 +112,13 @@ export const isStrength = (id?: string) => !!id && 'ABCD'.includes(id)
 export const sessionName = (p: Profile, id: string) => (program(p)[id] ?? OTHER[id] ?? OTHER.R).name
 
 export type SetLog = [number, number] // [kg, reps]
-export type DayLog = { w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number }
+export type Food = { p: number; kcal: number; c: number; f: number }
+// chat: how much of `food` came from photos sent to a Claude chat (importChatFood).
+export type DayLog = { w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
 export type Log = Record<string, DayLog>
+// Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
+// exercise has its own logged sets. after: the last strength session done back then.
+export type Start = { after?: string; weights?: Record<string, SetLog> }
 export type Next = { word: 'Up' | 'Same' | 'Down'; kg: number; reps: number }
 
 // What to do next time, from one day's sets, judged on the heaviest weight.
@@ -131,7 +136,7 @@ export function nextOf(ex: Ex, sets: SetLog[]): Next {
 
 export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null }
 
-export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string): Row[] {
+export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string, start?: Start): Row[] {
   const today = log[date] ?? {}
   if (today.tired && id === 'W') return [F('Easy walk', '25 min'), F('Hip and back stretch', '5 min')].map(x => row(x))
   const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[place]
@@ -141,7 +146,8 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     // Lighter ("slept badly") days never count towards the next step.
     const before = Object.keys(log).filter(d => d < date && !log[d].tired && log[d].sets?.[x.name]?.length).sort().pop()
     const last = before ? log[before].sets![x.name] : null
-    const goal = last ? nextOf(x, last) : null
+    const known = last ? null : start?.weights?.[`${place}:${x.name}`]
+    const goal: Next | null = last ? nextOf(x, last) : known ? { word: 'Same', kg: known[0], reps: known[1] } : null
     return {
       name: x.name, fixed: x.fixed, sets: today.tired && x.sets ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
@@ -323,11 +329,11 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
 }
 
 // The session of each planned day: the next one after the last one DONE.
-export function sessionIds(p: Profile, plan: DayPlan[], log: Log): Record<string, string> {
+export function sessionIds(p: Profile, plan: DayPlan[], log: Log, start?: Start): Record<string, string> {
   const order = Object.keys(program(p))
   const first = plan[0]?.date ?? ''
   const lastDone = Object.keys(log).filter(d => d < first && log[d].done && isStrength(log[d].w)).sort().pop()
-  let at = lastDone ? order.indexOf(log[lastDone].w!) : -1
+  let at = order.indexOf(lastDone ? log[lastDone].w! : start?.after ?? '')
   const out: Record<string, string> = {}
   for (const d of plan) {
     const was = log[d.date]?.w
