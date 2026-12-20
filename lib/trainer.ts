@@ -175,7 +175,7 @@ export async function queueFoodPhoto(fileId: string, caption: string, at: number
   const note = caption.trim().replace(/^\/?(food|meal)\b[\s:,-]*/i, '').replace(/[<>]/g, '').slice(0, 200)
   const { error } = await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta: { photoFor: 'owner', file: fileId, note, date: d.date } })
   return error ? 'I could not save that photo. Please send it again.'
-    : '📷 Got your food photo. I’ll count it at the next refresh on your Mac (about 9am, 1pm, 5pm or 9pm) and tell you here. Free, no API credit.\n\nIn a hurry? Send “protein 40” instead.'
+    : '📷 Got your food photo. I’ll count it at the next refresh on your Mac (about 9am, 1pm, 5pm or 9pm). The new total shows in Trainer. Free, no API credit.\n\nIn a hurry? Send “protein 40” instead.'
 }
 
 export type Food = { name: string; p: number; kcal: number; c: number; f: number; tip: string }

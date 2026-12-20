@@ -79,7 +79,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {error && <div className="banner" role="alert">{error}</div>}
       <Today board={board} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
-      {board.targets && <FoodCard board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+      {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       <Week board={board} busy={busy} send={send} />
     </div>
   )
@@ -289,7 +289,7 @@ async function shrink(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url) }
 }
 
-function FoodCard({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const { food, targets } = board
   const t = targets!
   const file = useRef<HTMLInputElement>(null)
@@ -334,7 +334,7 @@ function FoodCard({ board, busy, send }: { board: Board; busy: boolean; send: (b
           </div>
         </div>
       )}
-      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.</p>
+      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{!crew && ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
     </section>
   )
 }
