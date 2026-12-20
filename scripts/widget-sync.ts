@@ -29,7 +29,7 @@ async function main() {
   const now = Date.now()
   const s = schedule(rows, me, p, log, now, 8, other)
   const ids = sessionIds(p, s.days, log, start)
-  const goal = targets(p)
+  const goal = targets(p, t.tune?.adj)
 
   // Hours on the local clock, counted from 00:00 of `date` (above 24 = after midnight).
   const at = (date: string, ms: number, tz: string) => r2(days(date, localDate(ms, tz)) * 24 + localHour(ms, tz))

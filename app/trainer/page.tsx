@@ -2,7 +2,7 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review } from '@/lib/trainer-plan'
+import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
 
@@ -27,7 +27,7 @@ export default async function Trainer() {
   const now = Date.now()
   let board: Board | null = null
   if (p) {
-    const log = mine!.log
+    const log = mine!.log, adj = mine!.tune?.adj ?? 0
     const s = schedule(rows, me ?? '', p, log, now, 7, other)
     const ids = sessionIds(p, s.days, log, mine!.start)
     const d = s.days[0]
@@ -42,9 +42,10 @@ export default async function Trainer() {
       return { date: x, ...result(w, at, x) }
     })
     board = {
-      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, review: review(p, log, d.date), easier: isStrength(id) && needsEasier(log, d.date),
+      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, review: review(p, log, d.date, adj), easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
-      targets: targets(p),
+      targets: targets(p, adj),
+      weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
       recent: recent.map(x => ({ date: x, name: sessionName(p, log[x].w ?? 'R'), feel: feelOf(log[x]) })),
       rosterEnd: s.rosterEnd, hasRoster: !!me && !!s.rosterEnd,

@@ -4,7 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Effort, Place, Profile, Review as Results, Row } from '@/lib/trainer-plan'
+import type { DayPlan, Effort, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
 type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null }
@@ -15,6 +15,7 @@ export type Board = {
   past: (Result & { date: string })[]
   partner: string | null
   review: Results
+  weight: { list: Weigh[]; perWeek: number | null; tune: Tune | null; base: number; goal: Profile['goal']; now: number } | null
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
@@ -82,6 +83,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       <Today board={board} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+      {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       <ResultsCard board={board} days={profile.days} />
       <Week board={board} busy={busy} send={send} />
     </div>
@@ -345,6 +347,47 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
         </div>
       )}
       <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{crew ? ' Know the amount? Send Ginger “protein 40” on Telegram.' : ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
+    </section>
+  )
+}
+
+// --------------------------------------------------------------- weight
+// One weigh-in a week is enough. The calories only move on a two-week trend.
+function WeightCard({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const w = board.weight!, list = w.list, last = list[list.length - 1], today = board.day.date
+  const ago = last ? Math.round((Date.parse(today) - Date.parse(last.date)) / (24 * HOUR)) : null
+  const [open, setOpen] = useState(ago === null || ago >= 7)
+  const [kg, setKg] = useState('')
+  const [ask, setAsk] = useState('')
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  const pace = w.perWeek === null ? null : r1(w.perWeek)
+  const lo = Math.min(...list.map(x => x.kg)), hi = Math.max(...list.map(x => x.kg))
+  const t0 = list.length ? Date.parse(list[0].date) : 0, span = last ? Date.parse(last.date) - t0 || 1 : 1
+  const pts = list.map(x => [4 + ((Date.parse(x.date) - t0) / span) * 292, hi === lo ? 30 : 8 + ((hi - x.kg) / (hi - lo)) * 44])
+  const step = board.targets!.kcal - w.base
+  return (
+    <section className="tr-card">
+      <div className="tr-title"><h2>Weight</h2><span>{ago === null ? 'Once a week' : ago === 0 ? 'Weighed today' : `Last weighed ${day(last.date)}`}</span></div>
+      {last && <div className="tr-protein">
+        <p><strong>{last.kg}</strong> kg{pace !== null && <> · {Math.abs(pace) < 0.1 ? 'steady' : `${pace > 0 ? '+' : '−'}${Math.abs(pace)} kg a week`}</>}</p>
+        {!open && <button className="btn ghost" disabled={busy} onClick={() => setOpen(true)}>{ago === 0 ? 'Change' : 'Weigh in'}</button>}
+      </div>}
+      {list.length >= 3 && <svg className="tr-line" viewBox="0 0 300 60" role="img" aria-label={`Weight from ${list[0].kg} to ${last.kg} kg since ${day(list[0].date)}`}>
+        <polyline points={pts.map(p => p.join()).join(' ')} /><circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="4" />
+      </svg>}
+      {open && <form className="tr-inputs" onSubmit={async e => {
+        e.preventDefault()
+        const r = await send({ op: 'weigh', kg, sure: ask === kg })
+        if (r.check) setAsk(kg)
+      }}>
+        <label>My weight today, kg<input id="weigh-kg" inputMode="decimal" value={kg} placeholder={String(last?.kg ?? w.now)} onChange={e => { setKg(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) }} /></label>
+        <button className="btn" disabled={busy || !kg}>Save</button>
+      </form>}
+      {open && ago === 0 && <button className="tr-link" disabled={busy} onClick={() => send({ op: 'weigh', undo: true })}>Remove today&apos;s weigh-in</button>}
+      {w.tune && step !== 0 && <p className="tr-note"><b>{board.targets!.kcal.toLocaleString('en-US')} kcal a day</b>, {Math.abs(step)} {step < 0 ? 'less' : 'more'} than your starting plan. Last changed {day(w.tune.on)} because {w.tune.why}.</p>}
+      <p className="tr-fine">{pace === null
+        ? `Weigh once a week, in the morning before eating. After 3 weigh-ins over 2 weeks, Ginger checks the trend${w.goal === 'fit' ? '' : ' and adjusts your calories if needed'}.`
+        : 'One day can be off from salt, sleep or flying, so only the trend counts.'} Only your login shows this.</p>
     </section>
   )
 }

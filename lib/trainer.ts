@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { readProfile, schedule, sessionRows, isStrength, targets, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Food as Eaten } from '@/lib/trainer-plan'
+import { readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -14,8 +14,8 @@ import { readProfile, schedule, sessionRows, isStrength, targets, type Profile, 
 // The only paid call is readFood(): one small Haiku request, on tap only, at
 // most FOOD_PHOTOS_PER_DAY per person. The photo is never stored.
 export type Role = 'owner' | 'crew'
-export type Trainer = { id: number; profile: Profile | null; log: Log; start?: Start }
-type Result = { ok: boolean; message?: string; tip?: string }
+export type Trainer = { id: number; profile: Profile | null; log: Log; start?: Start; tune?: Tune }
+type Result = { ok: boolean; message?: string; tip?: string; check?: boolean }
 export const FOOD_PHOTOS_PER_DAY = 8
 const KEEP_DAYS = 120
 
@@ -24,13 +24,14 @@ export async function getTrainer(role: Role): Promise<Trainer | null> {
   const { data, error } = await supabase.from('records').select('id,meta').eq('category', 'trainer').eq('meta->>role', role).order('id').limit(1)
   if (error) throw new Error('trainer read failed')
   const r = data?.[0]
-  return r ? { id: r.id, profile: r.meta?.profile ?? null, log: r.meta?.log ?? {}, start: r.meta?.start } : null
+  return r ? { id: r.id, profile: r.meta?.profile ?? null, log: r.meta?.log ?? {}, start: r.meta?.start, tune: r.meta?.tune } : null
 }
 
-async function save(role: Role, t: Trainer | null, next: { profile: Profile | null; log: Log }): Promise<boolean> {
+async function save(role: Role, t: Trainer | null, next: { profile: Profile | null; log: Log; tune?: Tune | null }): Promise<boolean> {
   const oldest = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)
   const log = Object.fromEntries(Object.entries(next.log).filter(([d]) => d >= oldest))
-  const meta = { role, profile: next.profile, log, ...(t?.start ? { start: t.start } : {}) }
+  const tune = next.tune === undefined ? t?.tune : next.tune
+  const meta = { role, profile: next.profile, log, ...(t?.start ? { start: t.start } : {}), ...(tune ? { tune } : {}) }
   const q = t
     ? supabase.from('records').update({ meta }).eq('id', t.id).eq('category', 'trainer')
     : supabase.from('records').insert({ title: 'Trainer (private)', category: 'trainer', status: 'private', amount: 0, meta })
@@ -49,7 +50,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   if (b?.op === 'setup') {
     const p = readProfile(b.profile)
     if (typeof p === 'string') return { ok: false, message: p }
-    return (await save(role, t, { profile: p, log: t?.log ?? {} })) ? { ok: true } : FAIL
+    return (await save(role, t, { profile: p, log: t?.log ?? {}, ...(t?.profile && t.profile.goal !== p.goal ? { tune: null } : {}) })) ? { ok: true } : FAIL
   }
   if (b?.op === 'forget') {
     if (!t) return { ok: true }
@@ -124,6 +125,28 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       if (b.on) day.tired = true
       else delete day.tired
       return put()
+    case 'weigh': { // a weigh-in, or undo: true to take today's away again
+      if (p.careful) return { ok: false, message: 'Weigh-ins are off in gentle mode.' }
+      let weight = p.weight, tune = t.tune
+      if (day.kg) { // today's earlier one goes first, with whatever it changed
+        weight = day.was ?? weight
+        if (tune?.on === b.date) tune = tune?.prev
+        delete day.kg
+        delete day.was
+      }
+      if (!b.undo) {
+        const kg = Math.round(num(b.kg, 0, 400) * 10) / 10
+        if (!(kg >= 35 && kg <= 250)) return { ok: false, message: 'Enter your weight in kg, like 72.5.' }
+        const before = weighIns(t.log).filter(x => x.date < b.date).pop()?.kg ?? weight
+        if (Math.abs(kg - before) > before * 0.05 && !b.sure) return { ok: false, check: true, message: `That's ${Math.abs(Math.round((kg - before) * 10) / 10)} kg ${kg > before ? 'more' : 'less'} than before. If it's right, tap Save again.` }
+        day.kg = kg
+        day.was = weight
+        weight = kg
+      }
+      const profile = { ...p, weight }, log = { ...t.log, [b.date]: day }
+      if (!b.undo) tune = tuneFor(profile, log, tune, b.date) ?? tune
+      return (await save(role, t, { profile, log, tune: tune ?? null })) ? { ok: true } : FAIL
+    }
     case 'food': {
       if (p.careful) return { ok: false, message: 'Food tracking is off in gentle mode.' }
       const f = day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }

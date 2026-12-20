@@ -48,12 +48,13 @@ export function readProfile(x: any): Profile | string {
 
 // Daily targets: Mifflin-St Jeor x 1.5. A deficit of about 11% only when there is
 // room for it (BMI 21 or more); never below 1.2 x resting needs. null = careful.
-export function targets(p: Profile): { protein: number; kcal: number } | null {
+// adj: what the weigh-ins have changed so far (tuneFor), in kcal a day.
+export function targets(p: Profile, adj = 0): { protein: number; kcal: number } | null {
   if (p.careful) return null
   const rest = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'male' ? 5 : -161)
   const bmi = p.weight / (p.height / 100) ** 2
   const factor = p.goal === 'lose' && bmi >= 21 ? 0.89 : p.goal === 'build' || bmi < 18.5 ? 1.05 : 1
-  const kcal = Math.max(rest * 1.5 * factor, rest * 1.2)
+  const kcal = Math.max(rest * 1.5 * factor + (bmi < 21 ? Math.max(0, adj) : adj), rest * 1.2)
   // Protein by body weight, capped at the weight for BMI 27 so it stays realistic.
   const base = Math.min(p.weight, 27 * (p.height / 100) ** 2)
   return { protein: Math.round((base * (p.goal === 'fit' ? 1.6 : 1.9)) / 5) * 5, kcal: Math.round(kcal / 50) * 50 }
@@ -118,7 +119,8 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // effort: per exercise, from the end-of-workout form. did: what was really done for the
 // ones without sets (plank, walk, stretch), '' = skipped. feel + mins: older cardio
 // entries, one answer for the whole session. place: where it was done, so it can still be edited later.
-export type DayLog = { effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
+// kg: a weigh-in. was: the profile's weight before it, so it can be undone.
+export type DayLog = { kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
 export type Log = Record<string, DayLog>
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
@@ -467,7 +469,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
 // 📈 Results: the latest try at every exercise (last 5 weeks) and what it changes.
 export type Result1 = { name: string; date: string; was: string; word: Next['word']; next: string; why: string }
 export type Review = { items: Result1[]; workouts: number; hard: number; easy: number; protein: { hit: number; of: number } | null; easier: boolean }
-export function review(p: Profile, log: Log, today: string): Review {
+export function review(p: Profile, log: Log, today: string, adj = 0): Review {
   const items: Result1[] = [], seen = new Set<string>()
   const dates = Object.keys(log).filter(d => d >= addDays(today, -35) && d <= today && log[d].done && !log[d].tired && log[d].w).sort().reverse()
   for (const date of dates) {
@@ -491,13 +493,45 @@ export function review(p: Profile, log: Log, today: string): Review {
     }
   }
   const week = Object.keys(log).filter(d => d > addDays(today, -7) && d <= today)
-  const done = week.filter(d => log[d].done && log[d].w !== 'R'), goal = targets(p)
+  const done = week.filter(d => log[d].done && log[d].w !== 'R'), goal = targets(p, adj)
   const ate = week.filter(d => d < today && (log[d].food?.p ?? 0) > 0)
   return {
     items, workouts: done.length, hard: done.filter(d => feelOf(log[d]) === 'hard').length, easy: done.filter(d => feelOf(log[d]) === 'easy').length,
     protein: goal && ate.length ? { hit: ate.filter(d => log[d].food!.p >= goal.protein * 0.9).length, of: ate.length } : null,
     easier: needsEasier(log, addDays(today, 1)),
   }
+}
+
+// ⚖️ Weigh-ins. The scale jumps about from day to day, so only a line through three
+// or more weigh-ins over two weeks may change the calories: one small step (100 kcal),
+// then two new weeks of weigh-ins before the next, and never more than 300 in all.
+export type Tune = { adj: number; on: string; why: string; prev?: { adj: number; on: string; why: string } }
+export type Weigh = { date: string; kg: number }
+export const weighIns = (log: Log, from = ''): Weigh[] =>
+  Object.keys(log).filter(d => d >= from && log[d].kg).sort().map(d => ({ date: d, kg: log[d].kg! }))
+// Change per week in kg, or null when there is not enough to tell.
+export function trendOf(w: Weigh[]): number | null {
+  if (w.length < 3) return null
+  const x = w.map(p => Date.parse(p.date) / (7 * DAY)), n = w.length
+  if (x[n - 1] - x[0] < 13 / 7) return null
+  const mx = x.reduce((a, b) => a + b, 0) / n, my = w.reduce((a, b) => a + b.kg, 0) / n
+  return x.reduce((s, v, i) => s + (v - mx) * (w[i].kg - my), 0) / x.reduce((s, v) => s + (v - mx) ** 2, 0)
+}
+// A new calorie step, or null to leave things as they are.
+export function tuneFor(p: Profile, log: Log, tune: Tune | undefined, today: string): Tune | null {
+  if (p.careful) return null
+  const from = [addDays(today, -35), tune?.on ?? ''].sort().pop()!
+  const w = weighIns(log, from), perWeek = trendOf(w)
+  if (perWeek === null) return null
+  const pct = (perWeek / p.weight) * 100, adj = tune?.adj ?? 0, bmi = p.weight / (p.height / 100) ** 2
+  const [step, why] =
+    p.goal === 'lose' ? (pct < -1 ? [100, 'your weight is dropping faster than is good for keeping muscle'] : pct > -0.15 && bmi >= 21 ? [-100, 'your weight has held steady'] : [0, ''])
+    : p.goal === 'build' ? (pct < 0.05 ? [100, 'your weight is not going up yet'] : pct > 0.5 ? [-100, 'your weight is going up faster than muscle can'] : [0, ''])
+    : pct < -0.5 ? [100, 'your weight is dropping'] : [0, '']
+  const next = Math.max(-300, Math.min(300, adj + (step as number)))
+  // Already at the lowest safe number: cutting more would change nothing.
+  if (next === adj || targets(p, next)!.kcal === targets(p, adj)!.kcal) return null
+  return { adj: next, on: today, why: why as string, ...(tune ? { prev: { adj: tune.adj, on: tune.on, why: tune.why } } : {}) }
 }
 
 // The session of each planned day: the next one after the last one DONE.
