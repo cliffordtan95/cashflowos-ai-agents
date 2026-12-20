@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { type CrewGlobeData, type P2, slerp, whereIs, workText, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor } from './CrewGlobe'
+import { type CrewGlobeData, type P2, slerp, whereIs, workText, clock, countdown, dohaDate, male, female, ginger, gingerSrc, toImg, airliner, planeColor, SKY, drawOcean, landColour } from './CrewGlobe'
 
 export type Moon = { href: string; label: string; icon: React.ReactNode; color: string; badge?: number }
 export type Pin = { lat: number; lon: number; city: string }
@@ -137,26 +137,14 @@ export default function HorizonHome({
       }
 
       x.clearRect(0, 0, W, W)
-      // Ocean, with a warm sunset glow around and under it.
-      x.save()
-      x.shadowColor = 'rgba(240,170,110,.45)'
-      x.shadowBlur = R * 0.18
-      const g = x.createRadialGradient(C - R * 0.3, C - R * 0.4, R * 0.08, C, C, R)
-      g.addColorStop(0, '#4A6FA6'); g.addColorStop(0.7, '#223F6E'); g.addColorStop(1, '#13274A')
-      x.fillStyle = g
-      x.beginPath(); x.arc(C, C, R, 0, 7); x.fill()
-      x.restore()
-      const rim = x.createLinearGradient(0, C + R, 0, C - R)
-      rim.addColorStop(0, 'rgba(235,160,95,.5)'); rim.addColorStop(0.35, 'rgba(235,160,95,0)')
-      x.fillStyle = rim
-      x.beginPath(); x.arc(C, C, R, 0, 7); x.fill()
+      drawOcean(x, C, C, R)
 
       // Land dots, brighter toward the middle of the globe.
       const dot = Math.max(1.2, R / 120)
       for (const ll of LAND) {
         const p = P(ll)
         if (p.z <= 0) continue
-        x.fillStyle = `rgba(255,${226 + Math.round(20 * p.z)},${190 + Math.round(40 * p.z)},${0.3 + 0.65 * p.z})`
+        x.fillStyle = landColour(p.z)
         x.beginPath(); x.arc(p.x, p.y, dot, 0, 7); x.fill()
       }
 
@@ -431,7 +419,7 @@ export default function HorizonHome({
 
 const CSS = `
 .hz { position: relative; overflow: hidden; border-radius: 24px; min-height: 640px; height: calc(100dvh - 60px);
-  background: linear-gradient(180deg,#0C172C 0%,#1E3258 28%,#4D5F88 52%,#B5785E 74%,#D39762 86%,#DDB585 100%);
+  background: ${SKY};
   color: #F4EAE0; font-family: -apple-system, system-ui, sans-serif; }
 .hz-glow { position: absolute; left: -10%; right: -10%; bottom: 0; height: 34%; pointer-events: none;
   background: radial-gradient(ellipse at 50% 100%, rgba(240,186,120,.6), rgba(220,140,95,.2) 45%, transparent 70%); }

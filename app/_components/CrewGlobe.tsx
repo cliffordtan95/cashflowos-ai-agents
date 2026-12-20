@@ -151,6 +151,26 @@ export const countdown = (ms: number) => {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
 
+// 🌅 One look for both globes (Home and Trips): the sunset sky, the ocean and the land dots.
+export const SKY = 'linear-gradient(180deg,#0C172C 0%,#1E3258 28%,#4D5F88 52%,#B5785E 74%,#D39762 86%,#DDB585 100%)'
+export function drawOcean(x: CanvasRenderingContext2D, cx: number, cy: number, R: number) {
+  // Ocean, with a warm sunset glow around and under it.
+  x.save()
+  x.shadowColor = 'rgba(240,170,110,.45)'
+  x.shadowBlur = R * 0.18
+  const g = x.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.08, cx, cy, R)
+  g.addColorStop(0, '#4A6FA6'); g.addColorStop(0.7, '#223F6E'); g.addColorStop(1, '#13274A')
+  x.fillStyle = g
+  x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill()
+  x.restore()
+  const rim = x.createLinearGradient(0, cy + R, 0, cy - R)
+  rim.addColorStop(0, 'rgba(235,160,95,.5)'); rim.addColorStop(0.35, 'rgba(235,160,95,0)')
+  x.fillStyle = rim
+  x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill()
+}
+// Land dots, brighter toward the middle of the globe (z = 1).
+export const landColour = (z: number) => `rgba(255,${226 + Math.round(20 * z)},${190 + Math.round(40 * z)},${0.3 + 0.65 * z})`
+
 export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData; height?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -229,36 +249,20 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         return { x: cx + x, y: cy - y, z, vis }
       }
 
-      // Space
-      const bg = ctx.createLinearGradient(0, 0, 0, H)
-      bg.addColorStop(0, '#0B1222')
-      bg.addColorStop(1, '#1A1530')
-      ctx.fillStyle = bg
-      ctx.fillRect(0, 0, W, H)
+      // Space: the sky itself is the card's background (SKY), so it runs behind the words too.
+      ctx.clearRect(0, 0, W, H)
       for (const [sx, sy, sr] of stars) {
         ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.35 * Math.abs(Math.sin(ts / 1500 + sx * 20))})`
-        ctx.fillRect(sx * W, sy * H, sr, sr)
+        ctx.fillRect(sx * W, sy * H * 0.5, sr, sr) // stars only in the dark half of the sky
       }
-      // Atmosphere + ocean sphere
-      const glow = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.22)
-      glow.addColorStop(0, 'rgba(120,170,255,.35)')
-      glow.addColorStop(1, 'rgba(120,170,255,0)')
-      ctx.fillStyle = glow
-      ctx.beginPath(); ctx.arc(cx, cy, R * 1.22, 0, Math.PI * 2); ctx.fill()
-      const sea = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R)
-      sea.addColorStop(0, '#2C5C93')
-      sea.addColorStop(0.7, '#14335E')
-      sea.addColorStop(1, '#0A1B38')
-      ctx.fillStyle = sea
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill()
+      drawOcean(ctx, cx, cy, R)
 
-      // Land dots, shaded by depth
+      const dot = Math.max(1.2, R / 120)
       for (const d of landDots) {
         const q = proj(d)
         if (q.z <= 0) continue
-        ctx.fillStyle = `rgba(236,222,196,${0.18 + 0.7 * q.z})`
-        const r = 0.6 + 1.3 * q.z
-        ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r)
+        ctx.fillStyle = landColour(q.z)
+        ctx.beginPath(); ctx.arc(q.x, q.y, dot, 0, 7); ctx.fill()
       }
 
       // Routes: every leg faintly; the ones in the air brightly with progress.
@@ -418,7 +422,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
   const together = data.together.some(w => now >= w.start && now < w.end)
 
   return (
-    <div ref={wrapRef} className={wide ? 'cg-wide' : 'cg-narrow'} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', marginBottom: 20, background: '#0B1222', color: '#F4EDE2' }}>
+    <div ref={wrapRef} className={wide ? 'cg-wide' : 'cg-narrow'} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', marginBottom: 20, background: SKY, color: '#F4EDE2' }}>
       <canvas
         ref={canvasRef}
         style={{ width: '100%', height: wide ? height : 400, display: 'block', touchAction: 'none', cursor: 'grab' }}
@@ -432,37 +436,40 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         .cg-info .cg-head { font-weight: 700; font-size: 12.5px; }
         .cg-info .cg-duty { font-size: 10.5px; opacity: .8; }
         .cg-ginger { background: rgba(11,18,34,.6); border: 1px solid rgba(217,119,87,.45); border-radius: 10px; padding: 7px 9px; max-width: 260px; font-size: 11px; line-height: 1.45; }
-        .cg-live { font-size: 10.5px; opacity: .7; text-shadow: 0 1px 3px #000; }
+        .cg-live { font-size: 10.5px; font-weight: 600; color: #3E2A1E; }
+        .cg-gname { font-weight: 700; color: #F9B98A; }
         /* Phones: globe first and big; the words go underneath in small print. */
         .cg-narrow .cg-top { position: static; flex-direction: column; gap: 6px; padding: 8px 12px 0; pointer-events: auto; }
-        .cg-narrow .cg-info { max-width: none; background: none; padding: 0; font-size: 11px; }
+        .cg-narrow .cg-info, .cg-narrow .cg-ginger { background: rgba(255,246,236,.9); color: #3E3431; text-shadow: none; border: 0; border-radius: 14px; }
+        .cg-narrow .cg-gname { color: #9A4A1C; }
+        .cg-narrow .cg-info { max-width: none; padding: 9px 12px; font-size: 11px; }
         .cg-narrow .cg-info .cg-head { font-size: 11.5px; }
         .cg-narrow .cg-info .cg-duty { font-size: 10px; }
-        .cg-narrow .cg-ginger { max-width: none; padding: 5px 8px; font-size: 10.5px; }
+        .cg-narrow .cg-ginger { max-width: none; padding: 8px 12px; font-size: 10.5px; }
         .cg-narrow .cg-bar { position: static; padding: 6px 12px 10px; }
       `}</style>
       <div className="cg-top">
         <div className="cg-info">
           <div className="cg-head">{fmt(now)} <span style={{ opacity: 0.7, fontWeight: 400 }}>Doha</span>
             {data.people.length >= 2 && (
-              <span style={{ fontWeight: 400, color: together ? '#FFB4C8' : '#B9B0A3' }}> · {together ? '❤️ Together' : 'Apart'}</span>
+              <span style={{ fontWeight: 400, opacity: 0.8 }}> · {together ? '❤️ Together' : 'Apart'}</span>
             )}
           </div>
           {statuses.map(({ p, text, duty }) => (
             <div key={p.name} style={{ marginTop: 3 }}>
-              <div><span style={{ color: p.color, fontWeight: 700 }}>{p.label}</span> {text}</div>
+              <div><i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: p.color, marginRight: 5 }} /><b>{p.label}</b> {text}</div>
               <div className="cg-duty">{duty}</div>
             </div>
           ))}
           {data.people.length === 0 && <div>Send a roster to Ginger with the caption &quot;roster&quot; to see your flights here.</div>}
         </div>
         <div className="cg-ginger">
-          <span style={{ fontWeight: 700, color: '#F0974A' }}><img src={gingerSrc} alt="" width={14} height={14} style={{ verticalAlign: -2 }} /> Ginger · Doha HQ</span>
+          <span className="cg-gname"><img src={gingerSrc} alt="" width={14} height={14} style={{ verticalAlign: -2 }} /> Ginger · Doha HQ</span>
           {data.ginger.map((l, i) => <div key={i}>{l}</div>)}
         </div>
       </div>
       <div className="cg-bar">
-        <span className="cg-live"><span style={{ color: '#5BD68A' }}>●</span> Live · drag to spin</span>
+        <span className="cg-live"><span style={{ color: '#1F7A45' }}>●</span> Live · drag to spin</span>
       </div>
     </div>
   )
