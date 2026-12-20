@@ -9,6 +9,7 @@ import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { refreshLive } from '@/lib/flight-live'
 import { liveOf, withLiveLandings } from '@/lib/live-times'
+import { reportsReady } from '@/lib/trainer-ready'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
 // 🔔 Trip alerts to Telegram. Pure roster maths + free Open-Meteo weather, NO AI,
@@ -22,6 +23,7 @@ import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 //   🏠 "You're both home!"              → to both, when a together window starts
 //   🛬🛬 "You're both in London 3 Jan"   → to both, as soon as the rosters show it
 //   🛍️ "Tomorrow in Tokyo: matcha KitKats" → to whoever has that layover, the day before
+//   🏅 "Your report card is ready"      → to each about their own, last day of the month
 //   📸 "On this day" photo               → to both, 08:00 Doha, from the travel map
 // Night-time (00:00–07:00 Doha) landing / together alerts wait until 07:00.
 
@@ -274,6 +276,10 @@ Tick it off on the Us page once it's in your bag ✅`,
       },
     })
   }
+
+  // 🏅 Monthly Trainer report card: each person is only told about their own.
+  for (const r of await reportsReady(rows, now))
+    alerts.push({ key: r.key, due: r.due, until: r.until, to: [r.role === 'crew' ? partnerId : ownerId].filter(Boolean), text: async () => r.text })
 
   // What's due now and not sent yet.
   const { data } = await supabase.from('bot_memory').select('counters').eq('chat_id', LOG_ID).maybeSingle()
