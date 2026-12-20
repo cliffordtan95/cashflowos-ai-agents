@@ -3,7 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { sendMessage } from '@/lib/telegram'
 import { getRecords, getFunnel, rm, todayISO, type Rec } from '@/lib/records'
 import { propose, proposeAndNotify, runAutopilot } from '@/lib/actions'
-import { SCHEDULED, type ProposalDraft } from '@/agents/registry'; import { JARVIS } from '@/jarvis/config'; import { briefWeather } from '@/lib/layover-weather'
+import { SCHEDULED, type ProposalDraft } from '@/agents/registry'; import { JARVIS } from '@/jarvis/config'; import { briefWeather } from '@/lib/layover-weather'; import { calendarBrief } from '@/lib/calendar'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // THE ONE daily cron (Vercel Hobby allows 2; we ship 1, reserve the other).
@@ -76,6 +76,10 @@ export async function GET(req: Request) {
 
   // Send the brief.
   const to = recipients()
+  // The owner's own calendar goes first, as its own message, and only ever to the owner's chat. No AI.
+  const day = await calendarBrief('owner', rows).catch(() => '')
+  const ownerChat = process.env.OWNER_CHAT_ID?.trim()
+  if (day && ownerChat && to.includes(ownerChat)) await sendMessage(ownerChat, day).catch(() => {})
   const sends = await Promise.allSettled(to.map((id) => sendMessage(id, message)))
   const sent = sends.filter((r) => r.status === 'fulfilled').length
 

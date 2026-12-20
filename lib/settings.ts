@@ -25,3 +25,20 @@ export async function saveBar(v: unknown): Promise<{ ok: boolean; message?: stri
     : await supabase.from('records').insert({ title: 'App settings', category: 'settings', status: 'private', amount: 0, meta: { bar } })
   return e ? fail : { ok: true }
 }
+
+// Other private settings kept in the same row, by name.
+export async function getSetting(name: string): Promise<unknown> {
+  if (!supabaseConfigured) return undefined
+  const { data, error } = await row()
+  if (error) throw new Error('settings read failed')
+  return data?.[0]?.meta?.[name]
+}
+export async function saveSetting(name: string, value: unknown): Promise<boolean> {
+  const { data, error } = await row()
+  if (error) return false
+  const old = data?.[0]
+  const { error: e } = old
+    ? await supabase.from('records').update({ meta: { ...old.meta, [name]: value } }).eq('id', old.id).eq('category', 'settings')
+    : await supabase.from('records').insert({ title: 'App settings', category: 'settings', status: 'private', amount: 0, meta: { [name]: value } })
+  return !e
+}

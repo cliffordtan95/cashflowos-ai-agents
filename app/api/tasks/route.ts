@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const { owner, partner } = couple(await getRecords())
   const me = role === 'crew' ? partner : owner
   switch (b?.op) {
-    case 'add': return Response.json(await addTask({ title: b.title, due: b.due, for: b.for as Who, by: me }, role))
+    case 'add': return Response.json(await addTask({ title: b.title, due: b.due, time: b.time, for: b.for as Who, by: me }, role))
     case 'done': return Response.json(await setTaskDone(b.id, b.done, role))
     case 'move': return Response.json(await moveTask(b.id, b.for, role))
     case 'remove': return Response.json(await removeTask(b.id, role))

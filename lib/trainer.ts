@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Food as Eaten } from '@/lib/trainer-plan'
+import { readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -42,6 +42,26 @@ async function save(role: Role, t: Trainer | null, next: { profile: Profile | nu
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.parse(d) - Date.now()) < 3 * 86_400_000
 const num = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo }
 const FAIL: Result = { ok: false, message: 'Could not save. Please try again.' }
+
+// 🍗 The day's food list: what was added, how much and when. Quick taps close together
+// (+10, +10, -10) become one line. `before` = the day's total before this one.
+const FOODS = ['p', 'kcal', 'c', 'f'] as const
+const foodName = (v: unknown) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
+function noteEat(day: DayLog, before: Eaten, what: string, when?: unknown) {
+  const now = Date.now(), list = [...(day.eats ?? [])], last = list[list.length - 1]
+  const at = typeof when === 'number' && when <= now && now - when < 3 * 86_400_000 ? when : now
+  const diff = (k: keyof Eaten) => day.food![k] - before[k]
+  if (FOODS.every(k => !diff(k))) return
+  if (!what && last && !last.what && Math.abs(at - last.at) < 10 * 60_000) {
+    for (const k of FOODS) last[k] += diff(k)
+    if (FOODS.every(k => !last[k])) list.pop()
+  } else {
+    let id = at
+    while (list.some(e => e.at === id)) id++
+    list.push({ at: id, what, p: diff('p'), kcal: diff('kcal'), c: diff('c'), f: diff('f') })
+  }
+  day.eats = list.sort((a, b) => a.at - b.at).slice(-30)
+}
 
 export async function trainerWrite(role: Role, b: any): Promise<Result> {
   if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
@@ -152,6 +172,14 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       const f = day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }
       const plus = (a: number, v: unknown, max: number) => Math.round(Math.max(0, Math.min(max, a + num(v, -max, max))))
       day.food = { p: plus(f.p, b.p ?? 0, 500), kcal: plus(f.kcal, b.kcal ?? 0, 9000), c: plus(f.c, b.c ?? 0, 1200), f: plus(f.f, b.f ?? 0, 500) }
+      noteEat(day, f, foodName(b.what), b.when)
+      return put()
+    }
+    case 'uneat': { // take one line of today's food list away again
+      const gone = day.eats?.find(e => e.at === Number(b.at))
+      if (!gone || !day.food) return { ok: false, message: 'That one is already gone.' }
+      for (const k of FOODS) day.food[k] = Math.max(0, day.food[k] - gone[k])
+      day.eats = day.eats!.filter(e => e !== gone)
       return put()
     }
     case 'photo': {
@@ -169,13 +197,15 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
 }
 
 // 📷 Food sent to Ginger on Telegram (no API credit).
-//   "protein 40"            → added right away, each person to their own page
+//   "protein 40" or "protein 40 chicken rice" → added right away, each person to their own page
 //   photo, caption "food"   → owner only: waits in a private row until the Mac's refresh task
 //                             reads it with the owner's Claude plan (scripts/food-photos.ts)
 // Waiting rows have meta.photoFor and no meta.role, so getTrainer() never picks one up.
-export const proteinText = (s: string): { p: number; kcal: number } | null => {
-  const m = s.trim().match(/^protein\s*\+?\s*(\d{1,3})\s*g?(?:[\s,]+(\d{2,4})\s*k?cal)?$/i)
-  return m ? { p: Number(m[1]), kcal: Number(m[2] ?? 0) } : null
+export const proteinText = (s: string): { p: number; kcal: number; what: string } | null => {
+  const m = s.trim().match(/^protein\s*\+?\s*(\d{1,3})\s*(?:g(?:rams?)?\b)?(?:[\s,]+(\d{2,4})\s*k?cal\b)?(?:[\s,:]+([^?\n]{2,60}))?$/i)
+  // "protein 40 is enough" is a question or a remark, not a meal.
+  if (!m || /^(is|are|was|per|a day|each|enough|too|should|or|daily|left|more|less)\b/i.test(m[3] ?? '') || /^\d/.test(m[3] ?? '')) return null
+  return { p: Number(m[1]), kcal: Number(m[2] ?? 0), what: foodName((m[3] ?? '').replace(/^(from|for|with)\s+/i, '')) }
 }
 export const isFoodCaption = (s: string) => /^\/?(food|meal)\b/i.test(s.trim())
 
@@ -188,21 +218,21 @@ async function dayOf(role: Role, at: number): Promise<{ t: Trainer; date: string
 }
 const NO_SETUP = 'Open Trainer in the Ginger app and fill in your details first, then I can count your food.'
 
-export async function addFood(role: Role, date: string, f: Eaten): Promise<DayLog['food'] | null> {
+export async function addFood(role: Role, date: string, f: Eaten & { what?: string; when?: number }): Promise<DayLog['food'] | null> {
   const r = await trainerWrite(role, { op: 'food', date, ...f })
   return r.ok ? (await getTrainer(role))?.log[date]?.food ?? null : null
 }
-export async function telegramProtein(role: Role, f: { p: number; kcal: number }, at: number): Promise<string> {
+export async function telegramProtein(role: Role, f: { p: number; kcal: number; what?: string }, at: number): Promise<string> {
   const d = await dayOf(role, at)
   if (!d) return NO_SETUP
-  const total = await addFood(role, d.date, { ...f, c: 0, f: 0 })
-  return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}. Today: ${total.p} of ${targets(d.t.profile!)!.protein} g.` : 'I could not save that. Please try again.'
+  const total = await addFood(role, d.date, { ...f, what: f.what || 'From Telegram', c: 0, f: 0, when: at })
+  return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}${f.what ? ` (${f.what.replace(/&/g, '&amp;')})` : ''}. Today: ${total.p} of ${targets(d.t.profile!)!.protein} g.` : 'I could not save that. Please try again.'
 }
 export async function queueFoodPhoto(fileId: string, caption: string, at: number): Promise<string> {
   const d = await dayOf('owner', at)
   if (!d) return NO_SETUP
   const note = caption.trim().replace(/^\/?(food|meal)\b[\s:,-]*/i, '').replace(/[<>]/g, '').slice(0, 200)
-  const { error } = await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta: { photoFor: 'owner', file: fileId, note, date: d.date } })
+  const { error } = await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta: { photoFor: 'owner', file: fileId, note, date: d.date, at } })
   return error ? 'I could not save that photo. Please send it again.'
     : '📷 Got your food photo. I’ll count it at the next refresh on your Mac (about 9am, 1pm, 5pm or 9pm). The new total shows in Trainer. Free, no API credit.\n\nIn a hurry? Send “protein 40” instead.'
 }
@@ -227,7 +257,9 @@ export async function importChatFood(role: Role, totals: Record<string, Partial<
       food[k] = Math.max(0, Math.min(max[k], (day.food?.[k] ?? 0) + now[k] - (day.chat?.[k] ?? 0)))
     }
     if (keys.every(k => now[k] === (day.chat?.[k] ?? 0))) continue
-    log[date] = { ...day, food, chat: now }
+    const next: DayLog = { ...day, food, chat: now }
+    noteEat(next, { p: 0, kcal: 0, c: 0, f: 0, ...day.food }, 'Photos in Claude chat')
+    log[date] = next
     changed++
   }
   if (changed && !(await save(role, t, { profile: t.profile, log }))) throw new Error('could not save the food')

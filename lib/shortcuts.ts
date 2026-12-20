@@ -5,6 +5,7 @@
 export const SECTIONS = [
   { href: '/brief', label: "Today's brief", short: 'Brief', ico: 'sun' },
   { href: '/us', label: 'Us', ico: 'us' },
+  { href: '/calendar', label: 'Calendar', ico: 'calendar' },
   { href: '/tasks', label: 'Tasks', ico: 'tasks' },
   { href: '/trips', label: 'Trips', ico: 'trips' },
   { href: '/trainer', label: 'Trainer', ico: 'trainer' },

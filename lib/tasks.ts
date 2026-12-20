@@ -31,7 +31,7 @@ export function listFor(word: unknown, role: Role): Who {
   return role === 'crew' ? 'partner' : 'owner' // "me" / empty
 }
 
-export async function addTask(input: { title?: unknown; due?: unknown; for?: Who; by?: unknown; wishId?: number }, role: Role): Promise<Result> {
+export async function addTask(input: { title?: unknown; due?: unknown; time?: unknown; for?: Who; by?: unknown; wishId?: number }, role: Role): Promise<Result> {
   if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
   const title = clean(input.title, 140)
   if (!title) return { ok: false, message: 'What is the task?' }
@@ -42,7 +42,7 @@ export async function addTask(input: { title?: unknown; due?: unknown; for?: Who
     .insert({
       title, category: 'task', status: 'open', amount: 0,
       due_date: isDate(input.due) ? input.due : null,
-      meta: { for: who, by: clean(input.by, 30) || undefined, wish_id: input.wishId ?? undefined },
+      meta: { for: who, time: isDate(input.due) && typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined, by: clean(input.by, 30) || undefined, wish_id: input.wishId ?? undefined },
     })
     .select('id')
     .single()

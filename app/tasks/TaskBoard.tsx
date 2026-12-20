@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 type Who = 'owner' | 'both' | 'partner'
-export type TaskItem = { id: number; title: string; due: string | null; done: boolean; list: Who; by: string | null; wish: boolean }
+export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean }
 
 async function post(body: object) {
   const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -111,7 +111,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
       <div className="tb-body">
         <span className="tb-title">{t.title}</span>
         <span className="tb-meta">
-          {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}</span>}
+          {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}{t.time ? ` ${t.time}` : ''}</span>}
           {t.wish && <span className="tb-tag">🛍️ Bring me back</span>}
           {t.by && <span className="tb-by">by {t.by}</span>}
         </span>

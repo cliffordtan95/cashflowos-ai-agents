@@ -20,6 +20,7 @@ export default async function Tasks() {
       id: r.id,
       title: r.title,
       due: r.due_date ?? null,
+      time: r.meta?.time ? String(r.meta.time) : null,
       done: isDone(r),
       list: whoOf(r),
       by: r.meta?.by ? String(r.meta.by) : null,

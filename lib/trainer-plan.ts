@@ -120,7 +120,9 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // ones without sets (plank, walk, stretch), '' = skipped. feel + mins: older cardio
 // entries, one answer for the whole session. place: where it was done, so it can still be edited later.
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
-export type DayLog = { kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
+// One thing eaten: when it was added, what it was and how much.
+export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
+export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
 export type Log = Record<string, DayLog>
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
@@ -266,7 +268,7 @@ export type DayPlan = {
 }
 
 // Great-circle distance from Doha → a rough flight time, when nothing better is known.
-function flightMs(lat: unknown, lon: unknown): number {
+export function flightMs(lat: unknown, lon: unknown): number {
   const R = Math.PI / 180, a = Number(lat), b = Number(lon)
   if (lat == null || lon == null || !Number.isFinite(a) || !Number.isFinite(b)) return 6 * HOUR
   const cos = Math.sin(25.27 * R) * Math.sin(a * R) + Math.cos(25.27 * R) * Math.cos(a * R) * Math.cos((b - 51.61) * R)
@@ -300,6 +302,12 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
   }
   if (home.at < to) out.push({ start: home.at, end: to, tz: DOHA, city: 'Doha', home: true, wake: null, leave: null, pickup: false, arrived: home.arrived, longFlight: home.long, about: home.about, to: null })
   return out.filter(s => s.end > from && s.start < to)
+}
+
+// Where someone is at a time: the stay they are in, or while flying the next one.
+export function placeAt(rows: Rec[], person: string, now: number, days: number): (ms: number) => { tz: string; home: boolean } {
+  const segs = segments(rows, person, now - 4 * DAY, now + days * DAY)
+  return ms => segs.find(s => s.end > ms) ?? segs[segs.length - 1] ?? { tz: DOHA, home: true }
 }
 
 function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {

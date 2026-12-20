@@ -4,7 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Effort, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
+import type { DayPlan, Eat, Effort, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
 import type { Report } from '@/lib/trainer-report'
 
@@ -12,6 +12,7 @@ type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null }
 export type Board = {
   now: number
+  ahead: DayPlan['sleeps']; eats: Eat[]
   day: DayPlan
   session: Result
   past: (Result & { date: string })[]
@@ -106,8 +107,10 @@ function Today({ board }: { board: Board }) {
   const d = board.day
   const [now, setNow] = useState(board.now)
   useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
-  const next = d.sleeps.find(b => b.end > now)
-  const later = d.sleeps.filter(b => b !== next && b.end > now)[0]
+  const today = d.sleeps.find(b => b.end > now)
+  // Nothing left today (like after the sleep before a flight): the next long sleep, as on the widget.
+  const next = today ?? board.ahead.find(b => b.end - b.start >= 3 * HOUR) ?? board.ahead[0]
+  const later = (today ? d.sleeps : board.ahead).filter(b => b !== next && b.end > now && (today || b.start < next!.start))[0]
   const label = (b: DayPlan['sleeps'][number]) => (b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
@@ -121,7 +124,7 @@ function Today({ board }: { board: Board }) {
           <span>{d.gym ? board.session.name : 'Recovery today'}</span>
         </div>
         <div>
-          <p><i className={next?.kind === 'early' ? 'early' : 'sleep'} />{next ? label(next) : 'Sleep'}</p>
+          <p><i className={next?.kind === 'early' ? 'early' : 'sleep'} />{next ? `${label(next)}${today ? '' : ` ${weekday(next)}`}` : 'Sleep'}</p>
           <strong>{next ? at(next.start, next.tz) : '—'}</strong>
           <span>{next ? `to ${at(next.end, next.tz)}${next.tz !== d.tz ? `, ${next.city} time` : ''}` : 'See tomorrow'}</span>
         </div>
@@ -141,12 +144,13 @@ function Today({ board }: { board: Board }) {
       {(coffee || later) && (
         <p className="tr-note">
           {coffee}{coffee && later && ' · '}
-          {later && <>Then {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
+          {later && <>{today ? 'Then' : 'First a'} {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
         </p>
       )}
     </section>
   )
 }
+const weekday = (b: DayPlan['sleeps'][number]) => new Date(b.start).toLocaleDateString('en-GB', { weekday: 'short', timeZone: b.tz })
 const dateIn = (ms: number, tz: string) => new Date(ms).toLocaleDateString('en-CA', { timeZone: tz })
 // Local midnight of the plan's day: step back from noon UTC by the zone's clock.
 function startOf(d: DayPlan): number {
@@ -313,6 +317,7 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
   const t = targets!
   const file = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
+  const [grams, setGrams] = useState('')
   const [guess, setGuess] = useState<(Food & { name: string; tip: string }) | null>(null)
   const [reading, setReading] = useState(false)
   const [bad, setBad] = useState('')
@@ -336,8 +341,12 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
       </div>
       <div className="tr-meter" role="img" aria-label={`${food.p} of ${t.protein} grams`}><i style={{ width: `${Math.min(100, (food.p / t.protein) * 100)}%` }} /></div>
       {(food.c > 0 || food.f > 0) && <p className="tr-note">Carbs {food.c} g · fat {food.f} g</p>}
+      <form className="tr-eat" onSubmit={async e => { e.preventDefault(); if (Number(grams) > 0 && (await send({ op: 'food', p: Number(grams), what: note })).ok) { setGrams(''); setNote('') } }}>
+        <input id="food-note" value={note} maxLength={60} placeholder="What did you eat?" aria-label="What did you eat?" onChange={e => setNote(e.target.value)} />
+        <input id="food-grams" inputMode="numeric" value={grams} maxLength={3} placeholder="g" aria-label="Grams of protein" onChange={e => setGrams(e.target.value.replace(/\D/g, ''))} />
+        <button className="btn" disabled={busy || !Number(grams)}>Add</button>
+      </form>
       <div className="tr-photo">
-        <input id="food-note" value={note} maxLength={200} placeholder="Note, like “200 g chicken” (optional)" aria-label="Note about the meal" onChange={e => setNote(e.target.value)} />
         <input ref={file} type="file" accept="image/*" hidden onChange={e => photo(e.target.files?.[0])} />
         <button className="btn ghost" disabled={busy || reading || board.photosLeft <= 0} onClick={() => file.current?.click()}>{reading ? 'Looking…' : 'Food photo'}</button>
       </div>
@@ -348,13 +357,36 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
           <p>About {guess.p} g protein, {guess.kcal} kcal, {guess.c} g carbs, {guess.f} g fat</p>
           {guess.tip && <p className="tr-fine">{guess.tip}</p>}
           <div className="tr-actions">
-            <button className="btn" disabled={busy} onClick={async () => { if ((await send({ op: 'food', p: guess.p, kcal: guess.kcal, c: guess.c, f: guess.f })).ok) { setGuess(null); setNote('') } }}>Add to today</button>
+            <button className="btn" disabled={busy} onClick={async () => { if ((await send({ op: 'food', what: guess.name, p: guess.p, kcal: guess.kcal, c: guess.c, f: guess.f })).ok) { setGuess(null); setNote('') } }}>Add to today</button>
             <button className="btn ghost" onClick={() => setGuess(null)}>Not right</button>
           </div>
         </div>
       )}
-      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{crew ? ' Know the amount? Send Ginger “protein 40” on Telegram.' : ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
+      <FoodList eats={board.eats} total={food.p} tz={board.day.tz} busy={busy} send={send} />
+      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{crew ? ' Know the amount? Send Ginger “protein 40 chicken” on Telegram.' : ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
     </section>
+  )
+}
+
+// What was added today and when, newest first.
+function FoodList({ eats, total, tz, busy, send }: { eats: Eat[]; total: number; tz: string; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const unknown = total - eats.reduce((n, e) => n + e.p, 0)
+  if (!eats.length && unknown <= 0) return null
+  return (
+    <div className="tr-eats">
+      <h3>Added today</h3>
+      <ul>
+        {[...eats].reverse().map(e => (
+          <li key={e.at}>
+            <time>{at(e.at, tz)}</time>
+            <span>{e.what || (e.p < 0 ? 'Taken off' : 'Quick add')}{e.kcal > 0 && <small>{e.kcal} kcal</small>}</span>
+            <b>{e.p < 0 ? `−${-e.p}` : e.p} g</b>
+            <button className="tr-link" aria-label={`Remove ${e.what || 'quick add'}, ${e.p} grams`} disabled={busy} onClick={() => send({ op: 'uneat', at: e.at })}>Remove</button>
+          </li>
+        ))}
+        {unknown > 0 && <li><time>–</time><span>Earlier, no time saved</span><b>{unknown} g</b></li>}
+      </ul>
+    </div>
   )
 }
 

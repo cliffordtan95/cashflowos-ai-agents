@@ -62,7 +62,21 @@
 .tr-round:disabled { opacity: .4; cursor: default; }
 .tr-meter { height: 10px; border-radius: 5px; background: var(--paper-2); overflow: hidden; margin-top: 8px; }
 .tr-meter i { display: block; height: 100%; background: var(--clay); border-radius: 5px; }
-.tr-photo { display: flex; gap: 10px; margin-top: 14px; }
+.tr-photo { display: flex; gap: 10px; margin-top: 10px; }
+.tr-photo .btn { flex: 1; }
+.tr-eat { display: flex; gap: 8px; margin-top: 14px; }
+.tr-eat input { margin-top: 0 !important; min-width: 0; }
+.tr-eat input:first-child { flex: 1; }
+.tr .tr-eat input#food-grams { width: 64px; flex: none; text-align: center; }
+.tr-eats { margin-top: 16px; }
+.tr-eats h3 { font-size: 15px; margin: 0 0 4px; }
+.tr-eats ul { list-style: none; margin: 0; padding: 0; }
+.tr-eats li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink); }
+.tr-eats time { width: 42px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tr-eats li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tr-eats small { display: block; color: var(--ink-soft); font-size: 13px; }
+.tr-eats b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-eats .tr-link { font-size: 13px; }
 .tr-photo input { flex: 1; min-width: 0; margin-top: 0 !important; }
 .tr-guess { background: var(--paper); border-radius: 14px; padding: 14px; margin-top: 12px; font-size: 14px; line-height: 1.5; }
 

@@ -45,7 +45,7 @@ async function add(src: string) {
     const name = String(a.name ?? '').replace(/[<>&]/g, '').trim().slice(0, 60)
     if (!name) { console.log('One photo had no food in it'); continue }
     const f = { p: n(a.p, 200), kcal: n(a.kcal, 3000), c: n(a.c, 400), f: n(a.f, 200) }
-    const total = await addFood('owner', meta.date, f)
+    const total = await addFood('owner', meta.date, { ...f, what: name, when: meta.at })
     if (!total) { // put it back for the next run
       await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta })
       throw new Error('could not save the food')

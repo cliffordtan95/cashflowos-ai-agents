@@ -7,6 +7,8 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRole } from '@/lib/role'
 import { briefWeather } from '@/lib/layover-weather'
 import { canSee, isDone } from '@/lib/tasks'
+import { agenda, nudge, timeOf } from '@/lib/calendar'
+import { DOHA } from '@/lib/calendar-plan'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +40,7 @@ export default async function Brief() {
   const rows = await getRecords()
   const today = dohaDate()
   const month = today.slice(0, 7)
-  const [weather, yes] = await Promise.all([briefWeather().catch(() => ''), crew ? Promise.resolve([]) : pendingYes()])
+  const [cal, weather, yes] = await Promise.all([agenda(crew ? 'crew' : 'owner', rows, 7).catch(() => null), briefWeather().catch(() => ''), crew ? Promise.resolve([]) : pendingYes()])
 
   const tasks = rows
     .filter((r: Rec) => r.category === 'task' && !isDone(r) && canSee(crew ? 'crew' : 'owner')(r))
@@ -59,6 +61,19 @@ export default async function Brief() {
       <p className="br-date">{fmtDay(today)}</p>
       <h1 className="ph">Today&apos;s brief</h1>
       <p className="cap">The same brief Ginger sends on Telegram, always up to date here.</p>
+
+      {cal ? (
+        <section className="br-card">
+          <h2>Your day <Link href="/calendar">Open calendar</Link></h2>
+          {cal.days.slice(0, 4).filter((d, i) => i === 0 || d.items.length).map((d, i) => (
+            <div key={d.date}>
+              {i > 0 ? <h3 className="br-day">{fmtDay(d.date)}</h3> : null}
+              {d.items.length ? <ul>{d.items.map(x => <li key={x.id}>{x.title} <em className={x.kind === 'task' && x.date < cal.today ? 'late' : ''}>{timeOf(x, cal.today)}{x.start !== undefined && x.tz !== DOHA ? ' local' : ''}</em></li>)}</ul> : <p className="br-none">Nothing planned today.</p>}
+            </div>
+          ))}
+          {nudge(cal) ? <p className="br-push"><Link href="/calendar">{nudge(cal)}</Link></p> : null}
+        </section>
+      ) : null}
 
       {!crew ? (
         <section className="br-card">
@@ -132,6 +147,9 @@ const CSS = `
 .br-nums span{display:block;font-size:11px;color:var(--ink-faint);margin-bottom:3px}
 .br-nums b{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
 .br-card h2.br-h{display:block}
+.br-day{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink-soft)}
+.br-push{margin:12px 0 0;font-size:14px}
+.br-push a{color:var(--clay-deep);font-weight:600}
 .br-none{margin:0;font-size:14px;color:var(--ink-faint)}
 .br-pre{margin:0;white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;color:var(--ink-soft)}
 .br-pre b{color:var(--ink)}
