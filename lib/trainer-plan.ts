@@ -115,9 +115,10 @@ export type SetLog = [number, number] // [kg, reps]
 export type Food = { p: number; kcal: number; c: number; f: number }
 // chat: how much of `food` came from photos sent to a Claude chat (importChatFood).
 export type Effort = 'easy' | 'hard' // not set = about right
-// effort: per exercise, from the end-of-workout form. feel + mins: the same for cardio
-// and gentle sessions. place: where it was done, so it can still be edited later.
-export type DayLog = { effort?: Record<string, Effort>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
+// effort: per exercise, from the end-of-workout form. did: what was really done for the
+// ones without sets (plank, walk, stretch), '' = skipped. feel + mins: older cardio
+// entries, one answer for the whole session. place: where it was done, so it can still be edited later.
+export type DayLog = { effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
 export type Log = Record<string, DayLog>
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
@@ -143,7 +144,7 @@ export function nextOf(ex: Ex, sets: SetLog[], effort?: Effort): Next {
   return say('Same', heavy, Math.max(ex.low, Math.min(ex.top, least + (enough ? 1 : 0))))
 }
 
-export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null }
+export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null; did: string | null }
 
 export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string, start?: Start): Row[] {
   const today = log[date] ?? {}
@@ -161,7 +162,7 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
       name: x.name, fixed: x.fixed, sets: today.tired && x.sets ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
       logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextOf(x, logged, today.effort?.[x.name])) : null,
-      effort: today.effort?.[x.name] ?? null,
+      effort: today.effort?.[x.name] ?? null, did: x.fixed ? today.did?.[x.name] ?? null : null,
     }
   }
 }

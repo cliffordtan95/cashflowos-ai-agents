@@ -166,7 +166,7 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
       {review ? <Review key={board.day.date} s={s} busy={busy} onCancel={() => setReview(false)} onSave={async b => { if ((await send(b)).ok) setReview(false) }} /> : <>
       <ul className="tr-ex">
         {s.rows.map(r => r.fixed
-          ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.fixed}</span></li>
+          ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}</span></li>
           : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} busy={busy} send={send} />)}
       </ul>
       <div className="tr-actions">
@@ -224,21 +224,21 @@ type Line = { kg: string; reps: string }
 // One form for the whole workout. If sets were saved along the way it starts from those;
 // if none were, it starts from the plan, so a workout done as planned is one tap.
 function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
-  const lifts = s.rows.filter(r => !r.fixed)
+  const lifts = s.rows.filter(r => !r.fixed), others = s.rows.filter(r => r.fixed)
   const any = lifts.some(r => r.logged.length)
   const planned = (r: Row): Line => ({ kg: r.kg === null ? '' : String(r.kg), reps: String(r.reps) })
   const [sets, setSets] = useState<Record<string, Line[]>>(() => Object.fromEntries(lifts.map(r => [r.name, any ? r.logged.map(x => ({ kg: String(x[0]), reps: String(x[1]) })) : Array.from({ length: r.sets }, () => planned(r))])))
-  const [effort, setEffort] = useState<Record<string, Effort | 'ok'>>(() => Object.fromEntries(lifts.map(r => [r.name, r.effort ?? 'ok'])))
-  const [feel, setFeel] = useState<Effort | 'ok'>(s.feel ?? 'ok')
-  const [mins, setMins] = useState(String(s.mins ?? ''))
+  const [effort, setEffort] = useState<Record<string, Effort | 'ok'>>(() => Object.fromEntries(s.rows.map((r, i) => [r.name, r.effort ?? (i === 0 ? s.feel : null) ?? 'ok'])))
+  const [did, setDid] = useState<Record<string, string>>(() => Object.fromEntries(others.map((r, i) => [r.name, r.did || (i === 0 && !lifts.length && s.mins ? `${s.mins} min` : r.fixed!)])))
+  const [skip, setSkip] = useState<Record<string, boolean>>(() => Object.fromEntries(others.map(r => [r.name, r.did === ''])))
   const put = (n: string, list: Line[]) => setSets(x => ({ ...x, [n]: list }))
   const missing = lifts.find(r => sets[r.name].some(l => !Number(l.reps) || (r.weighted && l.kg === '')))
   return (
     <form className="tr-review" onSubmit={e => {
       e.preventDefault()
-      onSave({ op: 'finish', sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, feel, mins })
+      onSave({ op: 'finish', sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, did: Object.fromEntries(others.map(r => [r.name, skip[r.name] ? '' : did[r.name].trim() || r.fixed])) })
     }}>
-      <p className="tr-note">{lifts.length ? 'Change anything that was different, then say how it felt. Easy moves you up sooner, hard keeps the weight where it is.' : 'How did it go?'}</p>
+      <p className="tr-note">Change anything that was different, then say how each one felt.{lifts.length > 0 && ' For lifts, easy moves you up sooner and hard keeps the weight where it is.'}</p>
       {lifts.map(r => {
         const list = sets[r.name]
         return (
@@ -261,10 +261,16 @@ function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSav
           </fieldset>
         )
       })}
-      {!lifts.length && <fieldset>
-        <div className="tr-inputs"><label>Minutes done<input inputMode="numeric" value={mins} placeholder="45" onChange={e => setMins(e.target.value.replace(/\D/g, '').slice(0, 3))} /></label></div>
-        <Feel label="How it felt" value={feel} set={setFeel} />
-      </fieldset>}
+      {others.map(r => (
+        <fieldset key={r.name}>
+          <legend>{r.name}<span>Plan: {r.fixed}</span></legend>
+          {!skip[r.name]
+            ? <div className="tr-did"><input maxLength={40} aria-label={`${r.name}, what you did`} value={did[r.name]} onChange={e => setDid(x => ({ ...x, [r.name]: e.target.value }))} /></div>
+            : <p className="tr-fine">Skipped</p>}
+          <div className="tr-more"><button type="button" className="tr-link" onClick={() => setSkip(x => ({ ...x, [r.name]: !x[r.name] }))}>{skip[r.name] ? 'I did it' : 'Skipped it'}</button></div>
+          {!skip[r.name] && <Feel label={`How ${r.name} felt`} value={effort[r.name]} set={v => setEffort(x => ({ ...x, [r.name]: v }))} />}
+        </fieldset>
+      ))}
       {missing && <p className="tr-next down">{missing.name} still needs {missing.weighted ? 'kg and reps' : 'reps'}, or mark it as skipped.</p>}
       <div className="tr-actions">
         <button className="btn" disabled={busy || !!missing}>{busy ? 'Saving…' : 'Save workout'}</button>

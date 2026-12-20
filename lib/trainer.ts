@@ -96,7 +96,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     case 'finish': { // the end-of-workout form: everything really done, replacing what was logged
       if (!id) return { ok: false, message: 'Unknown workout.' }
       const effort = (v: unknown): Effort | undefined => (v === 'easy' || v === 'hard' ? v : undefined)
-      const rows = sessionRows(p, id, place, t.log, b.date, t.start).filter(r => !r.fixed)
+      const all = sessionRows(p, id, place, t.log, b.date, t.start), rows = all.filter(r => !r.fixed)
       const sets = { ...day.sets }, felt: Record<string, Effort> = {}
       for (const r of rows) {
         const given = Array.isArray(b.sets?.[r.name]) ? b.sets[r.name].slice(0, 8) : []
@@ -106,11 +106,17 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
         const e = effort(b.effort?.[r.name])
         if (e && list.length) felt[r.name] = e
       }
+      const did: Record<string, string> = {}
+      for (const r of all.filter(r => r.fixed)) {
+        did[r.name] = String(b.did?.[r.name] ?? '').replace(/[<>]/g, '').trim().slice(0, 40)
+        const e = effort(b.effort?.[r.name])
+        if (e && did[r.name]) felt[r.name] = e
+      }
       day.sets = sets
+      day.did = did
       day.effort = felt
-      const feel = effort(b.feel), mins = Math.round(num(b.mins, 0, 300))
-      if (feel) day.feel = feel; else delete day.feel
-      if (mins) day.mins = mins; else delete day.mins
+      delete day.feel
+      delete day.mins
       day.done = true; day.w = id; day.place = place
       return put()
     }

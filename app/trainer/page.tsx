@@ -8,11 +8,11 @@ import './trainer.css'
 
 export const dynamic = 'force-dynamic'
 
-// How a finished workout felt: cardio has one answer, strength the most common one.
+// How a finished workout felt: easy or hard if at least half of the exercises did.
 function feelOf(d: DayLog): Effort | null {
   if (d.feel) return d.feel
   const all = Object.values(d.effort ?? {}), hard = all.filter(x => x === 'hard').length, easy = all.length - hard
-  const half = Object.keys(d.sets ?? {}).length / 2
+  const half = (Object.keys(d.sets ?? {}).length + Object.values(d.did ?? {}).filter(Boolean).length) / 2
   return hard > 0 && hard >= half ? 'hard' : easy > 0 && easy >= half ? 'easy' : null
 }
 
