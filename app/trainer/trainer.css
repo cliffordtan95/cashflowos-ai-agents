@@ -85,3 +85,25 @@
 .tr-check input { width: 22px; height: 22px; flex: none; margin: 2px 0 0; accent-color: var(--ink); }
 @media (max-width: 420px) { .tr-week li { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); } .tr-week .sl { grid-column: 1 / -1; } .tr-week .sl span { display: inline-block; margin-right: 14px; } }
 @media (prefers-reduced-motion: reduce) { .tr-row span::after { transition: none; } }
+
+/* 🩵 Chiung-Yi's page: baby blue with peach. Only while her Trainer page is open
+   (body:has) are the page ground and menu bar tinted too. */
+body:has(.tr-blue) {
+  --paper: #EFF7FD; --paper-2: #CFE8FA; --ink: #17375E; --ink-soft: #48658A; --ink-faint: #5F7690; --dim: #5A7291;
+  --line: #D3E6F5; --line-2: #BEDAEF; --clay: #2F6FA8; --clay-deep: #245C8E;
+}
+.tr-blue { --baby: #A9D6F5; --peach: #FF9E7A; --peach-soft: #FFEDE5; --peach-ink: #8F3A1B; --t-sleep: #4F93D2; --t-early: #9C8BE0; --t-gym: var(--peach); --t-duty: rgba(23,55,94,.38); }
+.tr-blue .btn, .tr-blue.tr-setup .tr-pick button[aria-pressed=true] { background: var(--baby); border-color: var(--baby); color: var(--ink); }
+.tr-blue .btn:hover:not(:disabled) { background: #93C9EF; }
+.tr-blue .btn.ghost { background: var(--peach-soft); border-color: transparent; color: var(--peach-ink); }
+.tr-blue .btn.ghost:hover:not(:disabled) { background: #FFDFD2; }
+.tr-blue .tr-today { background: #CFE8FA; border-color: #CFE8FA; color: var(--ink); }
+.tr-blue .tr-today .tr-note, .tr-blue .tr-today .tr-times p, .tr-blue .tr-today .tr-times span, .tr-blue .tr-scale, .tr-blue .tr-key { color: #3A5880; }
+.tr-blue .tr-bar { background: #fff; }
+.tr-blue .tr-bar b { background: var(--ink); box-shadow: 0 0 0 2px #fff; }
+.tr-blue .tr-meter { background: #E3F1FB; }
+.tr-blue .tr-meter i { background: var(--peach); }
+.tr-blue .tr-check { background: var(--peach-soft); color: var(--peach-ink); border-radius: 14px; padding: 14px; }
+.tr-blue .tr-check b { color: var(--peach-ink); }
+.tr-blue .tr-check input { accent-color: #C4552F; }
+.tr .tr-who { display: inline-block; background: #FFEDE5; color: #8F3A1B; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }

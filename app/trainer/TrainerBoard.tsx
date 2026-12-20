@@ -58,9 +58,10 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
   const d = board.day
   const base = { date: d.date, place: board.session.place, session: board.session.id }
   return (
-    <div className="tr">
+    <div className={crew ? 'tr tr-blue' : 'tr'}>
       <header className="tr-head">
         <div>
+          {crew && <p className="tr-who">{HER_TRAINER}</p>}
           <h1 className="ph">{d.headline}</h1>
           <p className="tr-sub">
             {day(d.date)}
@@ -80,6 +81,9 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
     </div>
   )
 }
+
+// Her trainer's name.
+const HER_TRAINER = 'Dudu 🧸'
 
 // ---------------------------------------------------------------- today
 function Today({ board }: { board: Board }) {
@@ -307,8 +311,8 @@ function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }:
     <label>{label}<input id={`tr-${k}`} inputMode="decimal" value={f[k]} onChange={e => set(k)(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} /></label>
   )
   return (
-    <form className="tr tr-setup" onSubmit={e => { e.preventDefault(); onSave({ ...f, careful }) }}>
-      <h1 className="ph">{profile ? 'My details' : `${name ? `Hi ${name}, ` : ''}meet your trainer`}</h1>
+    <form className={`tr tr-setup${crew ? ' tr-blue' : ''}`} onSubmit={e => { e.preventDefault(); onSave({ ...f, careful }) }}>
+      <h1 className="ph">{profile ? 'My details' : `${name ? `Hi ${name}, ` : ''}meet ${crew ? `${HER_TRAINER}, ` : ''}your trainer`}</h1>
       <p className="tr-sub">{profile ? 'Change anything and your plan updates.' : 'One minute of questions, then you get a plan for your gym, sleep and food that fits around your flights.'}</p>
       <div className="tr-card">
         <Pick label="I am" value={f.sex} set={set('sex')} options={[['female', 'Female'], ['male', 'Male']]} />
