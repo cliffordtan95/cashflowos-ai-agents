@@ -38,9 +38,11 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
+      {/* Nothing to navigate to until you're in. */}
+      <style>{`.side,.bottomnav{display:none!important}.app{display:block}.main{max-width:none;margin:0;padding:0}`}</style>
       <form className="login-card" onSubmit={submit}>
         <div className="brand" style={{ marginBottom: 8 }}>
-          <span className="logo" aria-hidden="true">🤖</span> Ginger
+          <span className="logo" aria-hidden="true">🐺</span> Ginger
         </div>
         <h1 className="ph" style={{ fontSize: 18 }}>Enter your passcode</h1>
         <p className="cap" style={{ margin: '4px 0 16px' }}>

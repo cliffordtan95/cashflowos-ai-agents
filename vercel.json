@@ -1,6 +1,7 @@
 {
   "regions": ["sin1"],
   "crons": [
-    { "path": "/api/cron-daily", "schedule": "0 1 * * *" }
+    { "path": "/api/cron-daily/run", "schedule": "0 1 * * *" },
+    { "path": "/api/cron-daily/health", "schedule": "0 7 * * 0" }
   ]
 }

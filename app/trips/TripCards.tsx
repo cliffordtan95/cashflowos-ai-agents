@@ -2,6 +2,7 @@
 // when they're home again, and the layover weather in a small strip.
 import type { Rec } from '@/lib/records'
 import { describe, packingTip, type DayForecast } from '@/lib/weather'
+import { liveOf } from '@/lib/live-times'
 import { reportOf, pickupOf, leaveHomeOf, dohaMs, HOME_AFTER_LANDING_MS } from '@/lib/duty'
 
 const TZ = 'Asia/Qatar'
@@ -10,6 +11,8 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { weekday: 
 const isoDay = (iso?: string) =>
   iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
 const isoShort = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+
+const mins = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}m` : ''}`)
 
 // "Helsinki (HEL)" → ["Helsinki", "HEL"]
 const splitTitle = (t: string): [string, string | null] => {
@@ -30,7 +33,14 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
         const pick = pickupOf(m)
         const rep = m.leave_doh ? reportOf(m, r.status) : null
         const dep = m.leave_doh ? dohaMs(m.leave_doh) : null
-        const land = m.return_doh ? dohaMs(m.return_doh) : null
+        // Live FlightAware times when there are any, else the roster's.
+        const { out = {}, back = {} } = liveOf(m)
+        const rosterLand = m.return_doh ? dohaMs(m.return_doh) : null
+        const land = rosterLand !== null ? back.on ?? back.eon ?? rosterLand : null
+        const landDiff = land !== null && (back.on || back.eon) ? Math.round((land - rosterLand!) / 60_000) : 0
+        // Take-off is always a bit after the roster's departure (taxiing), so only 30+ min counts as late.
+        const off = out.off ?? out.eoff
+        const offLate = off && dep !== null ? Math.round((off - dep) / 60_000) : 0
         const home = land !== null ? land + HOME_AFTER_LANDING_MS : null
         const flights = [m.flight_out, m.flight_back].filter(Boolean).join(' · ')
         const days = forecasts.get(r.id) ?? []
@@ -56,6 +66,9 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
                   <>
                     <p className="tc-v">{time(leave)}<small>{day(leave)}</small></p>
                     <p className="tc-s">Report {rep ? time(rep.ms) : '—'}{rep && rep.source !== 'roster' ? ' (est.)' : ''} · departs {dep !== null ? time(dep) : '—'}</p>
+                    {off && (out.off || offLate >= 30) ? (
+                      <p className={`tc-live${offLate >= 30 ? ' late' : ''}`}>{out.off ? 'Took off' : 'Now expected'} {time(off)}{offLate >= 30 ? ` · ${mins(offLate)} late` : ''}</p>
+                    ) : null}
                   </>
                 ) : (
                   <p className="tc-v sm">{isoDay(m.arrive_date ?? r.due_date)}</p>
@@ -67,7 +80,10 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
                 {home !== null ? (
                   <>
                     <p className="tc-v">{time(home)}<small>{day(home)}</small></p>
-                    <p className="tc-s">Lands {time(land!)}</p>
+                    <p className="tc-s">{back.on ? 'Landed' : 'Lands'} {time(land!)}</p>
+                    {Math.abs(landDiff) >= 10 ? (
+                      <p className={`tc-live${landDiff > 0 ? ' late' : ''}`}>{mins(Math.abs(landDiff))} {landDiff > 0 ? 'late' : 'early'} · roster {time(rosterLand!)}</p>
+                    ) : null}
                   </>
                 ) : (
                   <p className="tc-v sm">{isoDay(m.depart_date)}</p>
@@ -118,6 +134,8 @@ const CSS = `
 .tc-v small{font-size:12px;font-weight:500;color:var(--ink-soft)}
 .tc-v.sm{font-size:14px}
 .tc-s{margin:0;font-size:12px;color:var(--ink-soft);line-height:1.45}
+.tc-live{margin:4px 0 0;font-size:12px;font-weight:600;color:var(--sage);font-variant-numeric:tabular-nums}
+.tc-live.late{color:var(--rust)}
 .tc-wx{margin-top:10px}
 .tc-days{display:flex;flex-wrap:wrap;gap:6px}
 .tc-day{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums}
