@@ -2,19 +2,11 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, type DayLog, type Effort } from '@/lib/trainer-plan'
+import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review } from '@/lib/trainer-plan'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
 
 export const dynamic = 'force-dynamic'
-
-// How a finished workout felt: easy or hard if at least half of the exercises did.
-function feelOf(d: DayLog): Effort | null {
-  if (d.feel) return d.feel
-  const all = Object.values(d.effort ?? {}), hard = all.filter(x => x === 'hard').length, easy = all.length - hard
-  const half = (Object.keys(d.sets ?? {}).length + Object.values(d.did ?? {}).filter(Boolean).length) / 2
-  return hard > 0 && hard >= half ? 'hard' : easy > 0 && easy >= half ? 'easy' : null
-}
 
 // 🏋️ Trainer: your own workouts, sleep, coffee and food for today, planned
 // around your roster and pick-ups. Each login sees only its own page.
@@ -50,7 +42,7 @@ export default async function Trainer() {
       return { date: x, ...result(w, at, x) }
     })
     board = {
-      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other,
+      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, review: review(p, log, d.date), easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p),
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),

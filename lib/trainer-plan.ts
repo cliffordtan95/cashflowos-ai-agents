@@ -123,7 +123,7 @@ export type Log = Record<string, DayLog>
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
 export type Start = { after?: string; weights?: Record<string, SetLog> }
-export type Next = { word: 'Up' | 'Same' | 'Down'; kg: number; reps: number }
+export type Next = { word: 'Up' | 'Same' | 'Down'; kg: number; reps: number; why?: string }
 
 // What to do next time, from one day's sets, judged on the heaviest weight.
 // Easy moves you up as soon as the fewest reps are reached. Hard never moves you up.
@@ -144,10 +144,76 @@ export function nextOf(ex: Ex, sets: SetLog[], effort?: Effort): Next {
   return say('Same', heavy, Math.max(ex.low, Math.min(ex.top, least + (enough ? 1 : 0))))
 }
 
-export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null; did: string | null }
+// The last three real tries at an exercise, oldest first. Lighter ("go easy") days never count.
+type Try = { sets: SetLog[]; effort?: Effort }
+const triesOf = (log: Log, name: string, until: string): Try[] =>
+  Object.keys(log).filter(d => d <= until && !log[d].tired && log[d].sets?.[name]?.length).sort().slice(-3).map(d => ({ sets: log[d].sets![name], effort: log[d].effort?.[name] }))
+
+// nextOf, plus the reason in words, plus a reset when three tries in a row got nowhere.
+export function nextFor(ex: Ex, tries: Try[]): Next {
+  const { sets, effort } = tries[tries.length - 1]
+  const n = nextOf(ex, sets, effort)
+  const heavy = (t: Try) => Math.max(...t.sets.map(s => s[0]))
+  const least = (t: Try) => Math.min(...t.sets.filter(s => s[0] === heavy(t)).map(s => s[1]))
+  const kg = heavy(tries[0])
+  if (ex.step && tries.length === 3 && n.word === 'Same' && tries.every(t => heavy(t) === kg) && least(tries[2]) <= least(tries[0])) {
+    const drop = Math.max(ex.step, Math.round((kg * 0.1) / ex.step) * ex.step)
+    if (kg > drop) return { word: 'Down', kg: Math.round((kg - drop) * 100) / 100, reps: Math.min(ex.top, ex.low + 2), why: 'stuck 3 times, so a lighter reset to build back up' }
+  }
+  const short = sets.filter(s => s[0] === heavy(tries[tries.length - 1])).length < Math.min(ex.sets, 3)
+  const why = n.word === 'Up' ? (effort === 'easy' ? 'it felt easy' : 'you hit all your reps')
+    : n.word === 'Down' ? 'the reps fell short at that weight'
+    : effort === 'hard' ? 'it felt hard' : short ? 'finish all the sets first' : ex.step ? 'a few more reps before more weight' : 'one more rep'
+  return { ...n, why }
+}
+
+// Planks and walks move too. Stretches and easy walks stay as they are.
+export type FixedNext = { word: Next['word']; text: string; why: string }
+export function fixedNext(x: { name: string; fixed?: string }, did: string, effort?: Effort): FixedNext | null {
+  const plan = x.fixed ?? ''
+  const hold = plan.match(/^(\d+) x (\d+) s$/), walk = /^(Incline|Brisk) walk$/.test(x.name) ? plan.match(/^(\d+) min(.*)$/) : null
+  const word = (a: number, b: number): Next['word'] => (b > a ? 'Up' : b < a ? 'Down' : 'Same')
+  const feel = effort === 'easy' ? 'it felt easy' : effort === 'hard' ? 'it felt hard' : 'it felt about right'
+  if (hold) {
+    const d = did.match(/(\d+)\s*(?:x|×|sets? of)\s*(\d+)/i)
+    if (!d) return null
+    const secs = Math.min(120, Math.max(20, Number(d[2]))), all = Number(d[1]) >= Number(hold[1])
+    const to = !all || effort === 'hard' ? secs : Math.max(secs, Math.min(90, secs + (effort === 'easy' ? 10 : 5)))
+    return { word: word(secs, to), text: `${hold[1]} x ${to} s`, why: all ? feel : 'finish all the sets first' }
+  }
+  if (walk) {
+    const d = did.match(/(\d+)/)
+    if (!d) return null
+    const base = Number(walk[1]), mins = Math.min(120, Math.max(10, Number(d[1])))
+    const to = effort === 'hard' ? mins : effort === 'easy' ? Math.max(mins, Math.min(base + 15, mins + 5)) : mins < base ? Math.min(base, mins + 5) : mins
+    return { word: word(mins, to), text: `${to} min${walk[2]}`, why: mins < base && effort !== 'hard' ? 'building back up to the full time' : feel }
+  }
+  return null
+}
+// What was done last time in the same workout, up to a date.
+const lastDid = (log: Log, id: string, name: string, until: string) => {
+  const d = Object.keys(log).filter(d => d <= until && !log[d].tired && log[d].w === id && log[d].did?.[name]).sort().pop()
+  return d ? { date: d, did: log[d].did![name], effort: log[d].effort?.[name] } : null
+}
+
+// How a finished workout felt: easy or hard if at least half of the exercises did.
+export function feelOf(d: DayLog): Effort | null {
+  if (d.feel) return d.feel
+  const all = Object.values(d.effort ?? {}), hard = all.filter(x => x === 'hard').length, easy = all.length - hard
+  const half = (Object.keys(d.sets ?? {}).length + Object.values(d.did ?? {}).filter(Boolean).length) / 2
+  return hard > 0 && hard >= half ? 'hard' : easy > 0 && easy >= half ? 'easy' : null
+}
+// The last three workouts (within 10 days) all felt hard → one set less until one doesn't.
+export function needsEasier(log: Log, date: string): boolean {
+  const last = Object.keys(log).filter(d => d < date && d >= addDays(date, -10) && log[d].done && log[d].w !== 'R').sort().slice(-3)
+  return last.length === 3 && last.every(d => feelOf(log[d]) === 'hard')
+}
+
+export type Row = { nextFixed: FixedNext | null; name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null; did: string | null }
 
 export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string, start?: Start): Row[] {
   const today = log[date] ?? {}
+  const lighter = today.tired || (isStrength(id) && needsEasier(log, date))
   if (today.tired && id === 'W') return [F('Easy walk', '25 min'), F('Hip and back stretch', '5 min')].map(x => row(x))
   const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[place]
   return list.map(x => row(x))
@@ -157,12 +223,16 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     const before = Object.keys(log).filter(d => d < date && !log[d].tired && log[d].sets?.[x.name]?.length).sort().pop()
     const last = before ? log[before].sets![x.name] : null
     const known = last ? null : start?.weights?.[`${place}:${x.name}`]
-    const goal: Next | null = last ? nextOf(x, last, log[before!].effort?.[x.name]) : known ? { word: 'Same', kg: known[0], reps: known[1] } : null
+    const goal: Next | null = last ? nextFor(x, triesOf(log, x.name, before!)) : known ? { word: 'Same', kg: known[0], reps: known[1] } : null
+    const was = x.fixed ? lastDid(log, id, x.name, addDays(date, -1)) : null
+    const fixed = was ? fixedNext(x, was.did, was.effort)?.text ?? x.fixed : x.fixed
+    const did = x.fixed ? today.did?.[x.name] ?? null : null
     return {
-      name: x.name, fixed: x.fixed, sets: today.tired && x.sets ? Math.max(2, x.sets - 1) : x.sets,
+      nextFixed: did && !today.tired ? fixedNext(x, did, today.effort?.[x.name]) : null,
+      name: x.name, fixed, sets: lighter && x.sets ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
-      logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextOf(x, logged, today.effort?.[x.name])) : null,
-      effort: today.effort?.[x.name] ?? null, did: x.fixed ? today.did?.[x.name] ?? null : null,
+      logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextFor(x, triesOf(log, x.name, date))) : null,
+      effort: today.effort?.[x.name] ?? null, did,
     }
   }
 }
@@ -392,6 +462,42 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
   }
   return { today, tz, days: out, rosterEnd }
+}
+
+// 📈 Results: the latest try at every exercise (last 5 weeks) and what it changes.
+export type Result1 = { name: string; date: string; was: string; word: Next['word']; next: string; why: string }
+export type Review = { items: Result1[]; workouts: number; hard: number; easy: number; protein: { hit: number; of: number } | null; easier: boolean }
+export function review(p: Profile, log: Log, today: string): Review {
+  const items: Result1[] = [], seen = new Set<string>()
+  const dates = Object.keys(log).filter(d => d >= addDays(today, -35) && d <= today && log[d].done && !log[d].tired && log[d].w).sort().reverse()
+  for (const date of dates) {
+    const day = log[date], id = day.w!
+    const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[day.place ?? p.home]
+    for (const x of list) {
+      const key = x.fixed ? `${id}:${x.name}` : x.name
+      if (seen.has(key)) continue
+      if (x.fixed) {
+        const did = day.did?.[x.name], n = did ? fixedNext(x, did, day.effort?.[x.name]) : null
+        if (!did || !n) continue
+        items.push({ name: x.name, date, was: did, word: n.word, next: n.text, why: n.why })
+      } else {
+        const sets = day.sets?.[x.name]
+        if (!sets?.length) continue
+        const n = nextFor(x, triesOf(log, x.name, date)), top = Math.max(...sets.map(s => s[0])), reps = Math.min(...sets.filter(s => s[0] === top).map(s => s[1]))
+        const say = (kg: number, r: number) => (x.step ? `${kg} kg x ${r}` : `${r} reps`)
+        items.push({ name: x.name, date, was: say(top, reps), word: n.word, next: say(n.kg, n.reps), why: n.why ?? '' })
+      }
+      seen.add(key)
+    }
+  }
+  const week = Object.keys(log).filter(d => d > addDays(today, -7) && d <= today)
+  const done = week.filter(d => log[d].done && log[d].w !== 'R'), goal = targets(p)
+  const ate = week.filter(d => d < today && (log[d].food?.p ?? 0) > 0)
+  return {
+    items, workouts: done.length, hard: done.filter(d => feelOf(log[d]) === 'hard').length, easy: done.filter(d => feelOf(log[d]) === 'easy').length,
+    protein: goal && ate.length ? { hit: ate.filter(d => log[d].food!.p >= goal.protein * 0.9).length, of: ate.length } : null,
+    easier: needsEasier(log, addDays(today, 1)),
+  }
 }
 
 // The session of each planned day: the next one after the last one DONE.

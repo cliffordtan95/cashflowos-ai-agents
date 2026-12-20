@@ -100,6 +100,14 @@
 .tr-feel button { flex: 1; min-height: 44px; padding: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; }
 .tr-feel button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 600; }
 .tr-did { padding-top: 6px; }
+.tr small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); }
+.tr-res { margin-top: 6px !important; }
+.tr-res li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.tr-res li i { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; background: var(--paper-2); color: var(--ink-soft); }
+.tr-res li i.w-up { background: #DDF1E6; color: #17784B; }
+.tr-res li i.w-down { background: #FBE9C8; color: #8A5A00; }
+.tr-res b, .tr-res span { display: block; }
+.tr-res span { font-size: 14px; color: var(--ink-soft); line-height: 1.45; font-variant-numeric: tabular-nums; }
 
 /* 🩵 Chiung-Yi's page: baby blue with peach. Only while her Trainer page is open
    (body:has) are the page ground and menu bar tinted too. */

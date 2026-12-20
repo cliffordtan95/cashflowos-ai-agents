@@ -4,7 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Effort, Place, Profile, Row } from '@/lib/trainer-plan'
+import type { DayPlan, Effort, Place, Profile, Review as Results, Row } from '@/lib/trainer-plan'
 
 type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null }
@@ -14,6 +14,8 @@ export type Board = {
   session: Result
   past: (Result & { date: string })[]
   partner: string | null
+  review: Results
+  easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
   week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
@@ -80,6 +82,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       <Today board={board} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+      <ResultsCard board={board} days={profile.days} />
       <Week board={board} busy={busy} send={send} />
     </div>
   )
@@ -163,10 +166,11 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
           <span><b>{crew ? 'Go gentle with me' : 'Go easy on me'}</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Tick this for an easier workout today.'}</span>
         </label>
       )}
+      {board.easier && !board.tired && !board.done && <p className="tr-note">Your last 3 workouts felt hard, so this one has one set less.</p>}
       {review ? <Review key={board.day.date} s={s} busy={busy} onCancel={() => setReview(false)} onSave={async b => { if ((await send(b)).ok) setReview(false) }} /> : <>
       <ul className="tr-ex">
         {s.rows.map(r => r.fixed
-          ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}</span></li>
+          ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}{r.nextFixed && <small>Next time: {r.nextFixed.text}</small>}</span></li>
           : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} busy={busy} send={send} />)}
       </ul>
       <div className="tr-actions">
@@ -196,7 +200,7 @@ function Exercise({ r, busy, send }: { r: Row; busy: boolean; send: (b: Record<s
         <b>{r.name}</b>
         <span className={full ? 'ok' : ''}>{r.logged.length ? `${r.logged.length} of ${r.sets} sets` : plan}</span>
       </button>
-      {r.next && full && <p className={`tr-next ${r.next.word.toLowerCase()}`}>{word[r.next.word]}: {r.sets} x {r.next.reps}{r.weighted ? `, ${kgText(r.next.kg)}` : ''}</p>}
+      {r.next && full && <p className={`tr-next ${r.next.word.toLowerCase()}`}>{word[r.next.word]}: {r.sets} x {r.next.reps}{r.weighted ? `, ${kgText(r.next.kg)}` : ''}{r.next.why && <small>Because {r.next.why}</small>}</p>}
       {open && (
         <div className="tr-log">
           <p className="tr-fine">
@@ -238,7 +242,7 @@ function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSav
       e.preventDefault()
       onSave({ op: 'finish', sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, did: Object.fromEntries(others.map(r => [r.name, skip[r.name] ? '' : did[r.name].trim() || r.fixed])) })
     }}>
-      <p className="tr-note">Change anything that was different, then say how each one felt.{lifts.length > 0 && ' For lifts, easy moves you up sooner and hard keeps the weight where it is.'}</p>
+      <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>
       {lifts.map(r => {
         const list = sets[r.name]
         return (
@@ -341,6 +345,40 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
         </div>
       )}
       <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{!crew && ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
+    </section>
+  )
+}
+
+// -------------------------------------------------------------- results
+// What the latest workouts mean for the next ones. Worked out again after every save.
+function ResultsCard({ board, days }: { board: Board; days: number }) {
+  const [all, setAll] = useState(false)
+  const r = board.review
+  const n = (w: string) => r.items.filter(x => x.word === w).length
+  const ARROW = { Up: '↑', Same: '=', Down: '↓' }
+  return (
+    <section className="tr-card">
+      <div className="tr-title"><h2>Your results</h2><span>Last 7 days</span></div>
+      <p className="tr-note">
+        {r.workouts} of {days} workouts done{r.hard > 0 && `, ${r.hard} felt hard`}{r.easy > 0 && `, ${r.easy} felt easy`}.
+        {r.protein && ` Protein on target ${r.protein.hit} of ${r.protein.of} ${r.protein.of === 1 ? 'day' : 'days'}.`}
+        {r.easier && ' Your last 3 workouts felt hard, so your next lifting day has one set less.'}
+      </p>
+      {r.items.length === 0
+        ? <p className="tr-fine">Save a workout and say how it felt. Your next targets will show here.</p>
+        : <>
+          <p className="tr-note"><b>Next time:</b> {[[n('Up'), 'going up'], [n('Same'), 'staying'], [n('Down'), 'lighter']].filter(x => x[0]).map(x => x.join(' ')).join(', ')}</p>
+          <ul className="tr-res">
+            {(all ? r.items : r.items.slice(0, 5)).map(x => (
+              <li key={x.name + x.date}>
+                <i className={`w-${x.word.toLowerCase()}`} aria-label={{ Up: 'Going up', Same: 'Staying', Down: 'Lighter' }[x.word]}>{ARROW[x.word]}</i>
+                <div><b>{x.name}</b><span>{x.word === 'Same' && x.was === x.next ? `Stay at ${x.next}` : `${x.was} → ${x.next}`}</span><span>Because {x.why}</span></div>
+              </li>
+            ))}
+          </ul>
+          {r.items.length > 5 && <button className="tr-link" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${r.items.length}`}</button>}
+        </>}
+      <p className="tr-fine">Updates by itself each time you save a workout. “Go easy” days don&apos;t count against you.</p>
     </section>
   )
 }
