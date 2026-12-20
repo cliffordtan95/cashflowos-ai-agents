@@ -3,6 +3,7 @@ import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
 import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
 
@@ -42,7 +43,7 @@ export default async function Trainer() {
       return { date: x, ...result(w, at, x) }
     })
     board = {
-      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, review: review(p, log, d.date, adj), easier: isStrength(id) && needsEasier(log, d.date),
+      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: review(p, log, d.date, adj), easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p, adj),
       weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },

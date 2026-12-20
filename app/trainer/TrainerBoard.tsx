@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { DayPlan, Effort, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
+import type { Report } from '@/lib/trainer-report'
+
 type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null }
 export type Board = {
@@ -15,6 +17,7 @@ export type Board = {
   past: (Result & { date: string })[]
   partner: string | null
   review: Results
+  reports: Report[]; nextReport: string
   weight: { list: Weigh[]; perWeek: number | null; tune: Tune | null; base: number; goal: Profile['goal']; now: number } | null
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
@@ -62,6 +65,8 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       onForget={profile ? async () => { if ((await send({ op: 'forget' })).ok) setEdit(false) } : null} />
 
   const d = board.day
+  // On top from the last day of the month and for a week after, then further down.
+  const fresh = board.reports[0]?.month === d.date.slice(0, 7) || (Number(d.date.slice(8)) <= 7 && board.reports[0]?.month === monthBefore(d.date))
   const base = { date: d.date, place: board.session.place, session: board.session.id }
   return (
     <div className={crew ? 'tr tr-blue' : 'tr'}>
@@ -80,11 +85,13 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       </header>
       {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
       {error && <div className="banner" role="alert">{error}</div>}
+      {fresh && <ReportCard list={board.reports} crew={crew} />}
       <Today board={board} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       <ResultsCard board={board} days={profile.days} />
+      {!fresh && board.reports.length > 0 && <ReportCard list={board.reports} crew={crew} folded />}
       <Week board={board} busy={busy} send={send} />
     </div>
   )
@@ -351,6 +358,38 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
   )
 }
 
+// --------------------------------------------------------- report card
+const monthBefore = (date: string) => new Date(Date.parse(date.slice(0, 7) + '-01T00:00:00Z') - 1).toISOString().slice(0, 7)
+const monthName = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const GRADE = { A: 'Great', B: 'Good', C: 'Room to grow' }
+function ReportCard({ list, crew, folded }: { list: Report[]; crew: boolean; folded?: boolean }) {
+  const [open, setOpen] = useState(!folded)
+  const [i, setI] = useState(0)
+  const r = list[Math.min(i, list.length - 1)]
+  return (
+    <section className="tr-card tr-report">
+      <div className="tr-title"><h2>{monthName(r.month)} report card</h2>{folded && <button className="tr-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Open'}</button>}</div>
+      {open && <>
+        <p className="tr-big">{r.title}</p>
+        <ul>
+          {r.subjects.map(s => (
+            <li key={s.name}>
+              <i className={`g-${s.grade ?? 'none'}`} aria-label={s.grade ? `Grade ${s.grade}, ${GRADE[s.grade]}` : 'No grade yet'}>{s.grade ?? '–'}</i>
+              <div><b>{s.name}</b><span>{s.text}</span></div>
+            </li>
+          ))}
+        </ul>
+        {r.best.length > 0 && <><h3>Your best moves</h3>{r.best.map(x => <p key={x}>{x}</p>)}</>}
+        <h3>Next month</h3>
+        <p><b>{r.aim}</b></p>
+        {r.tips.map(x => <p key={x}>{x}</p>)}
+        <blockquote><b>{crew ? HER_TRAINER : 'Ginger 🐺'}</b>{r.cheer}</blockquote>
+        {list.length > 1 && <div className="tr-more">{list.map((x, k) => k !== i && <button key={x.month} className="tr-link" onClick={() => setI(k)}>{monthName(x.month)}</button>)}</div>}
+      </>}
+    </section>
+  )
+}
+
 // --------------------------------------------------------------- weight
 // One weigh-in a week is enough. The calories only move on a two-week trend.
 function WeightCard({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
@@ -421,7 +460,7 @@ function ResultsCard({ board, days }: { board: Board; days: number }) {
           </ul>
           {r.items.length > 5 && <button className="tr-link" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${r.items.length}`}</button>}
         </>}
-      <p className="tr-fine">Updates by itself each time you save a workout. “Go easy” days don&apos;t count against you.</p>
+      <p className="tr-fine">Updates by itself each time you save a workout. “Go easy” days don&apos;t count against you. Next report card: {day(board.nextReport)}.</p>
     </section>
   )
 }

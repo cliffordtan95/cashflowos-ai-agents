@@ -100,6 +100,21 @@
 .tr-feel button { flex: 1; min-height: 44px; padding: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; }
 .tr-feel button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 600; }
 .tr-did { padding-top: 6px; }
+.tr-report .tr-title { align-items: center; margin-bottom: 0; }
+.tr-report h3 { font-size: 15px; margin: 16px 0 0; }
+.tr-report p { font-size: 14px; line-height: 1.5; color: var(--ink-soft); margin-top: 6px; }
+.tr-report p b { color: var(--ink); }
+.tr-report .tr-big { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; color: var(--ink); margin-bottom: 8px; }
+.tr-report li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.tr-report li i { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-style: normal; font-size: 20px; font-weight: 700; background: var(--paper-2); color: var(--ink-soft); }
+.tr-report li i.g-A { background: #DDF1E6; color: #17784B; }
+.tr-report li i.g-B { background: #DCE9FA; color: #245C8E; }
+.tr-report li i.g-C { background: #FBE9C8; color: #8A5A00; }
+.tr-report li b, .tr-report li span { display: block; }
+.tr-report li b { font-size: 15px; }
+.tr-report li span { font-size: 14px; color: var(--ink-soft); }
+.tr-report blockquote { margin: 16px 0 0; padding: 14px; border-radius: 14px; background: var(--paper-2); font-size: 15px; line-height: 1.5; }
+.tr-report blockquote b { display: block; font-size: 13px; margin-bottom: 2px; }
 .tr-line { display: block; width: 100%; height: 64px; margin-top: 12px; }
 .tr-line polyline { fill: none; stroke: var(--clay); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .tr-line circle { fill: var(--clay); }
