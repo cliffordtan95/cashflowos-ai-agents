@@ -57,6 +57,7 @@ const CREW_HELP = [
   '🏠 <b>Together in Doha</b> — "when are we both in Doha?" · "when is our next full day together?"',
   '🗓️ <b>Schedule</b> — "where am I flying next?" · "where is Clifford on Friday?"',
   '🚐 <b>Pick-up</b> — "pick up 21:30 for Kathmandu" · "when do I report?" · "when should I wake up?"',
+  '🍗 <b>Protein</b> — "protein 40" adds it to your own Trainer page',
   '🤝 <b>Split</b> — "I paid QAR 180 for groceries, split it" · "who owes who?"',
   '🎯 <b>Goals</b> — "add QAR 200 to our Japan trip" · "how are our goals?"',
   '🗺️ <b>Travel map</b> — "add Kyoto to our map, we went in April"',
@@ -238,20 +239,26 @@ async function handleMessage(msg: any): Promise<Response> {
   // `next dev` and prod (waitUntil from @vercel/functions does not).
   if ((msg.photo || msg.document) && /roster/i.test(msg.caption || '')) { after(() => runRosterPipeline(msg).catch(e => console.error('[CFO] roster pipeline threw:', e))); return Response.json({ ok: true }) }
   const crewOnly = !isFullUser(msg.from?.id)
+  // "protein 40" (as a text or a photo's caption) → straight into the sender's own
+  // Trainer. Only in a private chat, so food numbers never show in a group. No AI.
+  const sentAt = Number(msg.date) * 1000 || Date.now()
+  const grams = msg.chat?.type === 'private' ? proteinText(msg.caption || msg.text || '') : null
+  const safely = (p: Promise<string>) => p.catch(e => {
+    console.error('[CFO] food message failed:', e instanceof Error ? e.message : e)
+    return 'I could not save that. Please try again.'
+  })
+  if (grams) {
+    await sendMessage(chatId, await safely(telegramProtein(crewOnly ? 'crew' : 'owner', grams, sentAt)))
+    return Response.json({ ok: true })
+  }
   if ((msg.photo || msg.document) && crewOnly) {
     await sendMessage(chatId, '✈️ I can read rosters for you: send it again with the caption "roster".')
     return Response.json({ ok: true })
   }
-  // Food for the owner's Trainer. Never reaches the paid photo reader or the AI chat.
-  const sentAt = Number(msg.date) * 1000 || Date.now()
-  const grams = crewOnly ? null : proteinText(msg.caption || msg.text || '')
+  // Food photo for the owner's Trainer. Never reaches the paid photo reader.
   const foodFile = msg.photo?.length ? msg.photo[msg.photo.length - 1]?.file_id : /^image\/(jpeg|png)$/.test(msg.document?.mime_type ?? '') ? msg.document.file_id : null
-  if (grams || (foodFile && isFoodCaption(msg.caption || ''))) {
-    const reply = await (grams ? telegramProtein(grams, sentAt) : queueFoodPhoto(foodFile, msg.caption, sentAt)).catch(e => {
-      console.error('[CFO] food message failed:', e instanceof Error ? e.message : e)
-      return 'I could not save that. Please try again.'
-    })
-    await sendMessage(chatId, reply)
+  if (foodFile && isFoodCaption(msg.caption || '')) {
+    await sendMessage(chatId, await safely(queueFoodPhoto(foodFile, msg.caption, sentAt)))
     return Response.json({ ok: true })
   }
   if (msg.photo || msg.document) {

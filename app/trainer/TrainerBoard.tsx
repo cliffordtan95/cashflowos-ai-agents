@@ -344,7 +344,7 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
           </div>
         </div>
       )}
-      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{!crew && ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
+      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{crew ? ' Know the amount? Send Ginger “protein 40” on Telegram.' : ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
     </section>
   )
 }

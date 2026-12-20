@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { supabase } from '@/lib/supabase'
 import { downloadFileBytes, getFilePath } from '@/lib/telegram'
-import { addOwnerFood } from '@/lib/trainer'
+import { addFood } from '@/lib/trainer'
 
 const waiting = () => supabase.from('records').select('id,meta').eq('category', 'trainer').eq('status', 'waiting').eq('meta->>photoFor', 'owner').order('id').limit(10)
 // Taking the row away first means a photo can never be counted twice.
@@ -45,7 +45,7 @@ async function add(src: string) {
     const name = String(a.name ?? '').replace(/[<>&]/g, '').trim().slice(0, 60)
     if (!name) { console.log('One photo had no food in it'); continue }
     const f = { p: n(a.p, 200), kcal: n(a.kcal, 3000), c: n(a.c, 400), f: n(a.f, 200) }
-    const total = await addOwnerFood(meta.date, f)
+    const total = await addFood('owner', meta.date, f)
     if (!total) { // put it back for the next run
       await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta })
       throw new Error('could not save the food')

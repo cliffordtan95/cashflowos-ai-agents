@@ -145,9 +145,9 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   }
 }
 
-// 📷 Food sent to Ginger on Telegram (owner only, no API credit).
-//   "protein 40"            → added right away
-//   photo, caption "food"   → waits in a private row until the Mac's refresh task
+// 📷 Food sent to Ginger on Telegram (no API credit).
+//   "protein 40"            → added right away, each person to their own page
+//   photo, caption "food"   → owner only: waits in a private row until the Mac's refresh task
 //                             reads it with the owner's Claude plan (scripts/food-photos.ts)
 // Waiting rows have meta.photoFor and no meta.role, so getTrainer() never picks one up.
 export const proteinText = (s: string): { p: number; kcal: number } | null => {
@@ -156,27 +156,27 @@ export const proteinText = (s: string): { p: number; kcal: number } | null => {
 }
 export const isFoodCaption = (s: string) => /^\/?(food|meal)\b/i.test(s.trim())
 
-async function ownerDay(at: number): Promise<{ t: Trainer; date: string } | null> {
-  const t = await getTrainer('owner')
+async function dayOf(role: Role, at: number): Promise<{ t: Trainer; date: string } | null> {
+  const t = await getTrainer(role)
   if (!t?.profile || t.profile.careful) return null
   const rows = await getRecords()
-  const me = rosterPeople(rows).find(x => !x.role)?.person ?? ''
-  return { t, date: schedule(rows, me, t.profile, t.log, at, 1).today } // his date where he is
+  const me = rosterPeople(rows).find(x => (role === 'crew') === !!x.role)?.person ?? ''
+  return { t, date: schedule(rows, me, t.profile, t.log, at, 1).today } // the date where they are
 }
 const NO_SETUP = 'Open Trainer in the Ginger app and fill in your details first, then I can count your food.'
 
-export async function addOwnerFood(date: string, f: Eaten): Promise<DayLog['food'] | null> {
-  const r = await trainerWrite('owner', { op: 'food', date, ...f })
-  return r.ok ? (await getTrainer('owner'))?.log[date]?.food ?? null : null
+export async function addFood(role: Role, date: string, f: Eaten): Promise<DayLog['food'] | null> {
+  const r = await trainerWrite(role, { op: 'food', date, ...f })
+  return r.ok ? (await getTrainer(role))?.log[date]?.food ?? null : null
 }
-export async function telegramProtein(f: { p: number; kcal: number }, at: number): Promise<string> {
-  const d = await ownerDay(at)
+export async function telegramProtein(role: Role, f: { p: number; kcal: number }, at: number): Promise<string> {
+  const d = await dayOf(role, at)
   if (!d) return NO_SETUP
-  const total = await addOwnerFood(d.date, { ...f, c: 0, f: 0 })
+  const total = await addFood(role, d.date, { ...f, c: 0, f: 0 })
   return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}. Today: ${total.p} of ${targets(d.t.profile!)!.protein} g.` : 'I could not save that. Please try again.'
 }
 export async function queueFoodPhoto(fileId: string, caption: string, at: number): Promise<string> {
-  const d = await ownerDay(at)
+  const d = await dayOf('owner', at)
   if (!d) return NO_SETUP
   const note = caption.trim().replace(/^\/?(food|meal)\b[\s:,-]*/i, '').replace(/[<>]/g, '').slice(0, 200)
   const { error } = await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta: { photoFor: 'owner', file: fileId, note, date: d.date } })
