@@ -75,7 +75,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
       {error && <div className="banner" role="alert">{error}</div>}
       <Today board={board} />
-      <Workout board={board} busy={busy} send={b => send({ ...base, ...b })} />
+      <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       <Week board={board} />
     </div>
@@ -143,7 +143,7 @@ function startOf(d: DayPlan): number {
 }
 
 // -------------------------------------------------------------- workout
-function Workout({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const s = board.session
   const rest = s.id === 'R'
   return (
@@ -152,7 +152,13 @@ function Workout({ board, busy, send }: { board: Board; busy: boolean; send: (b:
         <h2>{s.name}</h2>
         <span>{s.strength ? PLACE[s.place] : ''}</span>
       </div>
-      {board.tired && !rest && <p className="tr-note">Lighter today: fewer sets, same weight. It won&apos;t count against your progress.</p>}
+      {crew && !rest && !board.done && (
+        <label className="tr-check tr-gentle">
+          <input type="checkbox" checked={board.tired} disabled={busy} onChange={e => send({ op: 'tired', on: e.target.checked })} />
+          <span><b>Go gentle with me</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Tick this for an easier workout today.'}</span>
+        </label>
+      )}
+      {!crew && board.tired && !rest && <p className="tr-note">Lighter today: fewer sets, same weight. It won&apos;t count against your progress.</p>}
       <ul className="tr-ex">
         {s.rows.map(r => r.fixed
           ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.fixed}</span></li>
@@ -160,7 +166,7 @@ function Workout({ board, busy, send }: { board: Board; busy: boolean; send: (b:
       </ul>
       <div className="tr-actions">
         <button className={`btn ${board.done ? 'ghost' : ''}`} disabled={busy} onClick={() => send({ op: 'done', done: !board.done })}>{board.done ? 'Undo done' : 'Workout done'}</button>
-        {!rest && !board.done && <button className="btn ghost" aria-pressed={board.tired} disabled={busy} onClick={() => send({ op: 'tired', on: !board.tired })}>{board.tired ? 'Back to normal' : 'Slept badly'}</button>}
+        {!crew && !rest && !board.done && <button className="btn ghost" aria-pressed={board.tired} disabled={busy} onClick={() => send({ op: 'tired', on: !board.tired })}>{board.tired ? 'Back to normal' : 'Slept badly'}</button>}
       </div>
       <p className="tr-fine">Stop if something hurts. Skipped a day? Do nothing, the workout moves to your next gym day.</p>
     </section>
@@ -321,10 +327,11 @@ function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }:
         <Pick label="Training days a week" value={f.days} set={set('days')} options={[['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]} />
         <Pick label="At home I train with" value={f.home} set={set('home')} options={[['gym', 'A gym'], ['dumbbells', 'Dumbbells'], ['body', 'Body weight']]} />
         <Pick label="On layovers" value={f.away} set={set('away')} options={[['gym', 'Full gym'], ['dumbbells', 'Hotel dumbbells'], ['body', 'In my room']]} />
-        <label className="tr-check">
+        {/* Hers is a daily tick on the workout instead (only shown here if it was ever saved, so it can be unticked). */}
+        {(!crew || profile?.careful) && <label className="tr-check">
           <input type="checkbox" checked={careful} onChange={e => setCareful(e.target.checked)} />
           <span><b>Go gentle with me</b>Tick this if you&apos;re pregnant or breastfeeding, have an injury or health condition, or food tracking isn&apos;t good for you. You get easy sessions and no food numbers. Check with your doctor before training harder.</span>
-        </label>
+        </label>}
       </div>
       {error && <div className="banner" role="alert">{error}</div>}
       <div className="tr-actions">

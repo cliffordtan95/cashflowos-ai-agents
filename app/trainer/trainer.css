@@ -107,3 +107,4 @@ body:has(.tr-blue) {
 .tr-blue .tr-check b { color: var(--peach-ink); }
 .tr-blue .tr-check input { accent-color: #C4552F; }
 .tr .tr-who { display: inline-block; background: #FFEDE5; color: #8F3A1B; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
+.tr .tr-gentle { margin: 4px 0 10px; }
