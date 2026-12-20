@@ -25,9 +25,9 @@ async function main() {
   if (!t?.profile) throw new Error('The Trainer setup is not filled in yet')
   const { profile: p, log, start } = t
   const rows = await getRecords()
-  const me = rosterPeople(rows).find(x => !x.role)?.person ?? ''
+  const people = rosterPeople(rows), me = people.find(x => !x.role)?.person ?? '', other = people.find(x => x.role)?.person
   const now = Date.now()
-  const s = schedule(rows, me, p, log, now, 8)
+  const s = schedule(rows, me, p, log, now, 8, other)
   const ids = sessionIds(p, s.days, log, start)
   const goal = targets(p)
 

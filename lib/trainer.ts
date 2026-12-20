@@ -1,7 +1,9 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
-import { readProfile, sessionRows, isStrength, targets, type Profile, type Log, type DayLog, type SetLog, type Place, type Start, type Food as Eaten } from '@/lib/trainer-plan'
+import { getRecords } from '@/lib/records'
+import { rosterPeople } from '@/lib/layover-weather'
+import { readProfile, schedule, sessionRows, isStrength, targets, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -52,6 +54,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   if (b?.op === 'forget') {
     if (!t) return { ok: true }
     const { error } = await supabase.from('records').delete().eq('id', t.id).eq('category', 'trainer')
+    await supabase.from('records').delete().eq('category', 'trainer').eq('meta->>photoFor', role) // food photos still waiting
     return error ? FAIL : { ok: true }
   }
   if (!t?.profile) return { ok: false, message: 'Please fill in the setup first.' }
@@ -75,6 +78,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       const one: SetLog = [row.weighted ? Math.round(num(b.kg, 0, 400) * 100) / 100 : 0, reps]
       day.sets = { ...day.sets, [row.name]: [...sets, one] }
       day.w = id
+      day.place = place
       return put()
     }
     case 'unset': {
@@ -86,9 +90,30 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       return put()
     }
     case 'done':
-      if (b.done) { if (!id) return { ok: false, message: 'Unknown workout.' }; day.done = true; day.w = id }
+      if (b.done) { if (!id) return { ok: false, message: 'Unknown workout.' }; day.done = true; day.w = id; day.place = place }
       else { delete day.done; if (!Object.keys(day.sets ?? {}).length) delete day.w }
       return put()
+    case 'finish': { // the end-of-workout form: everything really done, replacing what was logged
+      if (!id) return { ok: false, message: 'Unknown workout.' }
+      const effort = (v: unknown): Effort | undefined => (v === 'easy' || v === 'hard' ? v : undefined)
+      const rows = sessionRows(p, id, place, t.log, b.date, t.start).filter(r => !r.fixed)
+      const sets = { ...day.sets }, felt: Record<string, Effort> = {}
+      for (const r of rows) {
+        const given = Array.isArray(b.sets?.[r.name]) ? b.sets[r.name].slice(0, 8) : []
+        const list = given.map((s: any): SetLog => [r.weighted ? Math.round(num(s?.[0], 0, 400) * 100) / 100 : 0, Math.round(num(s?.[1], 0, 100))]).filter((s: SetLog) => s[1] > 0)
+        if (list.length) sets[r.name] = list
+        else delete sets[r.name]
+        const e = effort(b.effort?.[r.name])
+        if (e && list.length) felt[r.name] = e
+      }
+      day.sets = sets
+      day.effort = felt
+      const feel = effort(b.feel), mins = Math.round(num(b.mins, 0, 300))
+      if (feel) day.feel = feel; else delete day.feel
+      if (mins) day.mins = mins; else delete day.mins
+      day.done = true; day.w = id; day.place = place
+      return put()
+    }
     case 'tired':
       if (b.on) day.tired = true
       else delete day.tired
@@ -114,8 +139,46 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   }
 }
 
+// 📷 Food sent to Ginger on Telegram (owner only, no API credit).
+//   "protein 40"            → added right away
+//   photo, caption "food"   → waits in a private row until the Mac's refresh task
+//                             reads it with the owner's Claude plan (scripts/food-photos.ts)
+// Waiting rows have meta.photoFor and no meta.role, so getTrainer() never picks one up.
+export const proteinText = (s: string): { p: number; kcal: number } | null => {
+  const m = s.trim().match(/^protein\s*\+?\s*(\d{1,3})\s*g?(?:[\s,]+(\d{2,4})\s*k?cal)?$/i)
+  return m ? { p: Number(m[1]), kcal: Number(m[2] ?? 0) } : null
+}
+export const isFoodCaption = (s: string) => /^\/?(food|meal)\b/i.test(s.trim())
+
+async function ownerDay(at: number): Promise<{ t: Trainer; date: string } | null> {
+  const t = await getTrainer('owner')
+  if (!t?.profile || t.profile.careful) return null
+  const rows = await getRecords()
+  const me = rosterPeople(rows).find(x => !x.role)?.person ?? ''
+  return { t, date: schedule(rows, me, t.profile, t.log, at, 1).today } // his date where he is
+}
+const NO_SETUP = 'Open Trainer in the Ginger app and fill in your details first, then I can count your food.'
+
+export async function addOwnerFood(date: string, f: Eaten): Promise<DayLog['food'] | null> {
+  const r = await trainerWrite('owner', { op: 'food', date, ...f })
+  return r.ok ? (await getTrainer('owner'))?.log[date]?.food ?? null : null
+}
+export async function telegramProtein(f: { p: number; kcal: number }, at: number): Promise<string> {
+  const d = await ownerDay(at)
+  if (!d) return NO_SETUP
+  const total = await addOwnerFood(d.date, { ...f, c: 0, f: 0 })
+  return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}. Today: ${total.p} of ${targets(d.t.profile!)!.protein} g.` : 'I could not save that. Please try again.'
+}
+export async function queueFoodPhoto(fileId: string, caption: string, at: number): Promise<string> {
+  const d = await ownerDay(at)
+  if (!d) return NO_SETUP
+  const note = caption.trim().replace(/^\/?(food|meal)\b[\s:,-]*/i, '').replace(/[<>]/g, '').slice(0, 200)
+  const { error } = await supabase.from('records').insert({ title: 'Food photo (private)', category: 'trainer', status: 'waiting', amount: 0, meta: { photoFor: 'owner', file: fileId, note, date: d.date } })
+  return error ? 'I could not save that photo. Please send it again.'
+    : '📷 Got your food photo. I’ll count it at the next refresh on your Mac (about 9am, 1pm, 5pm or 9pm) and tell you here. Free, no API credit.\n\nIn a hurry? Send “protein 40” instead.'
+}
+
 export type Food = { name: string; p: number; kcal: number; c: number; f: number; tip: string }
-// A JPEG data URL in, an ESTIMATE out. Nothing is saved until the person taps Add.
 // 📸 Food photos sent to a Claude chat (free: no API credit). The chat keeps a running
 // total per day; only what is new since the last import is added, so running this
 // twice never counts a meal twice. Used by scripts/widget-sync.ts, never by a page.
@@ -142,6 +205,7 @@ export async function importChatFood(role: Role, totals: Record<string, Partial<
   return changed
 }
 
+// A JPEG data URL in, an ESTIMATE out. Nothing is saved until the person taps Add.
 async function readFood(dataUrl: string, note: string, goal: number): Promise<Food | null> {
   const key = process.env.ANTHROPIC_API_KEY?.trim()
   const m = dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)

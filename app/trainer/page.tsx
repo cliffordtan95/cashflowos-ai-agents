@@ -2,11 +2,19 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { schedule, sessionIds, sessionName, sessionRows, targets, isStrength } from '@/lib/trainer-plan'
+import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, type DayLog, type Effort } from '@/lib/trainer-plan'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
 
 export const dynamic = 'force-dynamic'
+
+// How a finished workout felt: cardio has one answer, strength the most common one.
+function feelOf(d: DayLog): Effort | null {
+  if (d.feel) return d.feel
+  const all = Object.values(d.effort ?? {}), hard = all.filter(x => x === 'hard').length, easy = all.length - hard
+  const half = Object.keys(d.sets ?? {}).length / 2
+  return hard > 0 && hard >= half ? 'hard' : easy > 0 && easy >= half ? 'easy' : null
+}
 
 // 🏋️ Trainer: your own workouts, sleep, coffee and food for today, planned
 // around your roster and pick-ups. Each login sees only its own page.
@@ -15,6 +23,7 @@ export default async function Trainer() {
   const rows = await getRecords()
   const people = rosterPeople(rows)
   const me = (role === 'crew' ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null
+  const other = (role === 'crew' ? people.find(p => !p.role) : people.find(p => p.role))?.person ?? null
   let mine: Awaited<ReturnType<typeof getTrainer>> = null
   try {
     mine = await getTrainer(role)
@@ -27,19 +36,25 @@ export default async function Trainer() {
   let board: Board | null = null
   if (p) {
     const log = mine!.log
-    const s = schedule(rows, me ?? '', p, log, now, 7)
+    const s = schedule(rows, me ?? '', p, log, now, 7, other)
     const ids = sessionIds(p, s.days, log, mine!.start)
     const d = s.days[0]
     const id = ids[d.date]
     const place = d.home ? p.home : p.away
     const day = log[d.date] ?? {}
+    const result = (w: string, at: typeof place, date: string) => ({ id: w, name: sessionName(p, w), place: at, strength: isStrength(w), rows: sessionRows(p, w, at, log, date, mine!.start), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null })
     const recent = Object.keys(log).filter(x => log[x].done).sort().reverse().slice(0, 5)
+    // Finished workouts from the last two days can still be corrected.
+    const past = [1, 2].map(n => addDays(d.date, -n)).filter(x => log[x]?.done && log[x].w && log[x].w !== 'R').map(x => {
+      const w = log[x].w!, at = log[x].place ?? p.home
+      return { date: x, ...result(w, at, x) }
+    })
     board = {
-      now, day: d, session: { id, name: sessionName(p, id), place, strength: isStrength(id), rows: sessionRows(p, id, place, log, d.date, mine!.start) },
+      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other,
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p),
-      week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
-      recent: recent.map(x => ({ date: x, name: sessionName(p, log[x].w ?? 'R'), protein: log[x].food?.p ?? null })),
+      week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
+      recent: recent.map(x => ({ date: x, name: sessionName(p, log[x].w ?? 'R'), feel: feelOf(log[x]) })),
       rosterEnd: s.rosterEnd, hasRoster: !!me && !!s.rosterEnd,
     }
   }

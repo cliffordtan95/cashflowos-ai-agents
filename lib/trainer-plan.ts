@@ -114,7 +114,10 @@ export const sessionName = (p: Profile, id: string) => (program(p)[id] ?? OTHER[
 export type SetLog = [number, number] // [kg, reps]
 export type Food = { p: number; kcal: number; c: number; f: number }
 // chat: how much of `food` came from photos sent to a Claude chat (importChatFood).
-export type DayLog = { w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
+export type Effort = 'easy' | 'hard' // not set = about right
+// effort: per exercise, from the end-of-workout form. feel + mins: the same for cardio
+// and gentle sessions. place: where it was done, so it can still be edited later.
+export type DayLog = { effort?: Record<string, Effort>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
 export type Log = Record<string, DayLog>
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
@@ -122,19 +125,25 @@ export type Start = { after?: string; weights?: Record<string, SetLog> }
 export type Next = { word: 'Up' | 'Same' | 'Down'; kg: number; reps: number }
 
 // What to do next time, from one day's sets, judged on the heaviest weight.
-export function nextOf(ex: Ex, sets: SetLog[]): Next {
+// Easy moves you up as soon as the fewest reps are reached. Hard never moves you up.
+export function nextOf(ex: Ex, sets: SetLog[], effort?: Effort): Next {
   const heavy = Math.max(...sets.map(s => s[0]))
   const at = sets.filter(s => s[0] === heavy).map(s => s[1])
   const least = Math.min(...at)
   const enough = at.length >= Math.min(ex.sets, 3)
   const say = (word: Next['word'], kg: number, reps: number): Next => ({ word, kg: Math.round(kg * 100) / 100, reps })
+  if (effort === 'easy' && enough && least >= ex.low) return ex.step ? say('Up', heavy + ex.step, ex.low) : say('Up', 0, Math.min(50, least + 3))
+  if (effort === 'hard') {
+    if (ex.step && least < ex.low && heavy > ex.step) return say('Down', heavy - ex.step, ex.low)
+    return say('Same', ex.step ? heavy : 0, Math.max(ex.low, ex.step ? Math.min(ex.top, least) : least))
+  }
   if (!ex.step) return enough && least >= ex.top ? say('Up', 0, Math.min(50, least + 2)) : say('Same', 0, Math.max(ex.low, least + (enough ? 1 : 0)))
   if (enough && least >= ex.top) return say('Up', heavy + ex.step, ex.low)
   if (least <= ex.low - 3 && heavy > ex.step) return say('Down', heavy - ex.step, ex.low)
   return say('Same', heavy, Math.max(ex.low, Math.min(ex.top, least + (enough ? 1 : 0))))
 }
 
-export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null }
+export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null }
 
 export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string, start?: Start): Row[] {
   const today = log[date] ?? {}
@@ -147,11 +156,12 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     const before = Object.keys(log).filter(d => d < date && !log[d].tired && log[d].sets?.[x.name]?.length).sort().pop()
     const last = before ? log[before].sets![x.name] : null
     const known = last ? null : start?.weights?.[`${place}:${x.name}`]
-    const goal: Next | null = last ? nextOf(x, last) : known ? { word: 'Same', kg: known[0], reps: known[1] } : null
+    const goal: Next | null = last ? nextOf(x, last, log[before!].effort?.[x.name]) : known ? { word: 'Same', kg: known[0], reps: known[1] } : null
     return {
       name: x.name, fixed: x.fixed, sets: today.tired && x.sets ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
-      logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextOf(x, logged)) : null,
+      logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextOf(x, logged, today.effort?.[x.name])) : null,
+      effort: today.effort?.[x.name] ?? null,
     }
   }
 }
@@ -178,7 +188,7 @@ export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; e
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
-  sleeps: (Block & { tz: string; city: string })[]; gym: number | null; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
+  sleeps: (Block & { tz: string; city: string })[]; gym: number | null; together: boolean; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
   blocks: Block[]; standby: string | null
 }
 
@@ -251,20 +261,72 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
   return out.sort((a, b) => a.start - b.start)
 }
 
-export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
+// Standby duties from one person's rosters: start times, and a label to show.
+function standbyOf(rosters: Rec[]) {
+  const starts = new Map<string, number>(), codes = new Map<string, string>()
+  for (const r of rosters) for (const sb of r.meta.standby ?? []) {
+    codes.set(sb.date, `Standby${sb.start ? ` ${sb.start}` : ''}${sb.end ? `–${sb.end}` : ''}`)
+    if (/^\d{2}:\d{2}$/.test(sb.start ?? '')) starts.set(sb.date, dohaMs(`${sb.date}T${sb.start}`))
+  }
+  return { starts, codes }
+}
+
+type SegSleep = Block & { seg: Seg }
+// The earliest and latest good START for an hour of gym in one stay on one day:
+// 2h after waking, well before the next sleep and the pick-up. null = no room.
+function gymWindow(seg: Seg, sleeps: SegSleep[], date: string): [number, number] | null {
+  const d0 = atLocal(date, 0, seg.tz)
+  const asleep = sleeps.filter(b => b.seg === seg)
+  const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
+  const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
+  const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
+  const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
+  return hi >= lo ? [lo, hi] : null
+}
+// The slot itself: 10:30 if it fits, else as close as the window allows.
+// late: today's slot has gone by and is not done yet, so move it later if there is room.
+const slotIn = ([lo, hi]: [number, number], d0: number, late: number) =>
+  Math.round(Math.min(hi, Math.max(lo, d0 + 10.5 * HOUR, late > hi ? 0 : late)) / (15 * MIN)) * 15 * MIN
+
+const landedOn = (s: Seg, date: string) => {
+  const d0 = atLocal(date, 0, s.tz)
+  return s.arrived !== null && (localDate(s.arrived, s.tz) === date || (s.longFlight && s.start > d0 - 3 * HOUR && s.start < d0 + DAY))
+}
+
+// partner: the other person's name. On days you are both home in Doha and both
+// rosters leave room, the gym time is one that suits both. It uses their ROSTER
+// only (which you both see anyway), never their private Trainer details.
+export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
   const from = now - 3 * DAY, to = now + (days + 2) * DAY
   const segs = segments(rows, person, from, to)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
   const rosterEnd = rosters.map(r => String(r.meta.end ?? '')).sort().pop() || null
-  const standby = new Map<string, number>(), codes = new Map<string, string>()
-  for (const r of rosters) for (const sb of r.meta.standby ?? []) {
-    codes.set(sb.date, `Standby${sb.start ? ` ${sb.start}` : ''}${sb.end ? `–${sb.end}` : ''}`)
-    if (/^\d{2}:\d{2}$/.test(sb.start ?? '')) standby.set(sb.date, dohaMs(`${sb.date}T${sb.start}`))
-  }
-  const sleeps = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
+  const { starts: standby, codes } = standbyOf(rosters)
+  const sleeps: SegSleep[] = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
   const here = segs.find(s => s.start <= now && s.end > now) ?? segs.find(s => s.start > now) ?? segs[segs.length - 1]
   const tz = here?.tz ?? DOHA
   const today = localDate(now, tz)
+
+  // Days both can train at the same time. Worked out the same way from either side,
+  // so both pages show the same time. Only inside both saved rosters.
+  const theirs = partner ? rows.filter(r => r.category === 'roster' && r.meta?.person === partner) : []
+  const theirSegs = theirs.length ? segments(rows, partner!, from, to) : []
+  const theirStandby = standbyOf(theirs).starts
+  const theirSleeps: SegSleep[] = theirSegs.flatMap(s => sleepsOf(s, theirStandby).map(b => ({ ...b, seg: s })))
+  const covered = (list: Rec[], d: string) => list.some(r => String(r.meta.start ?? '') <= d && String(r.meta.end ?? '') >= d)
+  const homeWindows = (list: Seg[], naps: SegSleep[], d: string) =>
+    list.filter(s => s.home && s.end > atLocal(d, 0, DOHA) && s.start < atLocal(d, 24, DOHA) && !(s.longFlight && landedOn(s, d)))
+      .flatMap(s => { const w = gymWindow(s, naps, d); return w ? [w] : [] })
+  const shared = new Map<string, number>()
+  for (let i = 0; theirs.length && i < days + 6; i++) {
+    const d = addDays(today, i)
+    if (!covered(rosters, d) || !covered(theirs, d)) continue
+    const both = homeWindows(segs, sleeps, d).flatMap(a => homeWindows(theirSegs, theirSleeps, d).map((b): [number, number] => [Math.max(a[0], b[0]), Math.min(a[1], b[1])])).filter(w => w[1] >= w[0])
+    if (!both.length) continue
+    const late = i === 0 && !log[d]?.done ? now + 30 * MIN : 0
+    const slot = slotIn(both[0], atLocal(d, 0, DOHA), late)
+    if (!late || slot >= now - HOUR) shared.set(d, slot)
+  }
 
   // Strength days already done in the 6 days before a date (real log, then the plan).
   const planned: Record<string, string> = {}
@@ -281,33 +343,36 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
     const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
 
-    // Gym: an hour, 2h after waking, away from the next sleep and the pick-up.
-    let gym: number | null = null
+    let gym: number | null = null, together = false
     if (inDay) {
-      const asleep = sleeps.filter(b => b.seg === seg)
-      const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
-      const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
-      const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
-      const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
-      // Today's slot already gone and not done yet: move it later if the day still has room.
-      const late = i === 0 && !log[date]?.done ? now + 30 * MIN : 0
-      if (hi >= lo) gym = Math.round(Math.min(hi, Math.max(lo, d0 + 10.5 * HOUR, late > hi ? 0 : late)) / (15 * MIN)) * 15 * MIN
+      const w = gymWindow(seg, sleeps, date)
+      if (w) gym = slotIn(w, d0, i === 0 && !log[date]?.done ? now + 30 * MIN : 0)
+      const both = seg.home ? shared.get(date) : undefined
+      if (w && both !== undefined && both >= w[0] - 8 * MIN && both <= w[1] + 8 * MIN) { gym = both; together = true }
       const want = seg.home ? p.home : p.away
-      if (gym !== null && want !== 'body' && localHour(gym, z) < 7) gym = null
+      if (gym !== null && want !== 'body' && localHour(gym, z) < 7) { gym = null; together = false }
     }
-    const landedToday = seg.arrived !== null && localDate(seg.arrived, z) === date || (seg.arrived !== null && seg.longFlight && seg.start > d0 - 3 * HOUR && seg.start < d1)
+    const landedToday = landedOn(seg, date)
     const nightOut = sleeps.some(b => b.seg === seg && b.kind === 'early' && b.start >= d0 && b.start < d1 && b.end - b.start > 2.5 * HOUR)
     const recent = Array.from({ length: 6 }, (_, k) => addDays(date, -1 - k))
     const did = (d: string) => (log[d]?.done ? log[d].w : undefined) ?? planned[d]
     const strength = recent.filter(d => isStrength(did(d))).length
     const trained = recent.filter(d => did(d) && did(d) !== 'R').length
+    // Would training today use up the week's sessions before a day you can train together? Then rest today.
+    const count = (from: string, to: string) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (did(d) && did(d) !== 'R') n++; return n }
+    const saveIt = !together && [1, 2, 3, 4, 5, 6].some(k => {
+      const d = addDays(date, k)
+      if (!shared.has(d)) return false
+      const before = count(addDays(d, -6), addDays(date, -1)) + Array.from({ length: k - 1 }, (_, j) => addDays(date, j + 1)).filter(x => shared.has(x)).length
+      return before < p.days && before + 1 >= p.days
+    })
     let kind: DayPlan['kind'] = 'rest'
-    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days) kind = nightOut || strength >= strengthPerWeek(p) ? 'cardio' : 'strength'
+    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = nightOut || strength >= strengthPerWeek(p) ? 'cardio' : 'strength'
     // Full-body sessions need a day in between.
     if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = 'rest'
     if (p.careful && kind === 'strength') kind = 'cardio'
     if (log[date]?.w && !(p.careful && isStrength(log[date].w))) kind = isStrength(log[date].w) ? 'strength' : log[date].w === 'R' ? 'rest' : 'cardio'
-    if (kind === 'rest') gym = null
+    if (kind === 'rest') { gym = null; together = false }
     planned[date] = kind === 'strength' ? 'A' : kind === 'cardio' ? 'W' : 'R'
 
     const leaves = seg.leave !== null && seg.leave >= d0 && seg.leave < d1 + 3 * HOUR ? seg.leave : null
@@ -323,7 +388,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: gym + HOUR }] : [])].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city })), gym, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
   }
   return { today, tz, days: out, rosterEnd }
 }

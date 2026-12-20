@@ -18,6 +18,7 @@ import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-act
 import { SCHEDULED } from '@/agents/registry'
 import { JARVIS, jarvisIdentity, jarvisName } from '@/jarvis/config'
 import { logRun } from '@/lib/runs'; import { runRosterPipeline } from '@/lib/layover-weather'
+import { isFoodCaption, proteinText, queueFoodPhoto, telegramProtein } from '@/lib/trainer'
 import { answerWithTools, threshold } from '@/lib/ginger-answer'
 
 // 🔒 Don't edit — this keeps your robot safe.
@@ -78,7 +79,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024 // ~8 MB — reject bigger BEFORE downloa
 
 // The /start + /help capability card. Mirrors the read tools (bot-tools.ts) and the
 // action tools (bot-actions.ts) so the owner knows what to ask. Telegram HTML.
-const HELP_CARD = JARVIS.personal ? ['🤖 <b>Ginger</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '✈️ <b>Layover weather</b> — send your roster (PDF or photo) with the caption "roster", then ask "weather for my next trip?"', '🚐 <b>Pick-up</b> — "my pick-up is 21:30" · "her pick-up for Kathmandu is 22:00" · "when do I report?"', '🏠 <b>Together in Doha</b> — once both rosters are in, ask "when are we both in Doha?"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent QAR 32 on Grab", "got salary QAR 4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
+const HELP_CARD = JARVIS.personal ? ['🤖 <b>Ginger</b> — your personal money assistant. Ask me anything:', '', '💰 <b>Money</b> — "how much did I spend this month?" · "income this week?" · "who owes me?"', '✅ <b>Bills and reminders</b> — "what is due this week?"', '✈️ <b>Layover weather</b> — send your roster (PDF or photo) with the caption "roster", then ask "weather for my next trip?"', '🚐 <b>Pick-up</b> — "my pick-up is 21:30" · "her pick-up for Kathmandu is 22:00" · "when do I report?"', '🏠 <b>Together in Doha</b> — once both rosters are in, ask "when are we both in Doha?"', '🍗 <b>Food</b> — send a photo with the caption "food", or just "protein 40"', '🚨 <b>Check-in</b> — "what needs my attention today?"', '', 'I can also <b>DO</b> things — "spent QAR 32 on Grab", "got salary QAR 4500", "add task pay credit card on the 25th", or send a receipt photo.', 'Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Bigger money stuff I propose and YOU tap ✅ Approve.'].join(String.fromCharCode(10)) :
   `🤖 <b>${jarvisName()}</b> — I run your business from your records. Ask me anything:\n\n` +
   `💰 <b>Money</b> — "cash in this week?" · "who owes me?" · "overdue invoices?"\n` +
   `🏞️ <b>Pipeline</b> — "open leads?" · "pipeline value?" · "pending vs won?"\n` +
@@ -239,6 +240,18 @@ async function handleMessage(msg: any): Promise<Response> {
   const crewOnly = !isFullUser(msg.from?.id)
   if ((msg.photo || msg.document) && crewOnly) {
     await sendMessage(chatId, '✈️ I can read rosters for you: send it again with the caption "roster".')
+    return Response.json({ ok: true })
+  }
+  // Food for the owner's Trainer. Never reaches the paid photo reader or the AI chat.
+  const sentAt = Number(msg.date) * 1000 || Date.now()
+  const grams = crewOnly ? null : proteinText(msg.caption || msg.text || '')
+  const foodFile = msg.photo?.length ? msg.photo[msg.photo.length - 1]?.file_id : /^image\/(jpeg|png)$/.test(msg.document?.mime_type ?? '') ? msg.document.file_id : null
+  if (grams || (foodFile && isFoodCaption(msg.caption || ''))) {
+    const reply = await (grams ? telegramProtein(grams, sentAt) : queueFoodPhoto(foodFile, msg.caption, sentAt)).catch(e => {
+      console.error('[CFO] food message failed:', e instanceof Error ? e.message : e)
+      return 'I could not save that. Please try again.'
+    })
+    await sendMessage(chatId, reply)
     return Response.json({ ok: true })
   }
   if (msg.photo || msg.document) {

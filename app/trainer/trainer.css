@@ -86,6 +86,21 @@
 @media (max-width: 420px) { .tr-week li { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); } .tr-week .sl { grid-column: 1 / -1; } .tr-week .sl span { display: inline-block; margin-right: 14px; } }
 @media (prefers-reduced-motion: reduce) { .tr-row span::after { transition: none; } }
 
+.tr-today .tr-note b { color: inherit; }
+.tr .tr-fix { display: flex; margin-top: 10px; text-align: left; }
+.tr-review fieldset { border: 0; border-top: 1px solid var(--line); margin: 14px 0 0; padding: 14px 0 0; min-width: 0; }
+.tr-review legend { float: left; width: 100%; padding: 0; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; }
+.tr-review legend span { font-size: 13px; font-weight: 400; color: var(--dim); }
+.tr-review legend + * { clear: both; }
+.tr-set { display: flex; align-items: center; gap: 10px; padding-top: 8px; font-size: 14px; color: var(--ink-soft); }
+.tr-set > span:first-child { width: 14px; font-variant-numeric: tabular-nums; }
+.tr .tr-set input:not([type=checkbox]):not([hidden]) { width: 84px; margin: 0; text-align: center; }
+.tr-more { display: flex; gap: 18px; margin: 4px 0; }
+.tr-feel { display: flex; gap: 8px; }
+.tr-feel button { flex: 1; min-height: 44px; padding: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; }
+.tr-feel button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 600; }
+.tr-review fieldset .tr-inputs { margin: 0 0 12px; }
+
 /* 🩵 Chiung-Yi's page: baby blue with peach. Only while her Trainer page is open
    (body:has) are the page ground and menu bar tinted too. */
 body:has(.tr-blue) {
@@ -93,7 +108,7 @@ body:has(.tr-blue) {
   --line: #D3E6F5; --line-2: #BEDAEF; --clay: #2F6FA8; --clay-deep: #245C8E;
 }
 .tr-blue { --baby: #A9D6F5; --peach: #FF9E7A; --peach-soft: #FFEDE5; --peach-ink: #8F3A1B; --t-sleep: #4F93D2; --t-early: #9C8BE0; --t-gym: var(--peach); --t-duty: rgba(23,55,94,.38); }
-.tr-blue .btn, .tr-blue.tr-setup .tr-pick button[aria-pressed=true] { background: var(--baby); border-color: var(--baby); color: var(--ink); }
+.tr-blue .btn, .tr-blue.tr-setup .tr-pick button[aria-pressed=true], .tr-blue .tr-feel button[aria-pressed=true] { background: var(--baby); border-color: var(--baby); color: var(--ink); }
 .tr-blue .btn:hover:not(:disabled) { background: #93C9EF; }
 .tr-blue .btn.ghost { background: var(--peach-soft); border-color: transparent; color: var(--peach-ink); }
 .tr-blue .btn.ghost:hover:not(:disabled) { background: #FFDFD2; }

@@ -4,17 +4,20 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Place, Profile, Row } from '@/lib/trainer-plan'
+import type { DayPlan, Effort, Place, Profile, Row } from '@/lib/trainer-plan'
 
 type Food = { p: number; kcal: number; c: number; f: number }
+export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null }
 export type Board = {
   now: number
   day: DayPlan
-  session: { id: string; name: string; place: Place; strength: boolean; rows: Row[] }
+  session: Result
+  past: (Result & { date: string })[]
+  partner: string | null
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
-  week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
-  recent: { date: string; name: string; protein: number | null }[]
+  week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
+  recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
 }
 type Reply = { ok: boolean; message?: string; [k: string]: any }
@@ -77,7 +80,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       <Today board={board} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard board={board} busy={busy} send={b => send({ ...base, ...b })} />}
-      <Week board={board} />
+      <Week board={board} busy={busy} send={send} />
     </div>
   )
 }
@@ -121,6 +124,7 @@ function Today({ board }: { board: Board }) {
         {d.gym && <span><i className="gym" />Gym</span>}
         {d.blocks.some(b => b.kind === 'duty') && <span><i className="duty" />Duty</span>}
       </p>
+      {d.together && d.gym && !board.done && <p className="tr-note"><b>{board.partner} is free at {at(d.gym, d.tz)} too.</b> It’s the best time to train together, from both rosters.</p>}
       {(coffee || later) && (
         <p className="tr-note">
           {coffee}{coffee && later && ' · '}
@@ -146,29 +150,33 @@ function startOf(d: DayPlan): number {
 function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const s = board.session
   const rest = s.id === 'R'
+  const [review, setReview] = useState(false)
   return (
     <section className="tr-card">
       <div className="tr-title">
         <h2>{s.name}</h2>
         <span>{s.strength ? PLACE[s.place] : ''}</span>
       </div>
-      {crew && !rest && !board.done && (
+      {!rest && !board.done && (
         <label className="tr-check tr-gentle">
           <input type="checkbox" checked={board.tired} disabled={busy} onChange={e => send({ op: 'tired', on: e.target.checked })} />
-          <span><b>Go gentle with me</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Tick this for an easier workout today.'}</span>
+          <span><b>{crew ? 'Go gentle with me' : 'Go easy on me'}</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Tick this for an easier workout today.'}</span>
         </label>
       )}
-      {!crew && board.tired && !rest && <p className="tr-note">Lighter today: fewer sets, same weight. It won&apos;t count against your progress.</p>}
+      {review ? <Review key={board.day.date} s={s} busy={busy} onCancel={() => setReview(false)} onSave={async b => { if ((await send(b)).ok) setReview(false) }} /> : <>
       <ul className="tr-ex">
         {s.rows.map(r => r.fixed
           ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.fixed}</span></li>
           : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} busy={busy} send={send} />)}
       </ul>
       <div className="tr-actions">
-        <button className={`btn ${board.done ? 'ghost' : ''}`} disabled={busy} onClick={() => send({ op: 'done', done: !board.done })}>{board.done ? 'Undo done' : 'Workout done'}</button>
-        {!crew && !rest && !board.done && <button className="btn ghost" aria-pressed={board.tired} disabled={busy} onClick={() => send({ op: 'tired', on: !board.tired })}>{board.tired ? 'Back to normal' : 'Slept badly'}</button>}
+        {rest
+          ? <button className={`btn ${board.done ? 'ghost' : ''}`} disabled={busy} onClick={() => send({ op: 'done', done: !board.done })}>{board.done ? 'Undo done' : 'Done'}</button>
+          : <button className="btn" disabled={busy} onClick={() => setReview(true)}>{board.done ? 'Edit workout' : 'Workout done'}</button>}
+        {!rest && board.done && <button className="btn ghost" disabled={busy} onClick={() => send({ op: 'done', done: false })}>Not done yet</button>}
       </div>
       <p className="tr-fine">Stop if something hurts. Skipped a day? Do nothing, the workout moves to your next gym day.</p>
+      </>}
     </section>
   )
 }
@@ -204,6 +212,65 @@ function Exercise({ r, busy, send }: { r: Row; busy: boolean; send: (b: Record<s
         </div>
       )}
     </li>
+  )
+}
+
+// ------------------------------------------------- what you really did
+const FEEL: [Effort | 'ok', string][] = [['easy', 'Easy'], ['ok', 'About right'], ['hard', 'Hard']]
+function Feel({ label, value, set }: { label: string; value: Effort | 'ok'; set: (v: Effort | 'ok') => void }) {
+  return <div className="tr-feel" role="group" aria-label={label}>{FEEL.map(([v, t]) => <button type="button" key={v} aria-pressed={value === v} onClick={() => set(v)}>{t}</button>)}</div>
+}
+type Line = { kg: string; reps: string }
+// One form for the whole workout. If sets were saved along the way it starts from those;
+// if none were, it starts from the plan, so a workout done as planned is one tap.
+function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
+  const lifts = s.rows.filter(r => !r.fixed)
+  const any = lifts.some(r => r.logged.length)
+  const planned = (r: Row): Line => ({ kg: r.kg === null ? '' : String(r.kg), reps: String(r.reps) })
+  const [sets, setSets] = useState<Record<string, Line[]>>(() => Object.fromEntries(lifts.map(r => [r.name, any ? r.logged.map(x => ({ kg: String(x[0]), reps: String(x[1]) })) : Array.from({ length: r.sets }, () => planned(r))])))
+  const [effort, setEffort] = useState<Record<string, Effort | 'ok'>>(() => Object.fromEntries(lifts.map(r => [r.name, r.effort ?? 'ok'])))
+  const [feel, setFeel] = useState<Effort | 'ok'>(s.feel ?? 'ok')
+  const [mins, setMins] = useState(String(s.mins ?? ''))
+  const put = (n: string, list: Line[]) => setSets(x => ({ ...x, [n]: list }))
+  const missing = lifts.find(r => sets[r.name].some(l => !Number(l.reps) || (r.weighted && l.kg === '')))
+  return (
+    <form className="tr-review" onSubmit={e => {
+      e.preventDefault()
+      onSave({ op: 'finish', sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, feel, mins })
+    }}>
+      <p className="tr-note">{lifts.length ? 'Change anything that was different, then say how it felt. Easy moves you up sooner, hard keeps the weight where it is.' : 'How did it go?'}</p>
+      {lifts.map(r => {
+        const list = sets[r.name]
+        return (
+          <fieldset key={r.name}>
+            <legend>{r.name}{r.weighted && <span>{r.each ? 'kg each side' : 'kg'}</span>}</legend>
+            {!list.length && <p className="tr-fine">Skipped</p>}
+            {list.map((l, i) => (
+              <div className="tr-set" key={i}>
+                <span>{i + 1}</span>
+                {r.weighted && <><input inputMode="decimal" aria-label={`${r.name}, set ${i + 1}, kg`} placeholder="kg" value={l.kg} onChange={e => put(r.name, list.map((x, j) => (j === i ? { ...x, kg: e.target.value.replace(',', '.').replace(/[^\d.]/g, '') } : x)))} /><span>x</span></>}
+                <input inputMode="numeric" aria-label={`${r.name}, set ${i + 1}, reps`} value={l.reps} onChange={e => put(r.name, list.map((x, j) => (j === i ? { ...x, reps: e.target.value.replace(/\D/g, '') } : x)))} /><span>reps</span>
+              </div>
+            ))}
+            <div className="tr-more">
+              {list.length < 8 && <button type="button" className="tr-link" onClick={() => put(r.name, [...list, list[list.length - 1] ?? planned(r)])}>Add a set</button>}
+              {list.length > 0 && <button type="button" className="tr-link" onClick={() => put(r.name, list.slice(0, -1))}>Remove last</button>}
+              {list.length > 1 && <button type="button" className="tr-link" onClick={() => put(r.name, [])}>Skipped it</button>}
+            </div>
+            {list.length > 0 && <Feel label={`How ${r.name} felt`} value={effort[r.name]} set={v => setEffort(x => ({ ...x, [r.name]: v }))} />}
+          </fieldset>
+        )
+      })}
+      {!lifts.length && <fieldset>
+        <div className="tr-inputs"><label>Minutes done<input inputMode="numeric" value={mins} placeholder="45" onChange={e => setMins(e.target.value.replace(/\D/g, '').slice(0, 3))} /></label></div>
+        <Feel label="How it felt" value={feel} set={setFeel} />
+      </fieldset>}
+      {missing && <p className="tr-next down">{missing.name} still needs {missing.weighted ? 'kg and reps' : 'reps'}, or mark it as skipped.</p>}
+      <div className="tr-actions">
+        <button className="btn" disabled={busy || !!missing}>{busy ? 'Saving…' : 'Save workout'}</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   )
 }
 
@@ -273,7 +340,9 @@ function FoodCard({ board, busy, send }: { board: Board; busy: boolean; send: (b
 }
 
 // ----------------------------------------------------------------- week
-function Week({ board }: { board: Board }) {
+function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const [fix, setFix] = useState<string | null>(null)
+  const past = board.past.find(x => x.date === fix)
   return (
     <section className="tr-card">
       <div className="tr-title"><h2>Next days</h2></div>
@@ -283,14 +352,16 @@ function Week({ board }: { board: Board }) {
           return (
             <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
               <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}</span></div>
-              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : 'Rest'}</span></div>
+              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : 'Rest'}{d.together && ', both free'}</span></div>
               <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} />{at(b.start, b.tz)}–{at(b.end, b.tz)}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
             </li>
           )
         })}
       </ul>
       <p className="tr-fine">Times are local to where you are. “~” means estimated. Add your pick-up on the Trips page and your sleep moves with it.{board.rosterEnd && board.week.some(d => d.date > board.rosterEnd!) && ' Grey days are after your saved roster.'}</p>
-      {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}`).join(' · ')}</p>}
+      {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}${x.feel ? ` (${x.feel})` : ''}`).join(' · ')}</p>}
+      {!past && board.past.map(x => <button key={x.date} className="tr-link tr-fix" onClick={() => setFix(x.date)}>Edit {day(x.date)}, {x.name}</button>)}
+      {past && <><div className="tr-title tr-fix"><h2>{past.name}</h2><span>{day(past.date)}</span></div><Review key={past.date} s={past} busy={busy} onCancel={() => setFix(null)} onSave={async b => { if ((await send({ ...b, date: past.date, place: past.place, session: past.id })).ok) setFix(null) }} /></>}
     </section>
   )
 }
