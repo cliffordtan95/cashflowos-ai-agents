@@ -1,0 +1,336 @@
+'use client'
+// 🏋️ The Trainer page: today's gym, sleep and coffee times, the workout with a
+// set logger, protein and food, and the next six days. The first visit shows a
+// short setup form. All writes go to /api/trainer, then the page reloads its data.
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import type { DayPlan, Place, Profile, Row } from '@/lib/trainer-plan'
+
+type Food = { p: number; kcal: number; c: number; f: number }
+export type Board = {
+  now: number
+  day: DayPlan
+  session: { id: string; name: string; place: Place; strength: boolean; rows: Row[] }
+  done: boolean; tired: boolean; food: Food; photosLeft: number
+  targets: { protein: number; kcal: number } | null
+  week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
+  recent: { date: string; name: string; protein: number | null }[]
+  rosterEnd: string | null; hasRoster: boolean
+}
+type Reply = { ok: boolean; message?: string; [k: string]: any }
+
+const HOUR = 3_600_000
+const at = (ms: number, tz: string) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+const day = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const PLACE: Record<Place, string> = { gym: 'Gym', dumbbells: 'Dumbbells', body: 'Body weight' }
+
+export default function TrainerBoard({ profile, board, name, crew }: { profile: Profile | null; board: Board | null; name: string | null; crew: boolean }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [edit, setEdit] = useState(false)
+
+  // Fresh times when the app is opened again, and every 5 minutes while it is open.
+  useEffect(() => {
+    const fresh = () => document.visibilityState === 'visible' && router.refresh()
+    document.addEventListener('visibilitychange', fresh)
+    const t = setInterval(fresh, 5 * 60_000)
+    return () => { document.removeEventListener('visibilitychange', fresh); clearInterval(t) }
+  }, [router])
+
+  async function send(body: Record<string, unknown>): Promise<Reply> {
+    setBusy(true); setError('')
+    let r: Reply
+    try {
+      r = await fetch('/api/trainer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json())
+    } catch { r = { ok: false, message: 'No connection. Please try again.' } }
+    if (!r.ok) setError(r.message ?? 'Could not save.')
+    else if (body.op !== 'photo') router.refresh()
+    setBusy(false)
+    return r
+  }
+
+  if (!profile || !board || edit)
+    return <Setup profile={profile} name={name} crew={crew} busy={busy} error={error} onCancel={profile ? () => { setEdit(false); setError('') } : null}
+      onSave={async p => { if ((await send({ op: 'setup', profile: p })).ok) setEdit(false) }}
+      onForget={profile ? async () => { if ((await send({ op: 'forget' })).ok) setEdit(false) } : null} />
+
+  const d = board.day
+  const base = { date: d.date, place: board.session.place, session: board.session.id }
+  return (
+    <div className="tr">
+      <header className="tr-head">
+        <div>
+          <h1 className="ph">{d.headline}</h1>
+          <p className="tr-sub">
+            {day(d.date)}
+            {d.event && <> · {d.event.label} {d.event.about ? 'about ' : ''}<b>{at(d.event.at, d.tz)}</b></>}
+            {d.standby && <> · {d.standby}</>}
+            {!d.home && <> · {d.city} time</>}
+          </p>
+        </div>
+        <button className="tr-link" onClick={() => setEdit(true)}>My details</button>
+      </header>
+      {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
+      {error && <div className="banner" role="alert">{error}</div>}
+      <Today board={board} />
+      <Workout board={board} busy={busy} send={b => send({ ...base, ...b })} />
+      {board.targets && <FoodCard board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+      <Week board={board} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- today
+function Today({ board }: { board: Board }) {
+  const d = board.day
+  const [now, setNow] = useState(board.now)
+  useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
+  const next = d.sleeps.find(b => b.end > now)
+  const later = d.sleeps.filter(b => b !== next && b.end > now)[0]
+  const label = (b: DayPlan['sleeps'][number]) => (b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : 'Sleep')
+  const d0 = d.blocks.length ? startOf(d) : 0
+  const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
+  const coffee = d.coffee === null ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null
+  return (
+    <section className="tr-card tr-today">
+      <div className="tr-times">
+        <div>
+          <p><i className="gym" />{board.done ? 'Workout done' : 'Gym'}</p>
+          <strong>{d.gym ? at(d.gym, d.tz) : 'Rest'}</strong>
+          <span>{d.gym ? board.session.name : 'Recovery today'}</span>
+        </div>
+        <div>
+          <p><i className={next?.kind === 'early' ? 'early' : 'sleep'} />{next ? label(next) : 'Sleep'}</p>
+          <strong>{next ? at(next.start, next.tz) : '—'}</strong>
+          <span>{next ? `to ${at(next.end, next.tz)}${next.tz !== d.tz ? `, ${next.city} time` : ''}` : 'See tomorrow'}</span>
+        </div>
+      </div>
+      <div className="tr-bar" role="img" aria-label="Your day from midnight to midnight, with sleep, gym and duty">
+        {d.blocks.map((b, i) => <i key={i} className={b.kind} style={{ left: x(b.start), width: `calc(${x(b.end)} - ${x(b.start)})` }} />)}
+        {now >= d0 && now < d0 + 24 * HOUR && <b style={{ left: x(now) }} />}
+      </div>
+      <div className="tr-scale" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      <p className="tr-key">
+        <span><i className="sleep" />Sleep</span>
+        {d.blocks.some(b => b.kind === 'early') && <span><i className="early" />Before flight</span>}
+        {d.gym && <span><i className="gym" />Gym</span>}
+        {d.blocks.some(b => b.kind === 'duty') && <span><i className="duty" />Duty</span>}
+      </p>
+      {(coffee || later) && (
+        <p className="tr-note">
+          {coffee}{coffee && later && ' · '}
+          {later && <>Then {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
+        </p>
+      )}
+    </section>
+  )
+}
+const dateIn = (ms: number, tz: string) => new Date(ms).toLocaleDateString('en-CA', { timeZone: tz })
+// Local midnight of the plan's day: step back from noon UTC by the zone's clock.
+function startOf(d: DayPlan): number {
+  let t = Date.parse(d.date + 'T00:00:00Z')
+  for (let i = 0; i < 2; i++) {
+    const [h, m] = at(t, d.tz).split(':').map(Number)
+    const ahead = dateIn(t, d.tz) >= d.date
+    t += ahead ? -(h * HOUR + m * 60_000) : (24 - h) * HOUR - m * 60_000
+  }
+  return t
+}
+
+// -------------------------------------------------------------- workout
+function Workout({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const s = board.session
+  const rest = s.id === 'R'
+  return (
+    <section className="tr-card">
+      <div className="tr-title">
+        <h2>{s.name}</h2>
+        <span>{s.strength ? PLACE[s.place] : ''}</span>
+      </div>
+      {board.tired && !rest && <p className="tr-note">Lighter today: fewer sets, same weight. It won&apos;t count against your progress.</p>}
+      <ul className="tr-ex">
+        {s.rows.map(r => r.fixed
+          ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.fixed}</span></li>
+          : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} busy={busy} send={send} />)}
+      </ul>
+      <div className="tr-actions">
+        <button className={`btn ${board.done ? 'ghost' : ''}`} disabled={busy} onClick={() => send({ op: 'done', done: !board.done })}>{board.done ? 'Undo done' : 'Workout done'}</button>
+        {!rest && !board.done && <button className="btn ghost" aria-pressed={board.tired} disabled={busy} onClick={() => send({ op: 'tired', on: !board.tired })}>{board.tired ? 'Back to normal' : 'Slept badly'}</button>}
+      </div>
+      <p className="tr-fine">Stop if something hurts. Skipped a day? Do nothing, the workout moves to your next gym day.</p>
+    </section>
+  )
+}
+
+const kgText = (kg: number) => `${kg} kg`
+function Exercise({ r, busy, send }: { r: Row; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const lastSet = r.logged[r.logged.length - 1]
+  const [kg, setKg] = useState(String(lastSet?.[0] ?? r.kg ?? ''))
+  const [reps, setReps] = useState(String(r.reps))
+  const [open, setOpen] = useState(r.logged.length > 0 && r.logged.length < r.sets)
+  const full = r.logged.length >= r.sets
+  const plan = `${r.sets} x ${r.reps}${r.kg !== null ? `, ${kgText(r.kg)}${r.each ? ' each' : ''}` : ''}`
+  const word = { Up: 'Go up next time', Same: 'Stay here next time', Down: 'Go lighter next time' }
+  return (
+    <li>
+      <button className="tr-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <b>{r.name}</b>
+        <span className={full ? 'ok' : ''}>{r.logged.length ? `${r.logged.length} of ${r.sets} sets` : plan}</span>
+      </button>
+      {r.next && full && <p className={`tr-next ${r.next.word.toLowerCase()}`}>{word[r.next.word]}: {r.sets} x {r.next.reps}{r.weighted ? `, ${kgText(r.next.kg)}` : ''}</p>}
+      {open && (
+        <div className="tr-log">
+          <p className="tr-fine">
+            {r.logged.length > 0 && <>Today: {r.logged.map(s => (r.weighted ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}<br /></>}
+            {r.last ? <>Last time: {r.last.map(s => (r.weighted ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}</> : r.weighted ? `First time: choose a weight you could lift 2 or 3 more times than ${r.reps}.` : `First time: stop when you have 2 or 3 left in you.`}
+          </p>
+          <div className="tr-inputs">
+            {r.weighted && <label>{r.each ? 'Kg each side' : 'Kg'}<input id={`kg-${r.name}`} inputMode="decimal" value={kg} placeholder="0" onChange={e => setKg(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} /></label>}
+            <label>Reps<input id={`reps-${r.name}`} inputMode="numeric" value={reps} onChange={e => setReps(e.target.value.replace(/\D/g, ''))} /></label>
+            <button className="btn" disabled={busy || !reps || (r.weighted && !kg)} onClick={() => send({ op: 'set', exercise: r.name, kg, reps })}>Save set</button>
+          </div>
+          {r.logged.length > 0 && <button className="tr-link" disabled={busy} onClick={() => send({ op: 'unset', exercise: r.name })}>Undo last set</button>}
+        </div>
+      )}
+    </li>
+  )
+}
+
+// ----------------------------------------------------------------- food
+async function shrink(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const k = Math.min(1, 1024 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.8)
+  } finally { URL.revokeObjectURL(url) }
+}
+
+function FoodCard({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const { food, targets } = board
+  const t = targets!
+  const file = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState('')
+  const [guess, setGuess] = useState<(Food & { name: string; tip: string }) | null>(null)
+  const [reading, setReading] = useState(false)
+  const [bad, setBad] = useState('')
+  async function photo(f: File | undefined) {
+    if (!f) return
+    setGuess(null); setBad(''); setReading(true)
+    try {
+      const r = await send({ op: 'photo', image: await shrink(f), note })
+      if (r.ok) setGuess(r as any)
+    } catch { setBad("That photo couldn't be opened. Try a screenshot of it.") }
+    setReading(false)
+    if (file.current) file.current.value = ''
+  }
+  return (
+    <section className="tr-card">
+      <div className="tr-title"><h2>Protein</h2><span>{food.kcal ? `${food.kcal.toLocaleString('en-US')} of ` : 'About '}{t.kcal.toLocaleString('en-US')} kcal</span></div>
+      <div className="tr-protein">
+        <p><strong>{food.p}</strong> of {t.protein} g</p>
+        <button className="tr-round" aria-label="Take off 10 grams of protein" disabled={busy || !food.p} onClick={() => send({ op: 'food', p: -10 })}>−</button>
+        <button className="btn" disabled={busy} onClick={() => send({ op: 'food', p: 10 })}>+10 g</button>
+      </div>
+      <div className="tr-meter" role="img" aria-label={`${food.p} of ${t.protein} grams`}><i style={{ width: `${Math.min(100, (food.p / t.protein) * 100)}%` }} /></div>
+      {(food.c > 0 || food.f > 0) && <p className="tr-note">Carbs {food.c} g · fat {food.f} g</p>}
+      <div className="tr-photo">
+        <input id="food-note" value={note} maxLength={200} placeholder="Note, like “200 g chicken” (optional)" aria-label="Note about the meal" onChange={e => setNote(e.target.value)} />
+        <input ref={file} type="file" accept="image/*" hidden onChange={e => photo(e.target.files?.[0])} />
+        <button className="btn ghost" disabled={busy || reading || board.photosLeft <= 0} onClick={() => file.current?.click()}>{reading ? 'Looking…' : 'Food photo'}</button>
+      </div>
+      {bad && <p className="tr-next down" role="alert">{bad}</p>}
+      {guess && (
+        <div className="tr-guess">
+          <b>{guess.name}</b>
+          <p>About {guess.p} g protein, {guess.kcal} kcal, {guess.c} g carbs, {guess.f} g fat</p>
+          {guess.tip && <p className="tr-fine">{guess.tip}</p>}
+          <div className="tr-actions">
+            <button className="btn" disabled={busy} onClick={async () => { if ((await send({ op: 'food', p: guess.p, kcal: guess.kcal, c: guess.c, f: guess.f })).ok) { setGuess(null); setNote('') } }}>Add to today</button>
+            <button className="btn ghost" onClick={() => setGuess(null)}>Not right</button>
+          </div>
+        </div>
+      )}
+      <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.</p>
+    </section>
+  )
+}
+
+// ----------------------------------------------------------------- week
+function Week({ board }: { board: Board }) {
+  return (
+    <section className="tr-card">
+      <div className="tr-title"><h2>Next days</h2></div>
+      <ul className="tr-week">
+        {board.week.map(d => {
+          const s = d.sleeps.filter(b => b.end - b.start >= 1.5 * HOUR)
+          return (
+            <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
+              <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}</span></div>
+              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : 'Rest'}</span></div>
+              <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} />{at(b.start, b.tz)}–{at(b.end, b.tz)}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="tr-fine">Times are local to where you are. “~” means estimated. Add your pick-up on the Trips page and your sleep moves with it.{board.rosterEnd && board.week.some(d => d.date > board.rosterEnd!) && ' Grey days are after your saved roster.'}</p>
+      {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}`).join(' · ')}</p>}
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------- setup
+function Pick({ label, value, set, options }: { label: string; value: string; set: (v: string) => void; options: [string, string][] }) {
+  return (
+    <fieldset className="tr-pick">
+      <legend>{label}</legend>
+      <div>{options.map(([v, t]) => <button type="button" key={v} aria-pressed={value === v} onClick={() => set(v)}>{t}</button>)}</div>
+    </fieldset>
+  )
+}
+
+function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }: { profile: Profile | null; name: string | null; crew: boolean; busy: boolean; error: string; onSave: (p: Record<string, unknown>) => void; onCancel: (() => void) | null; onForget: (() => void) | null }) {
+  const [f, setF] = useState<Record<string, string>>({
+    sex: profile?.sex ?? '', age: String(profile?.age ?? ''), height: String(profile?.height ?? ''), weight: String(profile?.weight ?? ''),
+    goal: profile?.goal ?? 'fit', days: String(profile?.days ?? 3), home: profile?.home ?? 'gym', away: profile?.away ?? 'body',
+  })
+  const [careful, setCareful] = useState(profile?.careful ?? false)
+  const [sure, setSure] = useState(false)
+  const set = (k: string) => (v: string) => setF(x => ({ ...x, [k]: v }))
+  const num = (k: string, label: string) => (
+    <label>{label}<input id={`tr-${k}`} inputMode="decimal" value={f[k]} onChange={e => set(k)(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} /></label>
+  )
+  return (
+    <form className="tr tr-setup" onSubmit={e => { e.preventDefault(); onSave({ ...f, careful }) }}>
+      <h1 className="ph">{profile ? 'My details' : `${name ? `Hi ${name}, ` : ''}meet your trainer`}</h1>
+      <p className="tr-sub">{profile ? 'Change anything and your plan updates.' : 'One minute of questions, then you get a plan for your gym, sleep and food that fits around your flights.'}</p>
+      <div className="tr-card">
+        <Pick label="I am" value={f.sex} set={set('sex')} options={[['female', 'Female'], ['male', 'Male']]} />
+        <div className="tr-inputs">{num('age', 'Age')}{num('height', 'Height, cm')}{num('weight', 'Weight, kg')}</div>
+        <Pick label="My goal" value={f.goal} set={set('goal')} options={[['fit', 'Get fit and strong'], ['lose', 'Lose fat, keep muscle'], ['build', 'Build muscle']]} />
+        <Pick label="Training days a week" value={f.days} set={set('days')} options={[['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]} />
+        <Pick label="At home I train with" value={f.home} set={set('home')} options={[['gym', 'A gym'], ['dumbbells', 'Dumbbells'], ['body', 'Body weight']]} />
+        <Pick label="On layovers" value={f.away} set={set('away')} options={[['gym', 'Full gym'], ['dumbbells', 'Hotel dumbbells'], ['body', 'In my room']]} />
+        <label className="tr-check">
+          <input type="checkbox" checked={careful} onChange={e => setCareful(e.target.checked)} />
+          <span><b>Go gentle with me</b>Tick this if you&apos;re pregnant or breastfeeding, have an injury or health condition, or food tracking isn&apos;t good for you. You get easy sessions and no food numbers. Check with your doctor before training harder.</span>
+        </label>
+      </div>
+      {error && <div className="banner" role="alert">{error}</div>}
+      <div className="tr-actions">
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : profile ? 'Save' : 'Make my plan'}</button>
+        {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>}
+      </div>
+      <p className="tr-fine">Only your login shows this page{crew ? '. It is saved in Ginger’s database, which is run by the app’s owner' : '. It is saved in your Ginger database'}. This is general guidance, not medical advice.</p>
+      {onForget && (sure
+        ? <p className="tr-note">Delete your details and all logged workouts for good? <button type="button" className="tr-link danger" disabled={busy} onClick={onForget}>Yes, delete</button> <button type="button" className="tr-link" onClick={() => setSure(false)}>Keep</button></p>
+        : <button type="button" className="tr-link" onClick={() => setSure(true)}>Delete my trainer data</button>)}
+    </form>
+  )
+}

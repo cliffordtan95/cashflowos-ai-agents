@@ -1,0 +1,340 @@
+// 🏋️ Trainer — pure planning rules (no server imports, no AI).
+//
+// 1) SCHEDULE: one person's saved trips + pick-ups → when to sleep, train and
+//    stop coffee, day by day, in the local time of wherever they are.
+//      · wake-up before a flight follows lib/duty.ts (2h before pick-up for the
+//        wife, 1h for the owner)
+//      · evening/night pick-up → a sleep block just before it
+//      · early pick-up → an early night · night landing → recovery sleep
+//      · landing and leaving times abroad are not on the roster: FlightAware's
+//        time if we have it, else estimated from the distance ("about")
+// 2) WORKOUTS: the next session follows the last one DONE, so a skipped day
+//    just moves along. Weights follow the logged sets (nextOf).
+// 3) FOOD: targets from the setup form. Hidden in "careful" mode.
+import type { Rec } from '@/lib/records'
+import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS } from '@/lib/duty'
+import { liveOf } from '@/lib/live-times'
+
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+const DOHA = 'Asia/Qatar'
+
+// ---------------------------------------------------------------- setup form
+export type Place = 'gym' | 'dumbbells' | 'body'
+export type Profile = {
+  sex: 'male' | 'female'
+  age: number
+  height: number // cm
+  weight: number // kg
+  goal: 'lose' | 'build' | 'fit'
+  days: 2 | 3 | 4 | 5
+  home: Place
+  away: Place
+  careful: boolean // ticked the health box: gentle training, no food numbers
+}
+
+export function readProfile(x: any): Profile | string {
+  const n = (v: unknown) => (String(v ?? '').trim() === '' ? NaN : Number(v))
+  const age = Math.round(n(x?.age)), height = n(x?.height), weight = n(x?.weight), days = n(x?.days)
+  const place = (v: unknown): Place => (v === 'gym' || v === 'dumbbells' ? v : 'body')
+  if (x?.sex !== 'male' && x?.sex !== 'female') return 'Please choose male or female (used for the calorie formula).'
+  if (!(age >= 18 && age <= 90)) return 'Age should be 18 to 90.'
+  if (!(height >= 120 && height <= 220)) return 'Height should be in cm, like 165.'
+  if (!(weight >= 35 && weight <= 250)) return 'Weight should be in kg, like 60.'
+  if (![2, 3, 4, 5].includes(days)) return 'Choose 2 to 5 training days.'
+  return { sex: x.sex, age, height, weight, goal: x.goal === 'lose' || x.goal === 'build' ? x.goal : 'fit', days: days as Profile['days'], home: place(x.home), away: place(x.away), careful: !!x.careful }
+}
+
+// Daily targets: Mifflin-St Jeor x 1.5. A deficit of about 11% only when there is
+// room for it (BMI 21 or more); never below 1.2 x resting needs. null = careful.
+export function targets(p: Profile): { protein: number; kcal: number } | null {
+  if (p.careful) return null
+  const rest = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'male' ? 5 : -161)
+  const bmi = p.weight / (p.height / 100) ** 2
+  const factor = p.goal === 'lose' && bmi >= 21 ? 0.89 : p.goal === 'build' || bmi < 18.5 ? 1.05 : 1
+  const kcal = Math.max(rest * 1.5 * factor, rest * 1.2)
+  // Protein by body weight, capped at the weight for BMI 27 so it stays realistic.
+  const base = Math.min(p.weight, 27 * (p.height / 100) ** 2)
+  return { protein: Math.round((base * (p.goal === 'fit' ? 1.6 : 1.9)) / 5) * 5, kcal: Math.round(kcal / 50) * 50 }
+}
+
+// ------------------------------------------------------------------ workouts
+// [name, sets, fewest reps, goal reps, kg step (0 = body weight), "each" = kg per side/dumbbell]
+export type Ex = { name: string; sets: number; low: number; top: number; step: number; each?: boolean; fixed?: string }
+const E = (name: string, sets: number, low: number, top: number, step = 0, each = false): Ex => ({ name, sets, low, top, step, each })
+const F = (name: string, fixed: string): Ex => ({ name, sets: 0, low: 0, top: 0, step: 0, fixed })
+type Session = { name: string } & Record<Place, Ex[]>
+
+const PLANK = F('Plank', '3 x 40 s')
+const FULL: Record<string, Session> = {
+  A: { name: 'Full body A',
+    gym: [E('Squat', 3, 6, 10, 2.5), E('Bench press', 3, 6, 10, 2.5), E('Cable row', 3, 8, 12, 5), PLANK],
+    dumbbells: [E('Goblet squat', 3, 8, 12, 2), E('Dumbbell press', 3, 8, 12, 2, true), E('Dumbbell row', 3, 8, 12, 2, true), PLANK],
+    body: [E('Squat (body weight)', 3, 12, 20), E('Push-up (knees are fine)', 3, 6, 15), E('Superman hold', 3, 8, 15), PLANK] },
+  B: { name: 'Full body B',
+    gym: [E('Romanian deadlift', 3, 8, 12, 2.5), E('Shoulder press', 3, 8, 12, 2, true), E('Lat pulldown', 3, 8, 12, 5), E('Leg raise', 3, 10, 15)],
+    dumbbells: [E('Romanian deadlift', 3, 8, 12, 2, true), E('Shoulder press', 3, 8, 12, 2, true), E('One-arm row', 3, 8, 12, 2, true), E('Leg raise', 3, 10, 15)],
+    body: [E('Glute bridge', 3, 12, 20), E('Pike push-up', 3, 5, 12), E('Reverse snow angel', 3, 10, 15), E('Leg raise', 3, 10, 15)] },
+  C: { name: 'Full body C',
+    gym: [E('Leg press', 3, 8, 12, 5), E('Incline press', 3, 8, 12, 2, true), E('Seated row', 3, 8, 12, 5), E('Calf raise', 3, 12, 20)],
+    dumbbells: [E('Split squat', 3, 8, 12, 2, true), E('Floor press', 3, 8, 12, 2, true), E('Lateral raise', 3, 12, 15, 1, true), E('Calf raise', 3, 12, 20)],
+    body: [E('Split squat', 3, 8, 15), E('Push-up (knees are fine)', 3, 6, 15), E('Hip thrust', 3, 12, 20), E('Calf raise', 3, 15, 25)] },
+}
+const SPLIT: Record<string, Session> = {
+  A: { name: 'Upper A',
+    gym: [E('Bench press', 4, 6, 8, 1.25, true), E('Cable row', 4, 8, 12, 7), E('Shoulder press', 3, 8, 12, 2.5, true), E('Face pull', 3, 12, 15, 7), E('Triceps pulldown', 3, 10, 15, 4)],
+    dumbbells: [E('Dumbbell press', 4, 8, 12, 2.5, true), E('One-arm row', 4, 8, 12, 2.5, true), E('Shoulder press', 3, 8, 12, 2.5, true), E('Push-up', 3, 10, 15)],
+    body: [E('Push-up', 4, 8, 20), E('Superman hold', 4, 10, 15), E('Pike push-up', 3, 5, 12), PLANK] },
+  B: { name: 'Lower A',
+    gym: [E('Squat', 4, 6, 8, 2.5, true), E('Romanian deadlift', 3, 8, 12, 2.5, true), E('Leg curl', 3, 10, 12, 5), E('Calf raise', 3, 12, 20), PLANK],
+    dumbbells: [E('Goblet squat', 4, 10, 15, 2.5), E('Romanian deadlift', 3, 8, 12, 2.5, true), E('Calf raise', 3, 12, 20), PLANK],
+    body: [E('Squat (body weight)', 4, 15, 25), E('Glute bridge', 3, 15, 25), E('Calf raise', 3, 15, 25), PLANK] },
+  C: { name: 'Upper B',
+    gym: [E('Lat pulldown', 4, 8, 12, 7), E('Chest press', 3, 8, 12, 2.5, true), E('Cable crossover', 4, 10, 15, 6, true), E('Lateral raise', 3, 12, 18, 1, true), E('EZ bar curl', 3, 8, 12, 1.25, true)],
+    dumbbells: [E('Dumbbell row', 4, 8, 12, 2.5, true), E('Push-up', 4, 10, 15), E('Lateral raise', 3, 12, 18, 1, true), E('Dumbbell curl', 3, 8, 12, 2, true)],
+    body: [E('Wide push-up', 4, 8, 20), E('Reverse snow angel', 4, 10, 15), E('Chair dip', 3, 8, 15), PLANK] },
+  D: { name: 'Lower B',
+    gym: [E('Leg press', 4, 8, 12, 10), E('Split squat', 3, 8, 12, 2.5, true), E('Lower back', 3, 10, 15, 5), E('Leg raise', 3, 12, 20), F('Incline walk', '20 min')],
+    dumbbells: [E('Split squat', 4, 8, 12, 2.5, true), E('Hip thrust', 3, 10, 15, 2.5), E('Leg raise', 3, 12, 20), F('Brisk walk', '20 min')],
+    body: [E('Split squat', 4, 8, 15), E('Hip thrust', 3, 15, 25), E('Leg raise', 3, 12, 20), F('Brisk walk', '20 min')] },
+}
+const same = (name: string, list: Ex[]): Session => ({ name, gym: list, dumbbells: list, body: list })
+const OTHER: Record<string, Session> = {
+  W: { name: 'Cardio', gym: [F('Incline walk', '45 min, incline 10 to 13'), PLANK, F('Hip and back stretch', '5 min')], dumbbells: [F('Brisk walk', '45 min'), PLANK, F('Hip and back stretch', '5 min')], body: [F('Brisk walk', '45 min'), PLANK, F('Hip and back stretch', '5 min')] },
+  R: same('Recovery', [F('Easy walk', '20 min'), F('Hip stretch', '5 min'), F('Back stretch', '5 min')]),
+  G: same('Gentle session', [F('Easy walk', '20 min'), F('Cat-cow stretch', '2 x 10'), F('Hip and back stretch', '5 min')]),
+}
+
+export const strengthPerWeek = (p: Profile) => (p.careful ? 0 : Math.min(4, p.days >= 4 ? p.days - 1 : p.days))
+const program = (p: Profile) => (strengthPerWeek(p) >= 4 ? SPLIT : FULL)
+export const isStrength = (id?: string) => !!id && 'ABCD'.includes(id)
+export const sessionName = (p: Profile, id: string) => (program(p)[id] ?? OTHER[id] ?? OTHER.R).name
+
+export type SetLog = [number, number] // [kg, reps]
+export type DayLog = { w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number }
+export type Log = Record<string, DayLog>
+export type Next = { word: 'Up' | 'Same' | 'Down'; kg: number; reps: number }
+
+// What to do next time, from one day's sets, judged on the heaviest weight.
+export function nextOf(ex: Ex, sets: SetLog[]): Next {
+  const heavy = Math.max(...sets.map(s => s[0]))
+  const at = sets.filter(s => s[0] === heavy).map(s => s[1])
+  const least = Math.min(...at)
+  const enough = at.length >= Math.min(ex.sets, 3)
+  const say = (word: Next['word'], kg: number, reps: number): Next => ({ word, kg: Math.round(kg * 100) / 100, reps })
+  if (!ex.step) return enough && least >= ex.top ? say('Up', 0, Math.min(50, least + 2)) : say('Same', 0, Math.max(ex.low, least + (enough ? 1 : 0)))
+  if (enough && least >= ex.top) return say('Up', heavy + ex.step, ex.low)
+  if (least <= ex.low - 3 && heavy > ex.step) return say('Down', heavy - ex.step, ex.low)
+  return say('Same', heavy, Math.max(ex.low, Math.min(ex.top, least + (enough ? 1 : 0))))
+}
+
+export type Row = { name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null }
+
+export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string): Row[] {
+  const today = log[date] ?? {}
+  if (today.tired && id === 'W') return [F('Easy walk', '25 min'), F('Hip and back stretch', '5 min')].map(x => row(x))
+  const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[place]
+  return list.map(x => row(x))
+  function row(x: Ex): Row {
+    const logged = today.sets?.[x.name] ?? []
+    // Lighter ("slept badly") days never count towards the next step.
+    const before = Object.keys(log).filter(d => d < date && !log[d].tired && log[d].sets?.[x.name]?.length).sort().pop()
+    const last = before ? log[before].sets![x.name] : null
+    const goal = last ? nextOf(x, last) : null
+    return {
+      name: x.name, fixed: x.fixed, sets: today.tired && x.sets ? Math.max(2, x.sets - 1) : x.sets,
+      reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
+      logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextOf(x, logged)) : null,
+    }
+  }
+}
+
+// -------------------------------------------------------------- local time
+const fmtCache = new Map<string, Intl.DateTimeFormat>()
+function offsetMs(tz: string, ms: number): number {
+  let f = fmtCache.get(tz)
+  if (!f) fmtCache.set(tz, (f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })))
+  const g: Record<string, number> = {}
+  for (const x of f.formatToParts(ms)) if (x.type !== 'literal') g[x.type] = Number(x.value)
+  return Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute, g.second) - Math.floor(ms / 1000) * 1000
+}
+export const localDate = (ms: number, tz: string) => new Date(ms + offsetMs(tz, ms)).toISOString().slice(0, 10)
+export const clock = (ms: number, tz: string) => new Date(ms + offsetMs(tz, ms)).toISOString().slice(11, 16)
+export const localHour = (ms: number, tz: string) => ((ms + offsetMs(tz, ms)) % DAY) / HOUR
+export const atLocal = (date: string, hour: number, tz: string) => { const u = Date.parse(date + 'T00:00:00Z') + hour * HOUR; return u - offsetMs(tz, u - offsetMs(tz, u)) }
+export const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10)
+const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('en', { timeZone: String(tz) }); return !!tz } catch { return false } }
+
+// ---------------------------------------------------------------- schedule
+type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null }
+export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number }
+export type DayPlan = {
+  date: string; tz: string; city: string; home: boolean
+  headline: string; event: { label: string; at: number; about: boolean } | null
+  sleeps: (Block & { tz: string; city: string })[]; gym: number | null; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
+  blocks: Block[]; standby: string | null
+}
+
+// Great-circle distance from Doha → a rough flight time, when nothing better is known.
+function flightMs(lat: unknown, lon: unknown): number {
+  const R = Math.PI / 180, a = Number(lat), b = Number(lon)
+  if (lat == null || lon == null || !Number.isFinite(a) || !Number.isFinite(b)) return 6 * HOUR
+  const cos = Math.sin(25.27 * R) * Math.sin(a * R) + Math.cos(25.27 * R) * Math.cos(a * R) * Math.cos((b - 51.61) * R)
+  return (6371 * Math.acos(Math.min(1, Math.max(-1, cos))) / 830 + 0.6) * HOUR
+}
+
+function segments(rows: Rec[], person: string, from: number, to: number): Seg[] {
+  const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && (isDohaDateTime(r.meta?.leave_doh) || isDohaDateTime(r.meta?.return_doh)))
+    .sort((a, b) => String(a.meta.leave_doh ?? a.meta.return_doh).localeCompare(String(b.meta.leave_doh ?? b.meta.return_doh)))
+  const out: Seg[] = []
+  let home: { at: number; arrived: number | null; long: boolean; about: boolean } = { at: from, arrived: null, long: false, about: false }
+  for (const t of trips) {
+    const m = t.meta, live = liveOf(m), dur = flightMs(m.lat, m.lon), city = String(m.city ?? m.iata ?? 'Layover')
+    const leave = leaveHomeOf(m, t.status), dep = isDohaDateTime(m.leave_doh) ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null
+    // A turnaround that lands after the roster's last day has no return time: estimate there and back.
+    const guess = t.status === 'turnaround' && dep !== null ? dep + 2 * dur + 75 * MIN : null
+    const land = isDohaDateTime(m.return_doh) ? live.back?.on ?? live.back?.eon ?? dohaMs(m.return_doh) : guess
+    if (leave !== null && leave > home.at)
+      out.push({ start: home.at, end: leave, tz: DOHA, city: 'Doha', home: true, wake: leave - wakeLeadMs(m), leave, pickup: pickupOf(m) !== null, arrived: home.arrived, longFlight: home.long, about: home.about, to: city })
+    if (t.status !== 'turnaround') {
+      const known = live.out?.on ?? live.out?.eon
+      const a = dep === null ? from : known ?? dep + dur
+      const off = land === null ? to : live.back?.off ?? live.back?.eoff ?? land - dur
+      const start = dep === null ? from : a + 75 * MIN
+      const out2 = land === null ? to : off - 170 * MIN // pick-up abroad: 1h before a 110-min report
+      const tz = validTz(m.tz) ? m.tz : `Etc/GMT${-Math.round(Number(m.lon ?? 45) / 15) >= 0 ? '+' : ''}${-Math.round(Number(m.lon ?? 45) / 15)}`
+      if (out2 - start >= 5 * HOUR)
+        out.push({ start, end: out2, tz, city, home: false, wake: land === null ? null : out2 - wakeLeadMs(m), leave: land === null ? null : out2, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha' })
+    }
+    home = { at: land === null ? to : land + HOME_AFTER_LANDING_MS, arrived: land, long: dur >= 5 * HOUR && t.status !== 'turnaround', about: land !== null && land === guess }
+  }
+  if (home.at < to) out.push({ start: home.at, end: to, tz: DOHA, city: 'Doha', home: true, wake: null, leave: null, pickup: false, arrived: home.arrived, longFlight: home.long, about: home.about, to: null })
+  return out.filter(s => s.end > from && s.start < to)
+}
+
+function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
+  const out: Block[] = []
+  const limit = s.wake ?? s.end
+  const add = (kind: Block['kind'], a: number, b: number, least: number) => {
+    for (const x of out) if (a < x.end + HOUR && b > x.start - HOUR) { if (x.start > a) b = Math.min(b, x.start - HOUR); else a = Math.max(a, x.end + HOUR) }
+    a = Math.max(a, s.start); b = Math.min(b, limit)
+    a = Math.round(a / (15 * MIN)) * 15 * MIN
+    if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b })
+  }
+  // Just landed at night or early morning → sleep first. Daytime after an overnight flight → a short nap.
+  if (s.arrived !== null) {
+    const h = localHour(s.start, s.tz)
+    if (h >= 21 || h < 2) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 8 * HOUR, 2)
+    else if (h < 9) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
+    else if (h < 14 && s.longFlight) add('sleep', s.start + 1.5 * HOUR, s.start + 3 * HOUR, 1)
+  }
+  // Before a flight.
+  if (s.wake !== null) {
+    const h = localHour(s.wake, s.tz)
+    if (h < 8 && h >= 1) add('sleep', s.wake - 7.5 * HOUR, s.wake, 3)
+    else if (h >= 18 || h < 1) add('early', s.wake - 3.5 * HOUR, s.wake, 1.5)
+    else if (h >= 14) add('early', s.wake - 2 * HOUR, s.wake, 1)
+  }
+  // Ordinary nights, 23:00–07:00; earlier before an early standby.
+  for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, 23, s.tz) < s.end; d = addDays(d, 1)) {
+    const sb = s.home ? standby.get(addDays(d, 1)) : undefined
+    const up = Math.min(atLocal(addDays(d, 1), 7, s.tz), sb !== undefined ? sb - HOUR : Infinity)
+    add('sleep', Math.min(atLocal(d, 23, s.tz), up - 7.5 * HOUR), up, 3)
+  }
+  return out.sort((a, b) => a.start - b.start)
+}
+
+export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
+  const from = now - 3 * DAY, to = now + (days + 2) * DAY
+  const segs = segments(rows, person, from, to)
+  const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
+  const rosterEnd = rosters.map(r => String(r.meta.end ?? '')).sort().pop() || null
+  const standby = new Map<string, number>(), codes = new Map<string, string>()
+  for (const r of rosters) for (const sb of r.meta.standby ?? []) {
+    codes.set(sb.date, `Standby${sb.start ? ` ${sb.start}` : ''}${sb.end ? `–${sb.end}` : ''}`)
+    if (/^\d{2}:\d{2}$/.test(sb.start ?? '')) standby.set(sb.date, dohaMs(`${sb.date}T${sb.start}`))
+  }
+  const sleeps = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
+  const here = segs.find(s => s.start <= now && s.end > now) ?? segs.find(s => s.start > now) ?? segs[segs.length - 1]
+  const tz = here?.tz ?? DOHA
+  const today = localDate(now, tz)
+
+  // Strength days already done in the 6 days before a date (real log, then the plan).
+  const planned: Record<string, string> = {}
+  const out: DayPlan[] = []
+  for (let i = 0; i < days; i++) {
+    const date = addDays(today, i)
+    const touching = segs.filter(s => localDate(s.start, s.tz) <= date && localDate(s.end - 1, s.tz) >= date)
+    const overlap = (s: Seg) => Math.min(s.end, atLocal(date, 24, s.tz)) - Math.max(s.start, atLocal(date, 0, s.tz))
+    const seg = i === 0 && here && touching.includes(here) ? here : touching.sort((a, b) => overlap(b) - overlap(a))[0] ?? segs.find(s => localDate(s.start, s.tz) > date) ?? here
+    if (!seg) break
+    const z = seg.tz, d0 = atLocal(date, 0, z), d1 = atLocal(date, 24, z)
+    const inDay = touching.includes(seg)
+    const mine = sleeps.filter(b => b.end > d0 && b.start < d1 + 6 * HOUR)
+    // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
+    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+
+    // Gym: an hour, 2h after waking, away from the next sleep and the pick-up.
+    let gym: number | null = null
+    if (inDay) {
+      const asleep = sleeps.filter(b => b.seg === seg)
+      const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
+      const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
+      const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
+      const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
+      // Today's slot already gone and not done yet: move it later if the day still has room.
+      const late = i === 0 && !log[date]?.done ? now + 30 * MIN : 0
+      if (hi >= lo) gym = Math.round(Math.min(hi, Math.max(lo, d0 + 10.5 * HOUR, late > hi ? 0 : late)) / (15 * MIN)) * 15 * MIN
+      const want = seg.home ? p.home : p.away
+      if (gym !== null && want !== 'body' && localHour(gym, z) < 7) gym = null
+    }
+    const landedToday = seg.arrived !== null && localDate(seg.arrived, z) === date || (seg.arrived !== null && seg.longFlight && seg.start > d0 - 3 * HOUR && seg.start < d1)
+    const nightOut = sleeps.some(b => b.seg === seg && b.kind === 'early' && b.start >= d0 && b.start < d1 && b.end - b.start > 2.5 * HOUR)
+    const recent = Array.from({ length: 6 }, (_, k) => addDays(date, -1 - k))
+    const did = (d: string) => (log[d]?.done ? log[d].w : undefined) ?? planned[d]
+    const strength = recent.filter(d => isStrength(did(d))).length
+    const trained = recent.filter(d => did(d) && did(d) !== 'R').length
+    let kind: DayPlan['kind'] = 'rest'
+    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days) kind = nightOut || strength >= strengthPerWeek(p) ? 'cardio' : 'strength'
+    // Full-body sessions need a day in between.
+    if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = 'rest'
+    if (p.careful && kind === 'strength') kind = 'cardio'
+    if (log[date]?.w && !(p.careful && isStrength(log[date].w))) kind = isStrength(log[date].w) ? 'strength' : log[date].w === 'R' ? 'rest' : 'cardio'
+    if (kind === 'rest') gym = null
+    planned[date] = kind === 'strength' ? 'A' : kind === 'cardio' ? 'W' : 'R'
+
+    const leaves = seg.leave !== null && seg.leave >= d0 && seg.leave < d1 + 3 * HOUR ? seg.leave : null
+    const lands = seg.arrived !== null && localDate(seg.arrived, z) === date ? seg.arrived : null
+    const event = leaves !== null ? { label: 'Pick-up', at: leaves, about: !seg.pickup } : lands !== null ? { label: 'Landed', at: lands, about: seg.about } : null
+    const headline = !inDay ? 'Flying' : leaves !== null ? `Flight to ${seg.to}` : seg.home ? 'Home' : `Layover, ${seg.city}`
+    const bed = sleeps.filter(b => b.start >= d0 + 10 * HOUR && b.start < d1 + 6 * HOUR && b.end - b.start >= 1.9 * HOUR)[0] ?? null
+    const up = sleeps.filter(b => b.end > d0 && b.end <= d0 + 14 * HOUR).pop()?.end ?? d0 + 7 * HOUR
+    const coffee = bed && inDay ? Math.round(Math.max(up + 30 * MIN, bed.start - 8 * HOUR) / (15 * MIN)) * 15 * MIN : null
+
+    // Everything between two stays is duty (travel to work, flight, travel back).
+    const duty: Block[] = []
+    for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
+    const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
+    const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: gym + HOUR }] : [])].map(clip).filter(b => b.end - b.start >= 5 * MIN)
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city })), gym, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
+  }
+  return { today, tz, days: out, rosterEnd }
+}
+
+// The session of each planned day: the next one after the last one DONE.
+export function sessionIds(p: Profile, plan: DayPlan[], log: Log): Record<string, string> {
+  const order = Object.keys(program(p))
+  const first = plan[0]?.date ?? ''
+  const lastDone = Object.keys(log).filter(d => d < first && log[d].done && isStrength(log[d].w)).sort().pop()
+  let at = lastDone ? order.indexOf(log[lastDone].w!) : -1
+  const out: Record<string, string> = {}
+  for (const d of plan) {
+    const was = log[d.date]?.w
+    const fixed = p.careful && isStrength(was) ? undefined : was // gentle mode never shows a strength session
+    if (fixed) { out[d.date] = fixed; if (order.includes(fixed)) at = order.indexOf(fixed); continue }
+    if (p.careful) { out[d.date] = d.kind === 'rest' ? 'R' : 'G'; continue }
+    if (d.kind === 'strength') { at = (at + 1) % order.length; out[d.date] = order[at] } else out[d.date] = d.kind === 'cardio' ? 'W' : 'R'
+  }
+  return out
+}

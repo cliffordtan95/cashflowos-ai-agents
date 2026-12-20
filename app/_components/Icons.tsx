@@ -14,6 +14,7 @@ const PATHS: Record<string, React.ReactNode> = {
   content: <><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z" /><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a7.5 7.5 0 0 1 0 11" /></>,
   tasks: <><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" /><path d="m8 12 3 3 5-6" /></>,
   trips: <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />,
+  trainer: <path d="M7 7v10M4 9.5v5M17 7v10M20 9.5v5M7 12h10M2 12h2M20 12h2" />,
   employees: <><rect x="4" y="8" width="16" height="12" rx="3.5" /><path d="M12 4v4M9.5 13v1.5M14.5 13v1.5M2 13.5v2M22 13.5v2" /><circle cx="12" cy="3.5" r=".9" fill="currentColor" /></>,
   vault: <><rect x="3" y="4" width="18" height="4.5" rx="1.2" /><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4" /></>,
 }

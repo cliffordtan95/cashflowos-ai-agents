@@ -17,7 +17,8 @@ export const CREW_HOME = '/'
 export const crewMayOpen = (path: string) =>
   path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/') ||
   path === '/us' || path === '/us/wrapped' || path === '/api/us' || path === '/api/us/photo' ||
-  path === '/tasks' || path === '/api/tasks' || path === '/brief'
+  path === '/tasks' || path === '/api/tasks' || path === '/brief' ||
+  path === '/trainer' || path === '/api/trainer' // her own trainer page only (lib/trainer.ts)
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()

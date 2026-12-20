@@ -22,6 +22,7 @@ const MORE = [
   { href: '/us', label: 'Us', ico: 'us' },
   { href: '/tasks', label: 'Tasks', ico: 'tasks' },
   { href: '/trips', label: 'Trips', ico: 'trips' },
+  { href: '/trainer', label: 'Trainer', ico: 'trainer' },
   { href: '/dashboard', label: 'Dashboard', ico: 'dashboard' },
   { href: '/leads', label: 'Leads', ico: 'leads' },
   { href: '/customers', label: 'Customers', ico: 'customers' },
@@ -52,7 +53,7 @@ function Tab({ href, label, ico, active, onClick }: { href: string; label: strin
 export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; openTasks?: number }) {
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
-  // A crew login (e.g. a spouse) gets just her four sections.
+  // A crew login (e.g. a spouse) gets just her five sections.
   if (crew) {
     return (
       <nav className="bottomnav">
@@ -60,6 +61,7 @@ export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; ope
         <Tab href="/us" label="Us" ico={<Icon name="us" />} active={path.startsWith('/us')} />
         <Tab href="/trips" label="Trips" ico={<Icon name="trips" />} active={path.startsWith('/trips')} />
         <Tab href="/tasks" label="Tasks" ico={<TasksIcon open={openTasks} />} active={path === '/tasks'} />
+        <Tab href="/trainer" label="Trainer" ico={<Icon name="trainer" />} active={path === '/trainer'} />
       </nav>
     )
   }

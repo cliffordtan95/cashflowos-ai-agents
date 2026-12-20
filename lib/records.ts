@@ -33,6 +33,8 @@ export async function getRecords(): Promise<Rec[]> {
   const { data, error } = await supabase
     .from('records')
     .select('*')
+    // Trainer rows are private to one login: only lib/trainer.ts reads them.
+    .or('category.is.null,category.neq.trainer')
     .order('created_at', { ascending: false })
   if (error) console.warn('[CFO] could not read records:', error.message)
   // Default meta to {} so a row added before the meta column existed never crashes a tab.
