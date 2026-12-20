@@ -60,7 +60,7 @@ export default function HorizonHome({
 }: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
   const [narrow, setNarrow] = useState(false)
   const [q, setQ] = useState('')
   const [chat, setChat] = useState<{ q: string; a: string | null }[]>([])
@@ -75,6 +75,7 @@ export default function HorizonHome({
   const drag = useRef({ on: false, x: 0, y: 0, at: 0, dl: 0, dt: 0 })
 
   useEffect(() => {
+    setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     const el = wrapRef.current
     const ro = el ? new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640)) : null
@@ -347,7 +348,7 @@ export default function HorizonHome({
       <Link href="/brief" className="hz-brief">☀️ Today&apos;s brief</Link>
       <div className="hz-top">
         <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
-        {away.length === 0 && places.length > 1 ? <span>❤️ Both home</span> : null}
+        {places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
       </div>
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>

@@ -16,7 +16,9 @@ export async function dateIdeas(windowStart: unknown): Promise<{ ok: boolean; me
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
   if (!apiKey) return { ok: false, message: 'Ginger has no API key set up.' }
   const rows = await getRecords()
-  const w = upcomingTogether(rows).windows.find(x => x.start === Number(windowStart))
+  // The start can move a little while the page is open (live landing times), so take the closest one.
+  const gap = (x: { start: number }) => Math.abs(x.start - Number(windowStart))
+  const w = upcomingTogether(rows).windows.filter(x => gap(x) < 3 * 3_600_000).sort((a, b) => gap(a) - gap(b))[0]
   if (!w) return { ok: false, message: 'That time together is no longer in the rosters.' }
 
   const day = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)

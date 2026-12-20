@@ -82,10 +82,11 @@ export default function UsBoard(props: {
   balance: { owes: string | null; to: string | null; amount: number }
   memories: Memory[]; photos: Record<number, string[]>
   wishes: Wish[]; buckets: Bucket[]; overlaps: Overlap[]
+  now: number // server time when the page was made
 }) {
   const { me, owner, partner, together, goals, splits, balance, memories, photos, wishes, buckets, overlaps } = props
   const router = useRouter()
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(props.now)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
@@ -120,6 +121,7 @@ export default function UsBoard(props: {
     setCoverIdx(0)
   }
   useEffect(() => {
+    setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])

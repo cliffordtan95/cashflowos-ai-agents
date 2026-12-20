@@ -8,7 +8,7 @@ import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
 import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { refreshLive } from '@/lib/flight-live'
-import { liveOf } from '@/lib/live-times'
+import { liveOf, withLiveLandings } from '@/lib/live-times'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
 // 🔔 Trip alerts to Telegram. Pure roster maths + free Open-Meteo weather, NO AI,
@@ -200,8 +200,11 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
   for (const w of upcomingTogether(rows).windows) {
     const hours = (w.end - w.start) / HOUR
     if (hours < 3) continue
+    // The live landing can shift a little between runs: name the alert by the roster time so it's sent once.
+    const arr = rows.find(r => r.category === 'trip' && r.meta?.return_doh && dohaMs(withLiveLandings([r])[0].meta.return_doh) + HOME_AFTER_LANDING_MS === w.start)
+    const id = arr ? dohaMs(arr.meta.return_doh) + HOME_AFTER_LANDING_MS : w.start
     alerts.push({
-      key: `together:${w.start}`,
+      key: `together:${id}`,
       due: polite(w.start),
       to: [ownerId, partnerId].filter(Boolean),
       text: async () => `🏠❤️ <b>You're both home!</b> Together until ${new Date(w.end).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })}${w.rosterEnd ? '+' : ''} · ${fmtHours(hours)}`,

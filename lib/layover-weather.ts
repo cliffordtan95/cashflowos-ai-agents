@@ -5,6 +5,7 @@ import { getFilePath, downloadFileBytes, sendMessage } from '@/lib/telegram'
 import { bumpDailyCounter } from '@/lib/bot-memory'
 import { getRecords, type Rec } from '@/lib/records'
 import { logRun } from '@/lib/runs'
+import { withLiveLandings } from '@/lib/live-times'
 import { geocode, forecast, dayLine, packingTip, type DayForecast } from '@/lib/weather'
 
 // 🌤️ LAYOVER WEATHER — the agent (now for more than one crew member).
@@ -315,7 +316,9 @@ function intersect(a: Span[], b: Span[]): Span[] {
 }
 
 // rows = all records. Returns the windows when EVERY person with a roster is in Doha.
+// Uses the live landing time when there is one, so every page shows the same times.
 export function togetherWindows(rows: Rec[], minHours = MIN_TOGETHER_HOURS): { people: string[]; windows: Window[] } {
+  rows = withLiveLandings(rows)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person && isDate(r.meta?.start) && isDate(r.meta?.end))
   const people = [...new Set(rosters.map(r => String(r.meta.person)))]
   if (people.length < 2) return { people, windows: [] }
@@ -396,6 +399,7 @@ const dohaDate = (ms: number) => new Date(ms + 3 * HOUR).toISOString().slice(0, 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 
 export function planWindow(w: Window, rows: Rec[]): Plan {
+  rows = withLiveLandings(rows)
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person)
   const arr = trips.find(r => r.meta?.return_doh && dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS === w.start)
   const dep = w.rosterEnd ? undefined : trips.find(r => r.meta?.leave_doh && leaveHomeOf(r.meta, r.status) === w.end)
@@ -464,6 +468,7 @@ export { fmtWhen, fmtDay }
 // are the flight times; pickup says whether `start` is a keyed-in pick-up.
 export type AwaySpan = { start: number; end: number; iata: string; dep: number | null; land: number | null; pickup: boolean }
 export function awaySpans(rows: Rec[]): Map<string, AwaySpan[]> {
+  rows = withLiveLandings(rows)
   const out = new Map<string, AwaySpan[]>()
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person)
   for (const t of rows) {
@@ -690,7 +695,7 @@ export const WEATHER_TOOL_NAMES = new Set(WEATHER_TOOLS.map(t => t.name))
 
 export async function runWeatherTool(name: string, input: any): Promise<string> {
   try {
-    const rows = await getRecords()
+    const rows = withLiveLandings(await getRecords())
     if (name === 'trip_weather') {
       const q = clean(input?.city, 60).toLowerCase()
       const who = clean(input?.person, 30).toLowerCase()

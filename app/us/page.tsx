@@ -33,6 +33,7 @@ export default async function Us() {
       wishes={wishes(rows).slice(0, 40).map(w => ({ ...w, next: w.done ? null : nextChance(rows, w.city) }))}
       buckets={buckets(rows)}
       overlaps={overlaps}
+      now={now}
     />
   )
 }

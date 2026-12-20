@@ -2,7 +2,7 @@ import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
 import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
-import { liveOf, withLiveLandings } from '@/lib/live-times'
+import { liveOf } from '@/lib/live-times'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
 // the saved rosters: flight legs (with estimated airborne times), layover stays,
@@ -49,6 +49,7 @@ export type GlobeData = {
   together: { start: number; end: number }[]
   overlaps: Overlap[]
   range: [number, number]
+  now: number
   ginger: string[]
 }
 
@@ -184,7 +185,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     .filter(r => r.category === 'roster' && r.meta?.person)
     .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined })))
 
-  const tg = upcomingTogether(withLiveLandings(rows))
+  const tg = upcomingTogether(rows)
   return {
     people,
     legs,
@@ -194,6 +195,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     together: tg.windows.map(w => ({ start: w.start, end: w.end })),
     overlaps: layoverOverlaps(stays),
     range,
+    now: Date.now(),
     ginger: gingerLines(rows, tg, !!opts.crew),
   }
 }

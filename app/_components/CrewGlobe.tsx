@@ -23,6 +23,7 @@ export type CrewGlobeData = {
   // 🛬🛬 both on a layover in the same city at once (lib/globe.ts layoverOverlaps)
   overlaps?: { code: string; city: string; at: P2; tz: string; start: number; end: number; people: string[] }[]
   range: [number, number]
+  now: number // server time when the page was made
   ginger: string[]
 }
 
@@ -164,7 +165,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
   }, [])
   // Live only: the globe always shows the real current moment (Doha time) and
   // moves as real time passes. No timelapse.
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(data.now)
   const view = useRef({ lon: DOHA[1], lat: 18, dragAt: 0 })
   const imgs = useMemo(
     () => (typeof window === 'undefined' ? null : { male: toImg(male), female: toImg(female), ginger: toImg(ginger) }),
@@ -301,7 +302,8 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         ctx.beginPath(); ctx.arc(q.x, q.y, 2.2, 0, Math.PI * 2); ctx.fill()
       }
 
-      // Doha HQ: pulse + Ginger
+      // Doha HQ: pulse + Ginger. Labels of everyone in Doha are stacked so they never overlap.
+      const atHome = places.filter(x => x.w.mode === 'home')
       const dq = proj(DOHA)
       if (dq.vis) {
         const pulse = (ts / 1600) % 1
@@ -312,11 +314,10 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         ctx.beginPath(); ctx.arc(dq.x, dq.y, 3.5, 0, Math.PI * 2); ctx.fill()
         const bob = Math.sin(ts / 500) * 2
         ctx.drawImage(imgs.ginger, dq.x - 21, dq.y - 50 + bob, 42, 42)
-        tag(ctx, 'Ginger · Doha HQ', dq.x, dq.y + 16, '#D97757')
+        tag(ctx, 'Ginger · Doha HQ', dq.x, dq.y + (atHome.length > 1 ? atHome.length * 20 - 4 : 16), '#D97757')
       }
 
       // Crew
-      const atHome = places.filter(x => x.w.mode === 'home')
       places.forEach(x => {
         const img = x.p.look === 'female' ? imgs.female : imgs.male
         let q, label
@@ -344,9 +345,10 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         ctx.clip()
         ctx.drawImage(img, q.x - 25, q.y - 68 + bob, 50, 65)
         ctx.restore()
-        tag(ctx, label, q.x, q.y + (x.w.mode === 'fly' ? 6 : -6) + bob, x.p.color)
+        if (x.w.mode === 'home' && atHome.length > 1) tag(ctx, label, dq.x, dq.y - 6 + atHome.indexOf(x) * 20, x.p.color)
+        else tag(ctx, label, q.x, q.y + (x.w.mode === 'fly' ? 6 : -6) + bob, x.p.color)
       })
-      if (atHome.length >= 2 && dq.vis) {
+      if (atHome.length >= 2 && atHome.every(x => x.w.mode === 'home' && !x.w.work) && dq.vis) {
         ctx.font = '16px system-ui'
         ctx.textAlign = 'center'
         ctx.fillText('❤️', dq.x, dq.y - 80 + Math.sin(ts / 400) * 2)
