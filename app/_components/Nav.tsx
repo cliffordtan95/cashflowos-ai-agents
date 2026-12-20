@@ -5,7 +5,7 @@ import TaskTick from './TaskTick'
 
 // 👉 The desktop sidebar tabs, grouped under micro-cap section labels.
 //    Adding a tab? Add ONE line to the right group here, add the SAME tab to
-//    BottomNav.tsx (bottom bar or the More sheet, so it shows on phones too),
+//    SECTIONS in lib/shortcuts.ts (so it shows on phones too),
 //    and create app/<name>/page.tsx.
 //    See docs/add-a-tab-prompt.md for the copy-paste prompt that does all three.
 export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[] }[] = [

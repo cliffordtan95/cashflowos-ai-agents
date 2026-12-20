@@ -125,7 +125,7 @@ const CSS = `
 .tc-code{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:var(--paper-2);color:var(--ink-soft)}
 .tc-sub{margin:3px 0 0;font-size:12px;color:var(--ink-faint);font-variant-numeric:tabular-nums}
 .tc-tag{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--paper-2);color:var(--ink-soft);white-space:nowrap}
-.tc-tag.turn{background:rgba(79,107,237,.10);color:var(--clay-deep)}
+.tc-tag.turn{background:rgba(61,90,148,.10);color:var(--clay-deep)}
 .tc-legs{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:6px;margin-top:12px}
 .tc-leg{background:var(--paper);border-radius:12px;padding:10px 12px}
 .tc-arrow{display:grid;place-items:center;color:var(--ink-faint);font-size:14px}

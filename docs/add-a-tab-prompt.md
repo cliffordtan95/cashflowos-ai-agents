@@ -14,7 +14,7 @@ Your whole app is **one Supabase table: `records`**. Every tab is just a filtere
 - Money formats with `rm(amount)`; today's date is `todayISO()`.
 - **Two navs, always kept in sync:**
   - `app/_components/Nav.tsx` — the **desktop sidebar** (the `TABS` array).
-  - `app/_components/BottomNav.tsx` — the **phone bottom bar**: 4 `PRIMARY` thumb tabs + a `MORE` sheet for the rest.
+  - `app/_components/BottomNav.tsx` — the **phone bottom bar**: Home + 3 shortcuts the owner picks + a More sheet. The list of tabs is `SECTIONS` in `lib/shortcuts.ts`.
   - **A tab added to only one nav is a bug** — it would show on desktop but vanish on phones (or the reverse), and CashFlowOS is a mobile-first app. The prompt below updates BOTH.
 
 So "a new tab" = **filter `records` by a category + a page + two nav lines + (optional) a reminder.** Beginners do it in one prompt.
@@ -29,7 +29,7 @@ EXACT pattern already in the repo — do not invent your own:
   app/page.tsx                     (a real tab: reads getRecords(), filters, renders Stat cards)
   app/cash-in/page.tsx             (a simple tab shell)
   app/_components/Nav.tsx          (the desktop sidebar — the TABS array)
-  app/_components/BottomNav.tsx    (the phone bottom bar — PRIMARY + MORE)
+  lib/shortcuts.ts                 (the phone tabs — SECTIONS)
   app/_components/Stat.tsx         (the stat-card component + its props)
   lib/records.ts                   (getRecords, the Rec type, m(), rm(), todayISO())
   agents/registry.ts               (only if I want an automation)
@@ -43,8 +43,7 @@ Key facts about my app (do not fight these):
 - Format money with rm(amount). Use rm/m/todayISO from lib/records — don't rewrite them.
 - There are TWO navs and they MUST stay in sync:
     • app/_components/Nav.tsx      → add ONE line to the TABS array (desktop sidebar).
-    • app/_components/BottomNav.tsx → add my tab to MORE (or, if it's a top-4 daily tab,
-      swap it into PRIMARY and keep PRIMARY at ~4). This is what makes it show on phones.
+    • lib/shortcuts.ts → add my tab to SECTIONS. This is what makes it show on phones.
   A tab added to only one nav is a BUG — do both.
 
 Interview me ONE question at a time. Wait for my answer before the next:
@@ -65,7 +64,7 @@ Then BUILD it:
   a simple table/cards. Reuse the Stat component and rm()/m() — match the existing className
   style (.ph, .cap, .grid, .empty); do NOT add Tailwind or a CSS framework.
 - Add ONE line to the TABS array in app/_components/Nav.tsx.
-- Add my tab to app/_components/BottomNav.tsx (MORE, or PRIMARY if it's a daily-glance tab).
+- Add my tab to SECTIONS in lib/shortcuts.ts.
 - If I asked for an automation, extend the daily brief in app/api/cron-daily/route.ts using the
   existing pattern — do NOT add a new cron entry to vercel.json (Hobby allows only 2, and one
   slot is reserved on purpose).
@@ -105,7 +104,7 @@ Ask me question 1 now.
 
 ## Watch-for (the 5 things that go wrong)
 
-1. **Only one nav updated** → tab shows on laptop but not on your phone (or vice-versa). Both `Nav.tsx` AND `BottomNav.tsx`. This is the #1 miss.
+1. **Only one nav updated** → tab shows on laptop but not on your phone (or vice-versa). Both `Nav.tsx` AND `lib/shortcuts.ts`. This is the #1 miss.
 2. **Reusing a built-in category** (`cash_in`, `lead`, …) → your rows pollute the money/funnel numbers. Use a fresh category string.
 3. **Forgot the example-rows SQL** → the tab renders the calm "Coming soon / nothing here yet" box. Run the insert in Supabase.
 4. **Forgot to redeploy** → new tab isn't live. `git push` → Vercel auto-deploys.

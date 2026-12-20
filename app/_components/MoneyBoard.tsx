@@ -151,14 +151,14 @@ const CSS = `
 .mb input:focus{outline:none;border-color:var(--clay);box-shadow:0 0 0 3px var(--clay-tint)}
 .mb-labels{display:flex;flex-wrap:wrap;gap:6px}
 .mb-labels button{font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--ink-soft);cursor:pointer}
-.mb-labels button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.mb-labels button.on{background:var(--btn);border-color:var(--btn);color:var(--card)}
 .mb-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mb-note{font-size:13px;color:var(--sage)}
 .mb-note.err{color:var(--rust)}
 .mb-btn{font:inherit;font-size:13px;font-weight:500;padding:7px 12px;border-radius:9px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
 .mb-btn:hover:not(:disabled){background:var(--paper-2)}
 .mb-btn:disabled{opacity:.5;cursor:default}
-.mb-btn.primary{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.mb-btn.primary{background:var(--btn);border-color:var(--btn);color:var(--card)}
 .mb-btn.primary:hover:not(:disabled){background:var(--clay-deep);border-color:var(--clay-deep)}
 .mb-btn.lg{padding:10px 22px;font-size:14px}
 .mb-btn.danger{color:var(--rust)}

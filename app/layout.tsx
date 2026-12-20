@@ -6,6 +6,7 @@ import ConnStatus from './_components/ConnStatus'
 import { getPendingCount } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { openTaskCount } from '@/lib/tasks'
+import { getBar } from '@/lib/settings'
 
 export const metadata: Metadata = {
   title: 'Ginger',
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 
 // theme-color drives the phone status-bar tint when installed to the home screen.
 export const viewport: Viewport = {
-  themeColor: '#F6F6F7',
+  themeColor: '#FBEFE3',
   width: 'device-width',
   initialScale: 1,
 }
@@ -25,7 +26,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // A crew login (e.g. a spouse) sees the Trips page only: no money, no counts.
   const crew = (await getRole()) === 'crew'
-  const [pending, openTasks] = await Promise.all([crew ? 0 : getPendingCount(), openTaskCount(crew ? 'crew' : 'owner')])
+  const [pending, openTasks, bar] = await Promise.all([crew ? 0 : getPendingCount(), openTaskCount(crew ? 'crew' : 'owner'), crew ? undefined : getBar()])
   return (
     <html lang="en">
       <body>
@@ -39,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="main">{!crew && <ConnStatus />}{children}</main>
         </div>
         {/* Phone bottom bar — hidden on desktop. */}
-        <BottomNav crew={crew} openTasks={openTasks} />
+        <BottomNav crew={crew} openTasks={openTasks} pending={pending} bar={bar} />
       </body>
     </html>
   )

@@ -77,7 +77,7 @@
 .tr-pick legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 8px; }
 .tr-pick div { display: flex; flex-wrap: wrap; gap: 8px; }
 .tr-pick button { flex: 1 1 auto; min-height: 44px; min-width: 52px; padding: 8px 14px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; }
-.tr-pick button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.tr-pick button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 600; }
 .tr-setup .tr-card { margin-top: 16px; }
 .tr-setup .tr-inputs { margin: 0 0 18px; }
 .tr-check { display: flex; gap: 12px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); cursor: pointer; }
@@ -89,7 +89,7 @@
 /* 🩵 Chiung-Yi's page: baby blue with peach. Only while her Trainer page is open
    (body:has) are the page ground and menu bar tinted too. */
 body:has(.tr-blue) {
-  --paper: #EFF7FD; --paper-2: #CFE8FA; --ink: #17375E; --ink-soft: #48658A; --ink-faint: #5F7690; --dim: #5A7291;
+  --card: #fff; --nav: rgba(255,255,255,.88); --paper: #EFF7FD; --paper-2: #CFE8FA; --ink: #17375E; --ink-soft: #48658A; --ink-faint: #5F7690; --dim: #5A7291;
   --line: #D3E6F5; --line-2: #BEDAEF; --clay: #2F6FA8; --clay-deep: #245C8E;
 }
 .tr-blue { --baby: #A9D6F5; --peach: #FF9E7A; --peach-soft: #FFEDE5; --peach-ink: #8F3A1B; --t-sleep: #4F93D2; --t-early: #9C8BE0; --t-gym: var(--peach); --t-duty: rgba(23,55,94,.38); }

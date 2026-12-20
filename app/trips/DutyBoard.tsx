@@ -185,7 +185,7 @@ const CSS = `
 .dt-body button{border:0;background:transparent;padding:6px 10px;font-size:12px;color:var(--ink-soft);cursor:pointer}
 .dt-body button.on{background:var(--who);color:#fff}
 .dt-edit label{display:flex;align-items:center;gap:8px;font-weight:600}
-.dt-edit input{font:inherit;font-size:18px;padding:6px 8px;border:1px solid var(--line-2);border-radius:9px;background:#fff}
+.dt-edit input{font:inherit;font-size:18px;padding:6px 8px;border:1px solid var(--line-2);border-radius:9px;background:var(--card)}
 .dt-prev{color:var(--ink-soft);font-size:13px}
 .dt-save{background:var(--clay);color:#fff;border:0;border-radius:9px;padding:8px 16px;font-weight:700;cursor:pointer}
 .dt-save:disabled{opacity:.5}

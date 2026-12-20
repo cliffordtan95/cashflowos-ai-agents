@@ -2,23 +2,25 @@
   /* ============================================================
      CLAUDE MALAYSIA — canonical brand tokens
      (source of truth: claudemalaysia.com/brand · lib/brand/tokens.ts)
-     Warm-paper light theme: ~60% paper / 25% ink / 12% clay / 3% accent.
+     🌅 "Sunset cream": cream from the bottom of the Home sky, navy from the top.
      ============================================================ */
-  --paper:   #F6F6F7;   /* page ground            */
-  --paper-2: #EEEEF0;   /* deeper cream / sidebar */
-  --card:    #FFFFFF;   /* raised card surface    */
+  --paper:   #FBEFE3;   /* page ground            */
+  --paper-2: #F5DFCA;   /* deeper cream / sidebar */
+  --card:    #FFFAF4;   /* raised card surface    */
 
-  --ink:       #121214; /* primary text           */
-  --ink-soft:  #55555F; /* secondary text         */
-  --ink-faint: #9696A0; /* faint labels / micro-caps */
+  --ink:       #2B2A3D; /* primary text           */
+  --ink-soft:  #6A5A55; /* secondary text         */
+  --ink-faint: #846F63; /* faint labels / micro-caps */
 
-  --clay:      #4F6BED;             /* primary accent       */
-  --clay-deep: #3A54D1;             /* hover / pressed      */
-  --clay-tint:   rgba(79,107,237,.10);
-  --clay-tint-2: rgba(79,107,237,.18);
+  --btn:       #1E3258;             /* buttons              */
+  --nav:       rgba(255,250,244,.9); /* phone menu bar      */
+  --clay:      #3D5A94;             /* primary accent       */
+  --clay-deep: #2C4678;             /* hover / pressed      */
+  --clay-tint:   rgba(61,90,148,.10);
+  --clay-tint-2: rgba(61,90,148,.18);
 
-  --line:   rgba(18,18,20,.07);
-  --line-2: rgba(18,18,20,.13);
+  --line:   rgba(130,75,30,.15);
+  --line-2: rgba(130,75,30,.26);
 
   /* autonomy zones: 🟢 autopilot · 🟡 ask · 🔴 never */
   --sage:  #1F9D63;
@@ -43,7 +45,7 @@
   --border:   var(--line);
   --text:     var(--ink);
   --muted:    var(--ink-soft);
-  --dim:      #6B6B75;          /* readable "faint" (AA on paper) */
+  --dim:      #735F55;          /* readable "faint" (AA on paper) */
   --amber:    var(--clay);      /* the old accent is now clay     */
 
   /* funnel river fills (Views → Leads → Appointments → Closed → Nurture),
@@ -184,7 +186,7 @@ code {
     display: flex;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     background: var(--card); border-top: 1px solid var(--line);
-    box-shadow: none; backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); background: rgba(255,255,255,.86);
+    box-shadow: none; backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); background: var(--nav);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
   .bottomnav a,
@@ -218,19 +220,28 @@ code {
   border-top: 1px solid var(--line-2);
   border-radius: var(--r-20) var(--r-20) 0 0;
   padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
+  max-height: 92dvh; overflow-y: auto;
   box-shadow: 0 -10px 40px rgba(18,18,20,.20);
   animation: ms-rise 0.22s cubic-bezier(.22,.61,.36,1);
 }
 .ms-handle { width: 40px; height: 4px; border-radius: var(--r-pill); background: var(--line-2); margin: 0 auto 12px; }
-.ms-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-faint); margin: 0 2px 12px; }
+.ms-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-faint); margin: 0 2px; }
+.ms-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-bottom: 4px; }
+.ms-edit { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--clay-deep); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ms-hint { margin: 0 2px 12px; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); min-height: 2.9em; }
+.ms-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.ms-foot .ms-close { margin-top: 0; }
+.ms-grid button { position: relative; font-family: inherit; cursor: pointer; }
+.ms-grid button[aria-pressed=true] { background: var(--paper-2); border-color: var(--btn); font-weight: 600; }
+.ms-num { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--btn); color: #fff; font-size: 11.5px; }
 .ms-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.ms-grid a {
+.ms-grid a, .ms-grid button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   text-decoration: none; color: var(--ink); font-size: 12px; font-weight: 500;
   padding: 16px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-13);
   text-align: center; min-height: 74px;
 }
-.ms-grid a .ms-ico { display: grid; place-items: center; line-height: 1; color: var(--ink-soft); }
+.ms-grid .ms-ico { display: grid; place-items: center; line-height: 1; color: var(--ink-soft); }
 .ms-grid a.active .ms-ico { color: var(--ink); }
 .ms-grid a.active { background: var(--card); border-color: var(--ink); color: var(--ink); }
 .ms-close {
@@ -270,11 +281,11 @@ code {
 .tag.live { background: rgba(75,122,90,.16); color: #2E5A40; }         /* 🟢 sage */
 .tag.proactive { background: rgba(182,128,42,.18); color: #6E521A; }   /* 🟡 honey */
 .tag.soon { background: var(--paper-2); color: var(--ink-faint); }
-.btn { background: var(--ink); color: #FFFFFF; border: none; border-radius: var(--r-13); padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
-.btn:hover:not(:disabled) { background: var(--clay-deep); }
+.btn { background: var(--btn); color: #FFFFFF; border: none; border-radius: var(--r-13); padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.btn:hover:not(:disabled) { background: #2B4577; }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn.ghost { background: var(--paper-2); color: var(--ink); border: 1px solid var(--line-2); }
-.btn.ghost:hover:not(:disabled) { background: #E4E4E8; }
+.btn.ghost:hover:not(:disabled) { background: #EFD2B6; }
 .btn.danger { background: var(--rust); color: #FFFDF9; }
 .btn.danger:hover:not(:disabled) { background: #8A3E2D; }
 .btnrow { display: flex; gap: 8px; }

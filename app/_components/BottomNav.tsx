@@ -4,32 +4,11 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import MoreSheet, { type MoreTab } from './MoreSheet'
 import Icon from './Icons'
+import { SECTIONS, DEFAULT_BAR } from '@/lib/shortcuts'
 
-// 👉 The phone bottom bar (shown ≤768px). Four thumb-size primary tabs + a
-//    "More" button that opens the slide-up sheet with everything else, so all
-//    sections stay reachable on a phone. Keep this in sync with Nav.tsx.
-//    Icons are thin line icons from Icons.tsx.
-const PRIMARY = [
-  { href: '/', label: 'Home', ico: 'home' },
-  { href: '/cash-in', label: 'Cash In', ico: 'cashIn' },
-  { href: '/cash-out', label: 'Cash Out', ico: 'cashOut' },
-  { href: '/approvals', label: 'Approvals', ico: 'approvals' },
-]
-
-// Everything not on the bottom bar lives in the More sheet.
-const MORE = [
-  { href: '/brief', label: "Today's brief", ico: 'sun' },
-  { href: '/us', label: 'Us', ico: 'us' },
-  { href: '/tasks', label: 'Tasks', ico: 'tasks' },
-  { href: '/trips', label: 'Trips', ico: 'trips' },
-  { href: '/trainer', label: 'Trainer', ico: 'trainer' },
-  { href: '/dashboard', label: 'Dashboard', ico: 'dashboard' },
-  { href: '/leads', label: 'Leads', ico: 'leads' },
-  { href: '/customers', label: 'Customers', ico: 'customers' },
-  { href: '/content', label: 'Content', ico: 'content' },
-  { href: '/employees', label: 'AI Employees', ico: 'employees' },
-  { href: '/vault', label: 'Vault', ico: 'vault' },
-]
+// 👉 The phone bottom bar (shown ≤768px): Home, three shortcuts the owner picks,
+//    and a "More" button that opens the slide-up sheet with everything else.
+//    The sections live in lib/shortcuts.ts. Icons are line icons from Icons.tsx.
 
 // Tasks icon with a status dot: yellow = something open, green = all done.
 function TasksIcon({ open }: { open: number }) {
@@ -37,6 +16,16 @@ function TasksIcon({ open }: { open: number }) {
     <span className="i-wrap">
       <Icon name="tasks" />
       <span className={`i-dot ${open > 0 ? 'warn' : 'ok'}`} aria-label={open > 0 ? `${open} open tasks` : 'All tasks done'} />
+    </span>
+  )
+}
+
+// Approvals icon: a yellow dot when a robot is waiting for a YES.
+function ApprovalsIcon({ pending }: { pending: number }) {
+  return (
+    <span className="i-wrap">
+      <Icon name="approvals" />
+      {pending > 0 && <span className="i-dot warn" aria-label={`${pending} waiting for your yes`} />}
     </span>
   )
 }
@@ -50,9 +39,10 @@ function Tab({ href, label, ico, active, onClick }: { href: string; label: strin
   )
 }
 
-export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; openTasks?: number }) {
+export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: savedBar = DEFAULT_BAR }: { crew?: boolean; openTasks?: number; pending?: number; bar?: string[] }) {
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [bar, setBar] = useState(savedBar)
   // A crew login (e.g. a spouse) gets just her five sections.
   if (crew) {
     return (
@@ -65,13 +55,22 @@ export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; ope
       </nav>
     )
   }
-  const more: MoreTab[] = MORE.map(t => ({ ...t, ico: t.href === '/tasks' ? <TasksIcon open={openTasks} /> : <Icon name={t.ico} /> }))
-  const moreActive = MORE.some(t => path === t.href || path.startsWith(t.href + '/'))
+  const tabs: MoreTab[] = SECTIONS.map(t => ({
+    ...t,
+    ico: t.href === '/tasks' ? <TasksIcon open={openTasks} /> : t.href === '/approvals' ? <ApprovalsIcon pending={pending} /> : <Icon name={t.ico} />,
+  }))
+  const on = (href: string) => path === href || path.startsWith(href + '/')
+  const picked = bar.map(h => tabs.find(t => t.href === h)).filter((t): t is MoreTab => !!t)
+  const more = tabs.filter(t => !bar.includes(t.href))
+  const moreActive = more.some(t => on(t.href))
+  // The dot on More speaks for whatever is tucked away inside it.
+  const alert = (openTasks > 0 && !bar.includes('/tasks')) || (pending > 0 && !bar.includes('/approvals'))
   return (
     <>
       <nav className="bottomnav">
-        {PRIMARY.map(t => (
-          <Tab key={t.href} href={t.href} label={t.label} ico={<Icon name={t.ico} />} active={path === t.href} onClick={() => setMoreOpen(false)} />
+        <Tab href="/" label="Home" ico={<Icon name="home" />} active={path === '/'} onClick={() => setMoreOpen(false)} />
+        {picked.map(t => (
+          <Tab key={t.href} href={t.href} label={t.short ?? t.label} ico={t.ico} active={on(t.href)} onClick={() => setMoreOpen(false)} />
         ))}
         <button
           type="button"
@@ -83,13 +82,13 @@ export default function BottomNav({ crew, openTasks = 0 }: { crew?: boolean; ope
           <span className="ico">
             <span className="i-wrap">
               <Icon name="more" />
-              {openTasks > 0 && <span className="i-dot warn" aria-label={`${openTasks} open tasks`} />}
+              {alert && <span className="i-dot warn" aria-label="Something is waiting in More" />}
             </span>
           </span>
           More
         </button>
       </nav>
-      <MoreSheet tabs={more} open={moreOpen} onClose={() => setMoreOpen(false)} />
+      {moreOpen && <MoreSheet tabs={more} all={tabs} bar={bar} onSaved={setBar} onClose={() => setMoreOpen(false)} />}
     </>
   )
 }
