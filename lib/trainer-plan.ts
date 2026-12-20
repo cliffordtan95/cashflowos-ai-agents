@@ -436,13 +436,20 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const saveIt = !together && [1, 2, 3, 4, 5, 6].some(k => {
       const d = addDays(date, k)
       if (!shared.has(d)) return false
-      const before = count(addDays(d, -6), addDays(date, -1)) + Array.from({ length: k - 1 }, (_, j) => addDays(date, j + 1)).filter(x => shared.has(x)).length
+      // Full-body sessions need a day in between, so two shared days in a row count as one.
+      let ahead = 0, lastOne = ''
+      for (let j = 1; j < k; j++) {
+        const x = addDays(date, j)
+        if (shared.has(x) && (strengthPerWeek(p) >= 4 || lastOne !== addDays(x, -1))) { ahead++; lastOne = x }
+      }
+      if (strengthPerWeek(p) < 4 && lastOne === addDays(d, -1)) return false
+      const before = count(addDays(d, -6), addDays(date, -1)) + ahead
       return before < p.days && before + 1 >= p.days
     })
     let kind: DayPlan['kind'] = 'rest'
     if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = nightOut || strength >= strengthPerWeek(p) ? 'cardio' : 'strength'
-    // Full-body sessions need a day in between.
-    if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = 'rest'
+    // Full-body sessions need a day in between: cardio there if the week still has one to place.
+    if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = recent.filter(d => did(d) === 'W').length < p.days - strengthPerWeek(p) ? 'cardio' : 'rest'
     if (p.careful && kind === 'strength') kind = 'cardio'
     if (log[date]?.w && !(p.careful && isStrength(log[date].w))) kind = isStrength(log[date].w) ? 'strength' : log[date].w === 'R' ? 'rest' : 'cardio'
     if (kind === 'rest') { gym = null; together = false }

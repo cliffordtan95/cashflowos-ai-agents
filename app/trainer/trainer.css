@@ -100,6 +100,7 @@
 .tr-feel button { flex: 1; min-height: 44px; padding: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; }
 .tr-feel button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 600; }
 .tr-did { padding-top: 6px; }
+.tr-extra { flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 8px; font-size: 14px; color: var(--ink-soft); }
 .tr-report .tr-title { align-items: center; margin-bottom: 0; }
 .tr-report h3 { font-size: 15px; margin: 16px 0 0; }
 .tr-report p { font-size: 14px; line-height: 1.5; color: var(--ink-soft); margin-top: 6px; }

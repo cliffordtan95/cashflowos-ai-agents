@@ -15,6 +15,7 @@ export type Board = {
   day: DayPlan
   session: Result
   past: (Result & { date: string })[]
+  extra: Result[]
   partner: string | null
   review: Results
   reports: Report[]; nextReport: string
@@ -162,11 +163,11 @@ function startOf(d: DayPlan): number {
 function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const s = board.session
   const rest = s.id === 'R'
-  const [review, setReview] = useState(false)
+  const [review, setReview] = useState<Result | null>(null)
   return (
     <section className="tr-card">
       <div className="tr-title">
-        <h2>{s.name}</h2>
+        <h2>{(review ?? s).name}</h2>
         <span>{s.strength ? PLACE[s.place] : ''}</span>
       </div>
       {!rest && !board.done && (
@@ -176,18 +177,17 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
         </label>
       )}
       {board.easier && !board.tired && !board.done && <p className="tr-note">Your last 3 workouts felt hard, so this one has one set less.</p>}
-      {review ? <Review key={board.day.date} s={s} busy={busy} onCancel={() => setReview(false)} onSave={async b => { if ((await send(b)).ok) setReview(false) }} /> : <>
+      {review ? <Review key={board.day.date + review.id} s={review} busy={busy} onCancel={() => setReview(null)} onSave={async b => { if ((await send({ ...b, session: review.id, place: review.place })).ok) setReview(null) }} /> : <>
       <ul className="tr-ex">
         {s.rows.map(r => r.fixed
           ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}{r.nextFixed && <small>Next time: {r.nextFixed.text}</small>}</span></li>
           : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} busy={busy} send={send} />)}
       </ul>
       <div className="tr-actions">
-        {rest
-          ? <button className={`btn ${board.done ? 'ghost' : ''}`} disabled={busy} onClick={() => send({ op: 'done', done: !board.done })}>{board.done ? 'Undo done' : 'Done'}</button>
-          : <button className="btn" disabled={busy} onClick={() => setReview(true)}>{board.done ? 'Edit workout' : 'Workout done'}</button>}
-        {!rest && board.done && <button className="btn ghost" disabled={busy} onClick={() => send({ op: 'done', done: false })}>Not done yet</button>}
+        <button className="btn" disabled={busy} onClick={() => setReview(s)}>{board.done ? 'Edit workout' : rest ? 'Recovery done' : 'Workout done'}</button>
+        {board.done && <button className="btn ghost" disabled={busy} onClick={() => send({ op: 'done', done: false })}>Not done yet</button>}
       </div>
+      {board.extra.length > 0 && <div className="tr-more tr-extra"><span>Trained anyway?</span>{board.extra.map(x => <button key={x.id} className="tr-link" disabled={busy} onClick={() => setReview(x)}>I did {x.name}</button>)}</div>}
       <p className="tr-fine">Stop if something hurts. Skipped a day? Do nothing, the workout moves to your next gym day.</p>
       </>}
     </section>

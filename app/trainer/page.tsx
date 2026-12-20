@@ -42,8 +42,11 @@ export default async function Trainer() {
       const w = log[x].w!, at = log[x].place ?? p.home
       return { date: x, ...result(w, at, x) }
     })
+    // On a recovery day: what they may have done instead, so it can still be saved.
+    const nextUp = s.days.map(x => ids[x.date]).find(x => isStrength(x)) ?? 'A'
+    const extra = id !== 'R' ? [] : (p.careful ? ['G'] : [nextUp, 'W']).map(w => result(w, place, d.date))
     board = {
-      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: review(p, log, d.date, adj), easier: isStrength(id) && needsEasier(log, d.date),
+      now, day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, extra, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: review(p, log, d.date, adj), easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p, adj),
       weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },
