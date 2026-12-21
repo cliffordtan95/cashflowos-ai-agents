@@ -131,7 +131,8 @@ export type Slept = 'good' | 'ok' | 'bad'
 // Crew rest on board for one trip (trip = its leave_doh): which rest on each way. Only one way
 // needs to be set: the other way is the opposite rest.
 export type RestSet = 'A' | 'B'
-export type RestLog = { trip: string; out?: RestSet | 'none'; back?: RestSet | 'none' }
+// outAt / backAt: the real rest times they typed in during the flight.
+export type RestLog = { trip: string; out?: RestSet | 'none'; back?: RestSet | 'none'; outAt?: [number, number]; backAt?: [number, number] }
 export type Land = { at: number; feel?: Feel; asked?: number; slept?: Slept; short?: boolean; doha?: boolean }
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
@@ -424,6 +425,9 @@ function tagged(segs: Seg[], log: Log): Seg[] {
     s.napAdj = l.napAdj
     s.restNext = s.home ? restOn(log, s.nextTrip, 'out') : restOn(log, s.trip, 'back')
     s.restPrev = s.home ? restOn(log, s.fromTrip, 'back') : restOn(log, s.trip, 'out')
+    // Real rest times beat the estimate: a rest that ended within 3h of landing counts as the second rest.
+    const real = s.home ? restLog(log, s.fromTrip)?.backAt : restLog(log, s.trip)?.outAt
+    if (real && s.arrived !== null) s.restPrev = s.arrived - real[1] <= 3 * HOUR ? 'B' : 'A'
   }
   return segs
 }
@@ -438,7 +442,7 @@ function restOn(log: Log, trip: string | undefined, dir: 'out' | 'back'): RestSe
 // The rest card: for the next flight of 9h or more, from 12h before its pick-up until it lands.
 // Rest times from the flying time: everyone works the first 3h, 30 min together in the middle and
 // the last 2h; the rest is split in two equal halves (first rest, then second rest).
-export type RestCheck = { trip: string; dir: 'out' | 'back'; flight: string; hours: number; sure: boolean; set: RestSet | 'none' | null; derived: boolean; dep: number; land: number; win: Record<RestSet, [number, number]> }
+export type RestCheck = { trip: string; dir: 'out' | 'back'; flight: string; hours: number; sure: boolean; set: RestSet | 'none' | null; derived: boolean; actual: [number, number] | null; dep: number; land: number; win: Record<RestSet, [number, number]> }
 export function restCheck(rows: Rec[], person: string, log: Log, now: number): RestCheck | null {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && r.status !== 'turnaround')
     .sort((a, b) => String(a.meta.leave_doh ?? a.meta.return_doh).localeCompare(String(b.meta.leave_doh ?? b.meta.return_doh)))
@@ -460,7 +464,7 @@ export function restCheck(rows: Rec[], person: string, log: Log, now: number): R
       const half = (hours - 5.5) / 2 * HOUR, a0 = g.dep + 3 * HOUR
       return {
         trip, dir: g.dir, flight: g.flight, hours, sure: hours >= 10, dep: g.dep, land: g.land,
-        set: mine ?? other ?? null, derived: !mine && !!other,
+        set: mine ?? other ?? null, derived: !mine && !!other, actual: r?.[g.dir === 'out' ? 'outAt' : 'backAt'] ?? null,
         win: { A: [a0, a0 + half], B: [a0 + half + 30 * MIN, g.land - 2 * HOUR] },
       }
     }

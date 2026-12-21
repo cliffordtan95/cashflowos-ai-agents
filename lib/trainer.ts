@@ -159,6 +159,24 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       d.rest = { ...(d.rest?.trip === trip ? d.rest : { trip }), [dir]: set }
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
+    case 'restAt': { // the real rest times, typed in during the flight (Doha time), or clear: true
+      const trip = String(b.trip ?? ''), key = trip.slice(0, 10), field = b.dir === 'back' ? 'backAt' : 'outAt', dep = Number(b.dep)
+      if (!/^\d{4}-\d{2}-\d{2}/.test(trip) || !Number.isFinite(dep) || Math.abs(dep - Date.now()) > 3 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
+      const d: DayLog = { ...(t.log[key] ?? {}) }, rest = { ...(d.rest?.trip === trip ? d.rest : { trip }) }
+      if (b.clear) delete rest[field]
+      else {
+        const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/
+        if (!hhmm.test(b.from) || !hhmm.test(b.to)) return { ok: false, message: 'Enter the start and end of your rest.' }
+        const H = 3_600_000, day0 = new Date(dep + 3 * H).toISOString().slice(0, 10), at = (x: string) => Date.parse(`${day0}T${x}:00+03:00`)
+        let a = at(b.from), e = at(b.to)
+        if (a < dep - H) a += 24 * H
+        while (e <= a) e += 24 * H
+        if (e - a > 10 * H || a > dep + 20 * H) return { ok: false, message: 'Those times don’t fit this flight. Use Doha time.' }
+        rest[field] = [a, e]
+      }
+      d.rest = rest
+      return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
+    }
     case 'tired':
       if (b.on) day.tired = true
       else delete day.tired

@@ -164,3 +164,6 @@ body:has(.tr-blue) {
 .tr-blue .tr-check input { accent-color: #C4552F; }
 .tr .tr-who { display: inline-block; background: #FFEDE5; color: #8F3A1B; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
 .tr .tr-gentle { margin: 4px 0 10px; }
+.tr-rest-at { align-items: flex-end; }
+.tr-rest-at label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
+.tr-rest-at label input { width: 100%; }

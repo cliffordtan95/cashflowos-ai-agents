@@ -137,6 +137,9 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
   const opts: [string, string][] = [['A', 'First rest'], ['B', 'Second rest'], ...(r.sure ? [] : [['none', 'No rest'] as [string, string]])]
   const mine = r.set === 'A' || r.set === 'B' ? r.win[r.set] : null
   const name = (x: string) => (x === 'A' ? 'first' : 'second')
+  const [from, setFrom] = useState(r.actual ? doha(r.actual[0]) : mine ? doha(mine[0]) : '')
+  const [to, setTo] = useState(r.actual ? doha(r.actual[1]) : mine ? doha(mine[1]) : '')
+  const [edit, setEdit] = useState(false)
   return (
     <section className="tr-card tr-land">
       <h2>Crew rest on {r.flight}</h2>
@@ -144,9 +147,14 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
       <div className="tr-feel" role="group" aria-label="Your crew rest">
         {opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={r.set === v} onClick={() => send({ op: 'rest', trip: r.trip, dir: r.dir, set: v })}>{t}</button>)}
       </div>
-      {mine ? (
+      {r.actual && !edit ? (
         <p className="tr-note">
-          <b>Your rest: {doha(mine[0])}–{doha(mine[1])} Doha time</b>, {hm(mine[0] - r.dep)} to {hm(mine[1] - r.dep)} after take-off.
+          <b>Your real rest: {doha(r.actual[0])}–{doha(r.actual[1])} Doha time</b> ({hm(r.actual[1] - r.actual[0])}). Your nap after landing is planned from this.{' '}
+          <button type="button" className="tr-link" onClick={() => setEdit(true)}>Change</button>
+        </p>
+      ) : mine ? (
+        <p className="tr-note">
+          <b>Estimate: {doha(mine[0])}–{doha(mine[1])} Doha time</b>, {hm(mine[0] - r.dep)} to {hm(mine[1] - r.dep)} after take-off.
           {r.derived && ` You had the ${name(r.set === 'A' ? 'B' : 'A')} rest on the way out.`}
           {r.dir === 'out' && ` Coming back you have the ${name(r.set === 'A' ? 'B' : 'A')} rest.`}
           {' '}Your nap before pick-up and after landing are planned around it.
@@ -156,6 +164,14 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
       ) : (
         <p className="tr-note">First rest about {doha(r.win.A[0])}–{doha(r.win.A[1])}, second about {doha(r.win.B[0])}–{doha(r.win.B[1])} Doha time. Worked out from the flying time: everyone works the first 3h, 30 minutes together in the middle and the last 2h.</p>
       )}
+      {r.set !== 'none' && (!r.actual || edit) && (
+        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'restAt', trip: r.trip, dir: r.dir, dep: r.dep, from, to })).ok) setEdit(false) }}>
+          <label>Real rest from<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label>to<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <button className="btn" disabled={busy || !from || !to}>Save</button>
+        </form>
+      )}
+      {r.set !== 'none' && (!r.actual || edit) && <p className="tr-note">Got your real rest times on board? Put them in, in Doha time.</p>}
     </section>
   )
 }
