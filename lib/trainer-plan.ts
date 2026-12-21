@@ -319,14 +319,18 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
     a = Math.round(a / (15 * MIN)) * 15 * MIN
     if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b })
   }
-  // Just landed at night or early morning → sleep first. Daytime after a long flight → a nap soon after
-  // reaching the hotel: 3h (two sleep cycles) after 9h or more in the air, else 1h30. It ends by 16:30
-  // so the night's sleep still comes at bedtime.
+  // By the local time at the hotel (or home) after landing:
+  // night → sleep first; before 06:00 → sleep 5h; morning to 14:00 after a long flight → a nap before
+  // going out: 3h (two sleep cycles) after 9h or more in the air, else 1h30, over by 16:30;
+  // afternoon or evening after a long flight → no nap: dinner, then an early night from 21:00.
   if (s.arrived !== null) {
     const h = localHour(s.start, s.tz)
     if (h >= 21 || h < 2) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 8 * HOUR, 2)
-    else if (h < 9) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
-    else if (h < 14 && s.longFlight) {
+    else if (h < 6) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
+    else if (h >= 14 && s.longFlight) {
+      const a = Math.max(atLocal(localDate(s.start, s.tz), 21, s.tz), s.start + 2 * HOUR)
+      add('sleep', a, a + 8 * HOUR, 3)
+    } else if (s.longFlight) {
       const a = Math.round((s.start + 30 * MIN) / (15 * MIN)) * 15 * MIN, cap = atLocal(localDate(s.start, s.tz), 16.5, s.tz)
       add('sleep', a, Math.min(a + ((s.flightH ?? 0) >= 9 ? 3 : 1.5) * HOUR, cap), 1)
     }
@@ -427,7 +431,9 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const inDay = touching.includes(seg)
     const mine = sleeps.filter(b => b.end > d0 && b.start < d1 + 6 * HOUR)
     // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
-    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start
+      // A daytime nap whose time has passed is gone: no point showing it.
+      && !(b.end - b.start < 4 * HOUR && b.start < now - 15 * MIN && localHour(b.start, b.seg.tz) >= 9 && localHour(b.start, b.seg.tz) < 20))
 
     let gym: number | null = null, together = false
     if (inDay) {

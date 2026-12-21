@@ -466,8 +466,11 @@ export { fmtWhen, fmtDay }
 
 // The outbound landing and the take-off back, from live times when there are some.
 function awayTimes(r: Rec, now: number) {
-  if (r.status === 'turnaround') return {}
   const m = r.meta, live = liveOf(m), dur = flightMs(m.lat, m.lon)
+  if (r.status === 'turnaround') {
+    const dep = m.leave_doh ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null, home = m.return_doh ? dohaMs(m.return_doh) : null
+    return { now_status: dep !== null && now < dep ? 'not left yet' : home !== null && now < home ? `on the ${m.city ?? m.iata} turnaround now` : 'back' }
+  }
   let tz = 'Asia/Qatar'; try { if (m.tz) { new Intl.DateTimeFormat('en', { timeZone: m.tz }); tz = m.tz } } catch {}
   const at = (ms: number) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const dep = m.leave_doh ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null
@@ -675,7 +678,8 @@ export const WEATHER_TOOLS = [
       'Upcoming flights/trips from the saved rosters, including turnarounds, with exact Doha departure and ' +
       'return times and flight numbers, plus the landing time at the layover city (local and Doha time) and the ' +
       'take-off back. now_status says if the person is flying out, on the layover or flying back right now. ' +
-      '"When do I land" while flying out (or before) = lands_at_layover, NOT back_in_doha. ' +
+      '"When do I land" goes by now_status: flying out (or not left yet) = lands_at_layover; on the layover, flying ' +
+      'back or on a turnaround = back_in_doha (live time when known). Always say which city and whose local time. ' +
       'Use for "where am I flying next", "where is X on Friday", "my schedule", "what time do I land". ' +
       'Optional person filter. Reply in Telegram HTML, never ** markdown.',
     input_schema: {
