@@ -159,6 +159,25 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       d.rest = { ...(d.rest?.trip === trip ? d.rest : { trip }), [dir]: set }
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
+    case 'wake': { // the wake-up call at the layover for the flight home, local time there
+      const trip = String(b.trip ?? ''), key = trip.slice(0, 10), est = Number(b.est), tz = String(b.tz ?? '')
+      let okTz = true; try { new Intl.DateTimeFormat('en', { timeZone: tz }) } catch { okTz = false }
+      if (!/^\d{4}-\d{2}-\d{2}/.test(trip) || !okTz || !Number.isFinite(est) || Math.abs(est - Date.now()) > 4 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
+      const d: DayLog = { ...(t.log[key] ?? {}) }, rest = { ...(d.rest?.trip === trip ? d.rest : { trip }) }
+      if (b.clear) delete rest.wake
+      else {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.at)) return { ok: false, message: 'Enter a time like 17:10.' }
+        const H = 3_600_000, [hh, mm] = b.at.split(':').map(Number)
+        // The local clock time nearest the estimate: try the days around it.
+        const local = (ms: number) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms).split(':').map(Number); return p[0] * 60 + p[1] }
+        let best = NaN
+        for (let x = est - 14 * H; x <= est + 14 * H; x += 60_000) if (local(x) === hh * 60 + mm && (isNaN(best) || Math.abs(x - est) < Math.abs(best - est))) best = x
+        if (isNaN(best) || Math.abs(best - est) > 12 * H) return { ok: false, message: 'That time is too far from this flight.' }
+        rest.wake = best
+      }
+      d.rest = rest
+      return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
+    }
     case 'restAt': { // the real rest times, typed in during the flight (Doha time), or clear: true
       const trip = String(b.trip ?? ''), key = trip.slice(0, 10), field = b.dir === 'back' ? 'backAt' : 'outAt', dep = Number(b.dep)
       if (!/^\d{4}-\d{2}-\d{2}/.test(trip) || !Number.isFinite(dep) || Math.abs(dep - Date.now()) > 3 * 86_400_000) return { ok: false, message: 'Please reload the page.' }

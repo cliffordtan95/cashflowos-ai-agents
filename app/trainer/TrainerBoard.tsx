@@ -140,6 +140,7 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
   const [from, setFrom] = useState(r.actual ? doha(r.actual[0]) : mine ? doha(mine[0]) : '')
   const [to, setTo] = useState(r.actual ? doha(r.actual[1]) : mine ? doha(mine[1]) : '')
   const [edit, setEdit] = useState(false)
+  const [wake, setWake] = useState(r.wake ? at(r.wake, r.tz) : '')
   return (
     <section className="tr-card tr-land">
       <h2>Crew rest on {r.flight}</h2>
@@ -163,6 +164,15 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
         <p className="tr-note">No rest on this flight. Your naps stay as planned.</p>
       ) : (
         <p className="tr-note">First rest about {doha(r.win.A[0])}–{doha(r.win.A[1])}, second about {doha(r.win.B[0])}–{doha(r.win.B[1])} Doha time. Worked out from the flying time: everyone works the first 3h, 30 minutes together in the middle and the last 2h.</p>
+      )}
+      {r.dir === 'back' && r.wakeEst !== null && (
+        <>
+          <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); await send({ op: 'wake', trip: r.trip, est: r.wakeEst, tz: r.tz, at: wake }) }}>
+            <label>Wake-up call, {r.city} time<input type="time" value={wake} onChange={e => setWake(e.target.value)} /></label>
+            <button className="btn" disabled={busy || !wake || (!!r.wake && wake === at(r.wake, r.tz))}>Save</button>
+          </form>
+          <p className="tr-note">{r.wake ? `Your sleep here is planned to end at your wake-up call, ${at(r.wake, r.tz)}.` : `Not set yet: Ginger guesses about ${at(r.wakeEst, r.tz)}. Put in your real wake-up call so your sleep here is planned around it.`}</p>
+        </>
       )}
       {r.set !== 'none' && (!r.actual || edit) && (
         <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'restAt', trip: r.trip, dir: r.dir, dep: r.dep, from, to })).ok) setEdit(false) }}>
