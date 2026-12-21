@@ -29,7 +29,7 @@ export default async function Trainer() {
   let board: Board | null = null
   if (p) {
     const log = mine!.log, adj = mine!.tune?.adj ?? 0
-    const s = schedule(rows, me ?? '', p, log, now, 7, other)
+    const s = schedule(rows, me ?? '', p, log, now, 7, other, mine!.start?.after)
     const ids = sessionIds(p, s.days, log, mine!.start)
     const d = s.days[0]
     const id = ids[d.date]

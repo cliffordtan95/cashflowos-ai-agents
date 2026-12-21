@@ -547,7 +547,7 @@ const landedOn = (s: Seg, date: string) => {
 // partner: the other person's name. On days you are both home in Doha and both
 // rosters leave room, the gym time is one that suits both. It uses their ROSTER
 // only (which you both see anyway), never their private Trainer details.
-export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
+export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null, after?: string): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
   const from = now - 3 * DAY, to = now + (days + 2) * DAY
   const segs = tagged(segments(rows, person, from, to), log)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
@@ -590,6 +590,11 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
   // Strength days already done in the 6 days before a date (real log, then the plan).
   const planned: Record<string, string> = {}
   const out: DayPlan[] = []
+  // Where the A-B-C-D rotation stands (as sessionIds works it out), so a day before a night
+  // flight can still be an upper-body session: only legs are kept off those days.
+  const order = Object.keys(program(p))
+  const lastDone = Object.keys(log).filter(d => d < today && log[d].done && isStrength(log[d].w)).sort().pop()
+  let rot = order.indexOf(lastDone ? log[lastDone].w! : after ?? '')
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i)
     const touching = segs.filter(s => localDate(s.start, s.tz) <= date && localDate(s.end - 1, s.tz) >= date)
@@ -634,12 +639,13 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
       return before < p.days && before + 1 >= p.days
     })
     let kind: DayPlan['kind'] = 'rest'
-    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = nightOut || strength >= strengthPerWeek(p) ? 'cardio' : 'strength'
+    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = strength >= strengthPerWeek(p) || (nightOut && !/^Upper/.test(program(p)[order[(rot + 1) % order.length]]?.name ?? '')) ? 'cardio' : 'strength'
     // Full-body sessions need a day in between: cardio there if the week still has one to place.
     if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = recent.filter(d => did(d) === 'W').length < p.days - strengthPerWeek(p) ? 'cardio' : 'rest'
     if (p.careful && kind === 'strength') kind = 'cardio'
     if (log[date]?.w && !(p.careful && isStrength(log[date].w))) kind = isStrength(log[date].w) ? 'strength' : log[date].w === 'R' ? 'rest' : 'cardio'
     if (kind === 'rest') { gym = null; together = false }
+    if (kind === 'strength') rot = isStrength(log[date]?.w) ? order.indexOf(log[date].w!) : (rot + 1) % order.length
     planned[date] = kind === 'strength' ? 'A' : kind === 'cardio' ? 'W' : 'R'
 
     const leaves = seg.leave !== null && seg.leave >= d0 && seg.leave < d1 + 3 * HOUR ? seg.leave : null
