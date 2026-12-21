@@ -224,10 +224,10 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
   )
   // Pick-up times and wide/narrow choices were keyed in by hand: carry them over
   // to the same flight in the new copy of the roster.
-  const kept = new Map<string, { pickup?: string; body?: string }>()
+  const kept = new Map<string, { pickup?: string; body?: string; wake_back?: string }>()
   for (const x of stale)
-    if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body))
-      kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body })
+    if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body || x.meta?.wake_back))
+      kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body, ...(x.meta.wake_back ? { wake_back: x.meta.wake_back } : {}) })
   if (stale.length) await supabase.from('records').delete().in('id', stale.map(x => x.id))
 
   await supabase.from('records').insert({
@@ -661,6 +661,32 @@ export async function runRosterPipeline(msg: any): Promise<void> {
       `${layovers.length} layovers, ${roster.trips.length - layovers.length} turnarounds.\n${list}${weather}${together}\n\n` +
       `Wrong name? Resend with the caption "roster" followed by the right name.`,
   )
+}
+
+// ✈️ The same read from the app's Upload roster button. Filed under whoever is logged in
+// (owner → the owner's name, crew → the partner's), so a roster can't land on the wrong person.
+export async function rosterFromApp(bytes: Buffer, mime: string, role: 'owner' | 'crew'): Promise<{ ok: boolean; message: string }> {
+  if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
+  if (!ROSTER_MIME.has(mime)) return { ok: false, message: 'Use a PDF or a photo (JPG or PNG) of your roster.' }
+  if (!bytes.length || bytes.length > MAX_FILE_BYTES) return { ok: false, message: 'That file is too big. Use the PDF or a smaller screenshot.' }
+  const rows = await getRecords()
+  const mine = rows.filter(r => r.category === 'roster' && (role === 'crew' ? !!r.meta?.role : !r.meta?.role)).sort((a, b) => String(b.meta?.end ?? '').localeCompare(String(a.meta?.end ?? '')))[0]
+  const person = mine?.meta?.person ? String(mine.meta.person) : null
+  if (!person) return { ok: false, message: 'Send your first roster on Telegram so Ginger knows your name. After that you can upload here.' }
+  const counter = role === 'crew' ? -48 : -47 // bot_memory rows counting app uploads per day
+  if ((await bumpDailyCounter(counter, 'roster', today())) > ROSTER_DAILY_CAP) return { ok: false, message: `That's ${ROSTER_DAILY_CAP} rosters today. Try again tomorrow.` }
+  const roster = await readRoster(bytes.toString('base64'), mime)
+  if (!roster) {
+    await logRun('layover-weather', 'failed', { reason: 'roster unreadable', from: 'app' })
+    return { ok: false, message: 'Sorry, that roster could not be read. Try the PDF or a clearer screenshot.' }
+  }
+  roster.person = person
+  roster.role = mine?.meta?.role ?? null
+  const chat = Number(mine?.meta?.chat_id)
+  await saveRoster(roster, Number.isFinite(chat) && chat ? chat : undefined)
+  await logRun('layover-weather', 'ok', { person, trips: roster.trips.length, from: 'app' })
+  const layovers = roster.trips.filter(t => t.arrive_date !== t.depart_date).length
+  return { ok: true, message: `Roster saved for ${fmtRange(roster.start, roster.end)}: ${layovers} layovers, ${roster.trips.length - layovers} turnarounds.` }
 }
 
 // ---------------------------------------------------------------------------

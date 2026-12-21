@@ -18,7 +18,8 @@ export const crewMayOpen = (path: string) =>
   path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/') ||
   path === '/us' || path === '/us/wrapped' || path === '/api/us' || path === '/api/us/photo' ||
   path === '/tasks' || path === '/api/tasks' || path === '/brief' || path === '/calendar' || path === '/api/calendar' ||
-  path === '/trainer' || path === '/api/trainer' // her own trainer page only (lib/trainer.ts)
+  path === '/trainer' || path === '/api/trainer' || // her own trainer page only (lib/trainer.ts)
+  path === '/api/roster' // her own roster upload, filed under her name
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()

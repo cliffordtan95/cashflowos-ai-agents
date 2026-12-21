@@ -15,6 +15,7 @@ import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
+import RosterUpload from './RosterUpload'
 import { backDuty } from '@/lib/trainer-plan'
 import TogetherCards from './TogetherCards'
 import TripCards from './TripCards'
@@ -161,6 +162,8 @@ export default async function Trips() {
         {people.length >= 2 && <Stat label="Times together in Doha" value={together.windows.length} />}
         {people.length >= 2 && <Stat label="Full days together" value={fullDays.size} />}
       </div>
+
+      <RosterUpload />
 
       <DutyBoard items={duty} now={nowMs} />
 
