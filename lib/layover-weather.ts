@@ -5,7 +5,8 @@ import { getFilePath, downloadFileBytes, sendMessage } from '@/lib/telegram'
 import { bumpDailyCounter } from '@/lib/bot-memory'
 import { getRecords, type Rec } from '@/lib/records'
 import { logRun } from '@/lib/runs'
-import { withLiveLandings } from '@/lib/live-times'
+import { withLiveLandings, liveOf } from '@/lib/live-times'
+import { flightMs } from '@/lib/trainer-plan'
 import { geocode, forecast, dayLine, packingTip, type DayForecast } from '@/lib/weather'
 
 // 🌤️ LAYOVER WEATHER — the agent (now for more than one crew member).
@@ -463,6 +464,24 @@ export const fmtSleep = (b: SleepBlock) =>
     : `${fmtWhen(b.start)} → ${fmtWhen(b.end)}`
 export { fmtWhen, fmtDay }
 
+// The outbound landing and the take-off back, from live times when there are some.
+function awayTimes(r: Rec, now: number) {
+  if (r.status === 'turnaround') return {}
+  const m = r.meta, live = liveOf(m), dur = flightMs(m.lat, m.lon)
+  let tz = 'Asia/Qatar'; try { if (m.tz) { new Intl.DateTimeFormat('en', { timeZone: m.tz }); tz = m.tz } } catch {}
+  const at = (ms: number) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const dep = m.leave_doh ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null
+  const known = live.out?.on ?? live.out?.eon, land = dep !== null ? known ?? dep + dur : null
+  const home = m.return_doh ? dohaMs(m.return_doh) : null
+  const off = home !== null ? live.back?.off ?? live.back?.eoff ?? home - dur : null
+  const city = m.city ?? m.iata
+  return {
+    lands_at_layover: land === null ? null : `${at(land)} ${city} time (${fmtWhen(land)} Doha time)${live.out?.on ? ', landed' : known ? ', live estimate' : ', estimate from flight length'}`,
+    takes_off_back: off === null ? null : `${at(off)} ${city} time${live.back?.off ? ', took off' : ''}`,
+    now_status: dep !== null && now < dep ? 'not left yet' : land !== null && now < land ? `flying to ${city} now` : off !== null && now < off ? `on layover in ${city}` : home !== null && now < home ? 'flying back to Doha now' : 'back',
+  }
+}
+
 // Per person: when they're away (for the month-at-a-glance grid).
 // start/end are door to door (out at pick-up, home 1h30 after landing); dep/land
 // are the flight times; pickup says whether `start` is a keyed-in pick-up.
@@ -654,7 +673,10 @@ export const WEATHER_TOOLS = [
     name: 'roster_schedule',
     description:
       'Upcoming flights/trips from the saved rosters, including turnarounds, with exact Doha departure and ' +
-      'return times and flight numbers. Use for "where am I flying next", "where is X on Friday", "my schedule". ' +
+      'return times and flight numbers, plus the landing time at the layover city (local and Doha time) and the ' +
+      'take-off back. now_status says if the person is flying out, on the layover or flying back right now. ' +
+      '"When do I land" while flying out (or before) = lands_at_layover, NOT back_in_doha. ' +
+      'Use for "where am I flying next", "where is X on Friday", "my schedule", "what time do I land". ' +
       'Optional person filter. Reply in Telegram HTML, never ** markdown.',
     input_schema: {
       type: 'object',
@@ -743,6 +765,7 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
           back_in_doha: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh)) : 'after this roster',
           home_by: r.meta.return_doh ? fmtWhen(dohaMs(r.meta.return_doh) + HOME_AFTER_LANDING_MS) : 'after this roster',
           flights: [r.meta.flight_out, r.meta.flight_back].filter(Boolean).join(' / ') || null,
+          ...awayTimes(r, now),
         })),
       })
     }

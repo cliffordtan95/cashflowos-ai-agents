@@ -111,7 +111,7 @@ function Today({ board }: { board: Board }) {
   // Nothing left today (like after the sleep before a flight): the next long sleep, as on the widget.
   const next = today ?? board.ahead.find(b => b.end - b.start >= 3 * HOUR) ?? board.ahead[0]
   const later = (today ? d.sleeps : board.ahead).filter(b => b !== next && b.end > now && (today || b.start < next!.start))[0]
-  const label = (b: DayPlan['sleeps'][number]) => (b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : 'Sleep')
+  const label = (b: DayPlan['sleeps'][number]) => (b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
   const coffee = d.coffee === null ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null

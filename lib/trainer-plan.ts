@@ -258,7 +258,7 @@ export const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T0
 const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('en', { timeZone: String(tz) }); return !!tz } catch { return false } }
 
 // ---------------------------------------------------------------- schedule
-type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null }
+type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number }
 export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number }
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
@@ -296,7 +296,7 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
       const out2 = land === null ? to : off - 170 * MIN // pick-up abroad: 1h before a 110-min report
       const tz = validTz(m.tz) ? m.tz : `Etc/GMT${-Math.round(Number(m.lon ?? 45) / 15) >= 0 ? '+' : ''}${-Math.round(Number(m.lon ?? 45) / 15)}`
       if (out2 - start >= 5 * HOUR)
-        out.push({ start, end: out2, tz, city, home: false, wake: land === null ? null : out2 - wakeLeadMs(m), leave: land === null ? null : out2, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha' })
+        out.push({ start, end: out2, tz, city, home: false, wake: land === null ? null : out2 - wakeLeadMs(m), leave: land === null ? null : out2, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha', flightH: dur / HOUR })
     }
     home = { at: land === null ? to : land + HOME_AFTER_LANDING_MS, arrived: land, long: dur >= 5 * HOUR && t.status !== 'turnaround', about: land !== null && land === guess }
   }
@@ -319,12 +319,17 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
     a = Math.round(a / (15 * MIN)) * 15 * MIN
     if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b })
   }
-  // Just landed at night or early morning → sleep first. Daytime after an overnight flight → a short nap.
+  // Just landed at night or early morning → sleep first. Daytime after a long flight → a nap soon after
+  // reaching the hotel: 3h (two sleep cycles) after 9h or more in the air, else 1h30. It ends by 16:30
+  // so the night's sleep still comes at bedtime.
   if (s.arrived !== null) {
     const h = localHour(s.start, s.tz)
     if (h >= 21 || h < 2) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 8 * HOUR, 2)
     else if (h < 9) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
-    else if (h < 14 && s.longFlight) add('sleep', s.start + 1.5 * HOUR, s.start + 3 * HOUR, 1)
+    else if (h < 14 && s.longFlight) {
+      const a = Math.round((s.start + 30 * MIN) / (15 * MIN)) * 15 * MIN, cap = atLocal(localDate(s.start, s.tz), 16.5, s.tz)
+      add('sleep', a, Math.min(a + ((s.flightH ?? 0) >= 9 ? 3 : 1.5) * HOUR, cap), 1)
+    }
   }
   // Before a flight.
   if (s.wake !== null) {
