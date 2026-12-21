@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import Nav from './_components/Nav'
 import BottomNav from './_components/BottomNav'
 import ConnStatus from './_components/ConnStatus'
+import Offline from './_components/Offline'
 import { getPendingCount } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { openTaskCount } from '@/lib/tasks'
@@ -10,7 +11,7 @@ import { getBar } from '@/lib/settings'
 
 export const metadata: Metadata = {
   title: 'Ginger',
-  description: 'Your Money Robot — one AI HQ for the whole business.',
+  description: 'Ginger: rosters, sleep, training and time together for cabin crew.',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Ginger', statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
@@ -30,12 +31,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
+        <Offline />
         <div className="app">
           {/* Desktop sidebar — hidden on phones (BottomNav takes over ≤768px). */}
           <aside className="side">
             <div className="brand"><span className="logo" aria-hidden="true">🐺</span> Ginger</div>
             <Nav pendingCount={pending} crew={crew} openTasks={openTasks} />
-            {!crew && <p className="hint">One <code>records</code> table behind every tab. Your robots live in <code>agents/</code>.</p>}
           </aside>
           <main className="main">{!crew && <ConnStatus />}{children}</main>
         </div>

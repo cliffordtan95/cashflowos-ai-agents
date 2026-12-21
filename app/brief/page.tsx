@@ -3,7 +3,6 @@
 // The partner's login sees trips, weather and shared tasks only (no money).
 import Link from 'next/link'
 import { getRecords, rm, type Rec } from '@/lib/records'
-import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRole } from '@/lib/role'
 import { briefWeather } from '@/lib/layover-weather'
 import { canSee, isDone } from '@/lib/tasks'
@@ -21,26 +20,12 @@ const WAITING = ['waiting', 'unpaid', 'overdue', 'pending']
 const safe = (html: string) =>
   html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&lt;(\/?)(b|i)&gt;/g, '<$1$2>')
 
-async function pendingYes(): Promise<string[]> {
-  if (!supabaseConfigured) return []
-  const { data } = await supabase
-    .from('agent_actions').select('agent_key, payload, expires_at').eq('status', 'proposed')
-    .gt('expires_at', new Date().toISOString()).order('proposed_at', { ascending: false })
-  return (data ?? []).map((a: any) => {
-    const p = a.payload || {}
-    if (p.note) return String(p.note)
-    if (p.text) return String(p.text)
-    const bits = [p.title || p.merchant, Number(p.amount) > 0 ? rm(Number(p.amount)) : null].filter(Boolean)
-    return bits.length ? bits.join(' · ') : a.agent_key
-  })
-}
-
 export default async function Brief() {
   const crew = (await getRole()) === 'crew'
   const rows = await getRecords()
   const today = dohaDate()
   const month = today.slice(0, 7)
-  const [cal, weather, yes] = await Promise.all([agenda(crew ? 'crew' : 'owner', rows, 7).catch(() => null), briefWeather().catch(() => ''), crew ? Promise.resolve([]) : pendingYes()])
+  const [cal, weather] = await Promise.all([agenda(crew ? 'crew' : 'owner', rows, 7).catch(() => null), briefWeather().catch(() => '')])
 
   const tasks = rows
     .filter((r: Rec) => r.category === 'task' && !isDone(r) && canSee(crew ? 'crew' : 'owner')(r))
@@ -60,7 +45,7 @@ export default async function Brief() {
       <style>{CSS}</style>
       <p className="br-date">{fmtDay(today)}</p>
       <h1 className="ph">Today&apos;s brief</h1>
-      <p className="cap">The same brief Ginger sends on Telegram, always up to date here.</p>
+      <p className="cap">Your day, trips and weather, always up to date.</p>
 
       {cal ? (
         <section className="br-card">
@@ -89,13 +74,6 @@ export default async function Brief() {
         </section>
       ) : null}
 
-      {!crew ? (
-        <section className="br-card">
-          <h2>Needs your yes <Link href="/approvals">Open</Link></h2>
-          {yes.length ? <ul>{yes.slice(0, 6).map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="br-none">Nothing waiting for you.</p>}
-        </section>
-      ) : null}
-
       <section className="br-card">
         <h2>Tasks <Link href="/tasks">Open</Link></h2>
         {tasks.length ? (
@@ -119,7 +97,11 @@ export default async function Brief() {
         return (
           <section className="br-card" key={i}>
             <h2 className="br-h" dangerouslySetInnerHTML={{ __html: safe(head) }} />
-            <pre className="br-pre" dangerouslySetInnerHTML={{ __html: safe(body.join('\n').replace(/^ {3}/gm, '')) }} />
+            <ul className="br-lines">
+              {body.filter(l => l.trim()).map((l, k) => (
+                <li key={k} className={/^\s/.test(l) ? 'sub' : ''} dangerouslySetInnerHTML={{ __html: safe(l.trim()) }} />
+              ))}
+            </ul>
           </section>
         )
       })}
@@ -137,6 +119,8 @@ const CSS = `
 .br-card h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px;font-size:14px;font-weight:600;color:var(--ink)}
 .br-card h2 a{font-size:12px;font-weight:500;color:var(--clay);text-decoration:none}
 .br-card ul{list-style:none;margin:0;padding:0}
+.br-lines li{display:block;padding:7px 0;line-height:1.45}
+.br-lines li.sub{border-top:0;padding:0 0 7px 14px;margin-top:-4px;font-size:13px;color:var(--ink-soft)}
 .br-card li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;color:var(--ink)}
 .br-card li:first-child{border-top:0;padding-top:2px}
 .br-card li em{font-style:normal;color:var(--ink-faint);white-space:nowrap;font-variant-numeric:tabular-nums}

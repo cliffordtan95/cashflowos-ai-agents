@@ -11,12 +11,7 @@ export const SECTIONS = [
   { href: '/trainer', label: 'Trainer', ico: 'trainer' },
   { href: '/cash-in', label: 'Cash In', ico: 'cashIn' },
   { href: '/cash-out', label: 'Cash Out', ico: 'cashOut' },
-  { href: '/approvals', label: 'Approvals', ico: 'approvals' },
-  { href: '/dashboard', label: 'Dashboard', ico: 'dashboard' },
-  { href: '/leads', label: 'Leads', ico: 'leads' },
-  { href: '/customers', label: 'Customers', ico: 'customers' },
-  { href: '/content', label: 'Content', ico: 'content' },
-  { href: '/employees', label: 'AI Employees', short: 'Robots', ico: 'employees' },
+  { href: '/dashboard', label: 'Money overview', short: 'Money', ico: 'dashboard' },
   { href: '/vault', label: 'Vault', ico: 'vault' },
 ] as { href: string; label: string; short?: string; ico: string }[]
 

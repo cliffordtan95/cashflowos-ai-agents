@@ -4,6 +4,7 @@
 // section, small chips with local times and duty countdowns, and an Ask Ginger bar
 // (same brain and memory as the Telegram bot). Crew logins get the Trips moon only.
 import Link from 'next/link'
+import type { NextDuty } from '@/lib/next-duty'
 import { useEffect, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
@@ -49,6 +50,8 @@ const greet = (t: number) => {
 }
 
 // Ginger's replies use Telegram-style <b>/<i>/<code>. Escape everything, then allow only those.
+// "3h 20m", "45m", "2d 4h" until something.
+const until = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d >= 1 ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m` }
 const safeHtml = (s: string) =>
   s
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -56,8 +59,8 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, moons, crew, pins = [], wants = [],
-}: { data: CrewGlobeData; me: string; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
+  data, me, next, moons, crew, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; next?: NextDuty | null; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
@@ -342,6 +345,12 @@ export default function HorizonHome({
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
         {sub && <p>{sub}</p>}
+        {next && next.at > now && (
+          <Link href="/trips" className="hz-next">
+            ⏭️ <b>{next.label} {next.about ? 'about ' : ''}{new Date(next.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: next.tz })}</b>
+            <span>{next.place === 'Doha' ? 'Doha time' : `${next.place} time`} · in {until(next.at - now)}</span>
+          </Link>
+        )}
         {together && (
           <Link href="/us" className="hz-count">
             <span>{together.lead}</span> <b>{together.big}</b> <span>{together.tail}</span>
@@ -457,9 +466,13 @@ const CSS = `
 .hz-call b { font-weight: 600; }
 .hz-shared { background: rgba(255,214,107,.2); border-color: rgba(255,214,107,.4); color: #FFF6DE; }
 .hz-count b { font-family: Georgia, serif; font-weight: 400; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
-.hz-install { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
+.hz-install { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
   background: rgba(250,242,232,.96); color: #3E3431; border-radius: 14px; padding: 8px 34px 8px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .hz-install .hz-x { top: 3px; }
+.hz-install { padding-right: 34px !important; }
+.hz-next { display: flex; width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; margin: 10px auto 0; padding: 6px 14px; border-radius: 999px; text-decoration: none; background: rgba(244,230,214,.14); color: #FBF3EA; font-size: 13px; }
+.hz-next b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hz-next span { color: #C9C3CF; font-size: 12px; }
 .hz-install-go { border: 0; background: #C9703F; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 .hz-turn + .hz-turn { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(62,52,49,.1); }
 .hz-ball { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
@@ -499,5 +512,6 @@ const CSS = `
 .hz-narrow .hz-ball { width: 48px; height: 48px; font-size: 20px; }
 .hz-narrow .hz-label { font-size: 10.5px; padding: 1px 8px; }
 .hz-narrow .hz-chips { position: relative; left: auto; right: auto; bottom: auto; order: 5; margin: 16px 16px 0; flex-direction: column; align-items: center; gap: 5px; }
+.hz-narrow .hz-install { position: relative; bottom: auto; left: auto; transform: none; order: 6; margin: 16px 12px 0; }
 .hz-narrow .hz-chip { font-size: 11px; padding: 5px 10px; white-space: normal; text-align: center; }
 `

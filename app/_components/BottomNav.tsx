@@ -64,7 +64,7 @@ export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: saved
   const more = tabs.filter(t => !bar.includes(t.href))
   const moreActive = more.some(t => on(t.href))
   // The dot on More speaks for whatever is tucked away inside it.
-  const alert = (openTasks > 0 && !bar.includes('/tasks')) || (pending > 0 && !bar.includes('/approvals'))
+  const alert = openTasks > 0 && !bar.includes('/tasks')
   return (
     <>
       <nav className="bottomnav">

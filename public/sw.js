@@ -1,7 +1,73 @@
-// 🔔 Ginger's service worker: shows the notifications Ginger sends, and opens the
-// right page when one is tapped. Nothing is cached here.
+// 🐺 Ginger's service worker.
+// 1) Notifications: shows what Ginger sends, and opens the right page on a tap.
+// 2) Offline: keeps the last copy of each page you opened (and Home, Trips,
+//    Trainer, Calendar, Brief, Tasks, Us, saved in the background), so with no
+//    internet — on board, in the bunk — the app still shows your last times.
+//    Changes still need internet. Nothing from /api is ever kept.
+const PAGES = 'ginger-pages-v1', FILES = 'ginger-files-v1'
+const WARM = ['/', '/trips', '/trainer', '/calendar', '/brief', '/tasks', '/us']
+
 self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== PAGES && k !== FILES) await caches.delete(k)
+  await self.clients.claim()
+})()))
+
+const okPage = r => r && r.ok && r.status === 200 && !r.redirected && (r.headers.get('content-type') || '').includes('text/html')
+
+async function keepFiles(html) {
+  const c = await caches.open(FILES)
+  const urls = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])]
+  await Promise.all(urls.map(async u => { if (!(await c.match(u))) { try { const r = await fetch(u); if (r.ok) await c.put(u, r) } catch {} } }))
+  const keys = await c.keys()
+  for (const k of keys.slice(0, Math.max(0, keys.length - 400))) await c.delete(k) // keep it small
+}
+
+async function warm() {
+  const c = await caches.open(PAGES)
+  for (const p of WARM) {
+    try {
+      const r = await fetch(p, { credentials: 'same-origin', cache: 'no-store' })
+      if (okPage(r)) { const html = await r.clone().text(); await c.put(p, r); await keepFiles(html) }
+    } catch {}
+  }
+}
+
+self.addEventListener('message', e => {
+  if (e.data === 'warm') e.waitUntil(warm())
+  if (e.data === 'forget') e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(FILES)]))
+})
+
+const OFFLINE = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ginger</title>
+<body style="font-family:-apple-system,system-ui,sans-serif;background:#FBEFE3;color:#2B2A33;display:grid;place-items:center;min-height:90vh;text-align:center;padding:24px">
+<div><div style="font-size:48px">🐺</div><h1 style="font-size:20px">No internet</h1><p>This page wasn't saved yet. Open Home, Trips or Trainer, which are kept for offline.</p><p><a href="/" style="color:#C9603F">Go to Home</a></p></div>`
+
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url)
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
+    e.respondWith((async () => {
+      const c = await caches.open(FILES), hit = await c.match(req)
+      if (hit) return hit
+      const r = await fetch(req)
+      if (r.ok) c.put(req, r.clone())
+      return r
+    })())
+    return
+  }
+  if (req.mode !== 'navigate') return // page data requests: network only; if offline the app reloads the page, which comes from here
+  e.respondWith((async () => {
+    const c = await caches.open(PAGES), key = url.pathname
+    try {
+      const r = await fetch(req)
+      if (okPage(r)) c.put(key, r.clone())
+      if (url.pathname === '/login' || new URL(r.url).pathname === '/login') { caches.delete(PAGES); caches.delete(FILES) } // logged out: forget saved pages
+      return r
+    } catch {
+      return (await c.match(key)) || new Response(OFFLINE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    }
+  })())
+})
 
 self.addEventListener('push', e => {
   let d = {}

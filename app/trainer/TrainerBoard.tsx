@@ -83,7 +83,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
             {day(d.date)}
             {d.event && <> · {d.event.label} {d.event.about ? 'about ' : ''}<b>{at(d.event.at, d.tz)}</b></>}
             {d.standby && <> · {d.standby}</>}
-            {!d.home && <> · {d.city} time</>}
+            <> · {d.home ? 'Doha' : d.city} time</>
           </p>
         </div>
         <button className="tr-link" onClick={() => setEdit(true)}>My details</button>
@@ -621,7 +621,7 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
           const s = d.sleeps.filter(b => b.end - b.start >= 1.5 * HOUR)
           return (
             <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
-              <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}</span></div>
+              <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}{d.tz !== 'Asia/Qatar' && ' · local time'}</span></div>
               <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : 'Rest'}{d.together && ', both free'}</span></div>
               <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} />{at(b.start, b.tz)}–{at(b.end, b.tz)}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
             </li>

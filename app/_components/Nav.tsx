@@ -8,31 +8,30 @@ import TaskTick from './TaskTick'
 //    SECTIONS in lib/shortcuts.ts (so it shows on phones too),
 //    and create app/<name>/page.tsx.
 //    See docs/add-a-tab-prompt.md for the copy-paste prompt that does all three.
+// The old business pages (Leads, Customers, Content, Approvals, AI Employees) still
+// exist at their addresses, but are no longer in the menus.
 export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[] }[] = [
-  { label: 'Overview', tabs: [
+  { label: 'Today', tabs: [
     { href: '/', label: 'Home' },
     { href: '/brief', label: "Today's brief" },
     { href: '/calendar', label: 'Calendar' },
-    { href: '/us', label: 'Us ❤️' },
-    { href: '/dashboard', label: 'Dashboard' },
+    { href: '/tasks', label: 'Tasks' },
   ] },
-  { label: 'Money', tabs: [
-    { href: '/cash-in', label: 'Cash In' },
-    { href: '/cash-out', label: 'Cash Out' },
-  ] },
-  { label: 'Pipeline', tabs: [
-    { href: '/leads', label: 'Leads' },
-    { href: '/customers', label: 'Customers' },
-  ] },
-  { label: 'Work', tabs: [
-    { href: '/content', label: 'Content' },
-    { href: '/tasks', label: 'Tasks' }, { href: '/trips', label: 'Trips' },
+  { label: 'Flying', tabs: [
+    { href: '/trips', label: 'Trips' },
     { href: '/trainer', label: 'Trainer' },
   ] },
-  { label: 'Robot', tabs: [
-    { href: '/approvals', label: 'Approvals' },
-    { href: '/employees', label: 'AI Employees' },
+  { label: 'Us', tabs: [
+    { href: '/us', label: 'Us ❤️' },
+  ] },
+  { label: 'Money', tabs: [
+    { href: '/dashboard', label: 'Overview' },
+    { href: '/cash-in', label: 'Cash In' },
+    { href: '/cash-out', label: 'Cash Out' },
     { href: '/vault', label: 'Vault' },
+  ] },
+  { label: 'Settings', tabs: [
+    { href: '/notifications', label: 'Notifications' },
   ] },
 ]
 
@@ -43,7 +42,7 @@ export const TABS = NAV_GROUPS.flatMap(g => g.tabs)
 // already knows the number) to show the clay 🙋 badge on Approvals. We never
 // fetch here — a client nav must stay free of its own server round-trips.
 // A crew login (e.g. a spouse) only ever sees this.
-const CREW_GROUPS = [{ label: 'Our rosters', tabs: [{ href: '/', label: 'Home' }, { href: '/brief', label: "Today's brief" }, { href: '/calendar', label: 'Calendar' }, { href: '/us', label: 'Us ❤️' }, { href: '/trips', label: 'Trips' }, { href: '/tasks', label: 'Tasks' }, { href: '/trainer', label: 'Trainer' }] }]
+const CREW_GROUPS = [{ label: 'Our rosters', tabs: [{ href: '/', label: 'Home' }, { href: '/brief', label: "Today's brief" }, { href: '/calendar', label: 'Calendar' }, { href: '/us', label: 'Us ❤️' }, { href: '/trips', label: 'Trips' }, { href: '/tasks', label: 'Tasks' }, { href: '/trainer', label: 'Trainer' }, { href: '/notifications', label: 'Notifications' }] }]
 
 export default function Nav({ pendingCount, crew, openTasks = 0 }: { pendingCount?: number; crew?: boolean; openTasks?: number }) {
   const path = usePathname()

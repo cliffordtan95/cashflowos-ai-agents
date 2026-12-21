@@ -63,7 +63,7 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
 
             <div className="tc-legs">
               <div className="tc-leg">
-                <p className="tc-k">{leave !== null ? (pick ? 'Pick-up' : 'Leave home (est.)') : 'Leaves'}</p>
+                <p className="tc-k">{leave !== null ? (pick ? 'Pick-up' : 'Leave home (est.)') : 'Leaves'}{leave !== null && <span className="tc-tz"> · Doha time</span>}</p>
                 {leave !== null ? (
                   <>
                     <p className="tc-v">{time(leave)}<small>{day(leave)}</small></p>
@@ -81,7 +81,7 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
               </div>
               <div className="tc-arrow" aria-hidden="true">→</div>
               <div className="tc-leg">
-                <p className="tc-k">Home</p>
+                <p className="tc-k">Home{home !== null && <span className="tc-tz"> · Doha time</span>}</p>
                 {home !== null ? (
                   <>
                     <p className="tc-v">{time(home)}<small>{day(home)}</small></p>
@@ -135,6 +135,7 @@ const CSS = `
 .tc-leg{background:var(--paper);border-radius:12px;padding:10px 12px}
 .tc-arrow{display:grid;place-items:center;color:var(--ink-faint);font-size:14px}
 .tc-k{margin:0;font-size:11px;color:var(--ink-faint)}
+.tc-tz{font-weight:400;opacity:.85}
 .tc-v{margin:2px 0;font-size:18px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .tc-v small{font-size:12px;font-weight:500;color:var(--ink-soft)}
 .tc-v.sm{font-size:14px}
