@@ -28,7 +28,7 @@ export type Profile = {
   height: number // cm
   weight: number // kg
   goal: 'lose' | 'build' | 'fit'
-  days: 2 | 3 | 4 | 5
+  days: 2 | 3 | 4 | 5 | 6
   home: Place
   away: Place
   careful: boolean // ticked the health box: gentle training, no food numbers
@@ -42,7 +42,7 @@ export function readProfile(x: any): Profile | string {
   if (!(age >= 18 && age <= 90)) return 'Age should be 18 to 90.'
   if (!(height >= 120 && height <= 220)) return 'Height should be in cm, like 165.'
   if (!(weight >= 35 && weight <= 250)) return 'Weight should be in kg, like 60.'
-  if (![2, 3, 4, 5].includes(days)) return 'Choose 2 to 5 training days.'
+  if (![2, 3, 4, 5, 6].includes(days)) return 'Choose 2 to 6 training days.'
   return { sex: x.sex, age, height, weight, goal: x.goal === 'lose' || x.goal === 'build' ? x.goal : 'fit', days: days as Profile['days'], home: place(x.home), away: place(x.away), careful: !!x.careful }
 }
 
@@ -639,7 +639,10 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
       return before < p.days && before + 1 >= p.days
     })
     let kind: DayPlan['kind'] = 'rest'
-    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = strength >= strengthPerWeek(p) || (nightOut && !/^Upper/.test(program(p)[order[(rot + 1) % order.length]]?.name ?? '')) ? 'cardio' : 'strength'
+    // 6 days a week: a 5th strength workout in a week with no long flight (9h+) around it.
+    const longNear = segs.some(s => !s.home && Math.max(s.flightH ?? 0, s.nextH ?? 0) >= 9 && s.start < atLocal(addDays(date, 2), 0, DOHA) && s.end > atLocal(addDays(date, -6), 0, DOHA))
+    const cap = p.days >= 6 && !p.careful && !longNear ? 5 : strengthPerWeek(p)
+    if (gym !== null && !(landedToday && seg.longFlight) && trained < p.days && !saveIt) kind = strength >= cap || (nightOut && !/^Upper/.test(program(p)[order[(rot + 1) % order.length]]?.name ?? '')) ? 'cardio' : 'strength'
     // Full-body sessions need a day in between: cardio there if the week still has one to place.
     if (kind === 'strength' && strengthPerWeek(p) < 4 && isStrength(did(addDays(date, -1)))) kind = recent.filter(d => did(d) === 'W').length < p.days - strengthPerWeek(p) ? 'cardio' : 'rest'
     if (p.careful && kind === 'strength') kind = 'cardio'

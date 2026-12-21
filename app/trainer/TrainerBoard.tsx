@@ -665,7 +665,7 @@ function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }:
         <Pick label="I am" value={f.sex} set={set('sex')} options={[['female', 'Female'], ['male', 'Male']]} />
         <div className="tr-inputs">{num('age', 'Age')}{num('height', 'Height, cm')}{num('weight', 'Weight, kg')}</div>
         <Pick label="My goal" value={f.goal} set={set('goal')} options={[['fit', 'Get fit and strong'], ['lose', 'Lose fat, keep muscle'], ['build', 'Build muscle']]} />
-        <Pick label="Training days a week" value={f.days} set={set('days')} options={[['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]} />
+        <Pick label="Training days a week" value={f.days} set={set('days')} options={[['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]} />
         <Pick label="At home I train with" value={f.home} set={set('home')} options={[['gym', 'A gym'], ['dumbbells', 'Dumbbells'], ['body', 'Body weight']]} />
         <Pick label="On layovers" value={f.away} set={set('away')} options={[['gym', 'Full gym'], ['dumbbells', 'Hotel dumbbells'], ['body', 'In my room']]} />
         {/* Hers is a daily tick on the workout instead (only shown here if it was ever saved, so it can be unticked). */}
