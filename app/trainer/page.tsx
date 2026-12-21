@@ -2,7 +2,7 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { addDays, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { addDays, landingCheck, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
@@ -55,6 +55,7 @@ export default async function Trainer() {
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
       recent: recent.map(x => ({ date: x, name: sessionName(p, log[x].w ?? 'R'), feel: feelOf(log[x]) })),
       rosterEnd: s.rosterEnd, hasRoster: !!me && !!s.rosterEnd,
+      landing: me ? landingCheck(rows, me, log, now) : null,
     }
   }
   return <TrainerBoard key={p ? 'on' : 'setup'} profile={p} board={board} name={me} crew={role === 'crew'} />

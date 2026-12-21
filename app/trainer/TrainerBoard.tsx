@@ -4,7 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Eat, Effort, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
+import type { DayPlan, Eat, Effort, LandCheck, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
 import type { Report } from '@/lib/trainer-report'
 
@@ -27,6 +27,7 @@ export type Board = {
   week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
+  landing: LandCheck | null
 }
 type Reply = { ok: boolean; message?: string; [k: string]: any }
 
@@ -89,6 +90,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {error && <div className="banner" role="alert">{error}</div>}
       {fresh && <ReportCard list={board.reports} crew={crew} />}
       <Today board={board} />
+      {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
@@ -96,6 +98,33 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {!fresh && board.reports.length > 0 && <ReportCard list={board.reports} crew={crew} folded />}
       <Week board={board} busy={busy} send={send} />
     </div>
+  )
+}
+
+// -------------------------------------------- after a long flight
+const FEELS: [string, string][] = [['drained', 'Drained'], ['okay', 'Okay'], ['fresh', 'Fresh']]
+const SLEPT: [string, string][] = [['good', 'Well'], ['ok', 'Okay'], ['bad', 'Badly']]
+function Landing({ check: c, busy, send }: { check: LandCheck; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const tap = (k: 'feel' | 'slept', v: string) => send({ op: 'land', at: c.at, short: c.short, doha: c.doha, [k]: v })
+  const opts = c.ask === 'feel' ? FEELS : SLEPT, value = c.ask === 'feel' ? c.feel : c.slept
+  if (!c.ask && !c.doha && !c.why.length) return null
+  return (
+    <section className="tr-card tr-land">
+      {c.ask && <>
+        <h2>{c.ask === 'feel' ? `Landed${c.city ? ` in ${c.city}` : ''}. How do you feel?` : 'How did you sleep last night?'}</h2>
+        <div className="tr-feel" role="group" aria-label={c.ask === 'feel' ? 'How you feel' : 'How you slept'}>
+          {opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={value === v} onClick={() => tap(c.ask!, v)}>{t}</button>)}
+        </div>
+        <p className="tr-note">{c.ask === 'feel'
+          ? c.feel === 'drained' ? 'Sleep now. Your nap starts from when you tapped, and ends in time for a normal night.'
+            : c.feel === 'fresh' ? 'No nap. Stay up and sleep at night.'
+            : c.feel === 'okay' ? 'The planned nap stays as it is.'
+            : 'Drained: sleep now, longer. Okay: the planned nap. Fresh: no nap. Your answers teach Ginger what works for you.'
+          : 'Ginger uses this to learn which sleep times work for you on layovers.'}</p>
+      </>}
+      {c.doha && <p className="tr-note"><b>Short layover:</b> your night sleep stays near your Doha body clock, so the trip home is easier on your body.</p>}
+      {c.why.map(w => <p key={w} className="tr-note">{w}</p>)}
+    </section>
   )
 }
 

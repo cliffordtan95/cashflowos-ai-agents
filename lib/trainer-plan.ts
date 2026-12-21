@@ -122,8 +122,13 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
 export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
-export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food }
+export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land }
 export type Log = Record<string, DayLog>
+// After a long flight: how they felt on landing (asked = when they said so), how the first night
+// away went, and whether that stay was a short layover kept near Doha time.
+export type Feel = 'drained' | 'okay' | 'fresh'
+export type Slept = 'good' | 'ok' | 'bad'
+export type Land = { at: number; feel?: Feel; asked?: number; slept?: Slept; short?: boolean; doha?: boolean }
 // Known weights from before Ginger: [kg, reps] by "place:exercise", used until that
 // exercise has its own logged sets. after: the last strength session done back then.
 export type Start = { after?: string; weights?: Record<string, SetLog> }
@@ -258,7 +263,7 @@ export const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T0
 const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('en', { timeZone: String(tz) }); return !!tz } catch { return false } }
 
 // ---------------------------------------------------------------- schedule
-type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number }
+type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number; land?: Land | null; doha?: boolean; napAdj?: number }
 export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number }
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
@@ -310,6 +315,11 @@ export function placeAt(rows: Rec[], person: string, now: number, days: number):
   return ms => segs.find(s => s.end > ms) ?? segs[segs.length - 1] ?? { tz: DOHA, home: true }
 }
 
+// Short layovers: the night starts at Doha 23:00, kept between 20:00 and 02:00 local.
+function dohaNight(d: string, tz: string) {
+  const lag = Math.round(((localHour(atLocal(d, 12, tz), tz) - localHour(atLocal(d, 12, tz), DOHA)) + 36) % 24) - 12
+  return atLocal(d, Math.min(26, Math.max(20, 23 + lag)), tz)
+}
 function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
   const out: Block[] = []
   const limit = s.wake ?? s.end
@@ -323,16 +333,23 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
   // night → sleep first; before 06:00 → sleep 5h; morning to 14:00 after a long flight → a nap before
   // going out: 3h (two sleep cycles) after 9h or more in the air, else 1h30, over by 16:30;
   // afternoon or evening after a long flight → no nap: dinner, then an early night from 21:00.
+  // How they said they feel changes it: drained → sleep from when they said so, an hour longer
+  // (up to 4h, over by 17:00), and a short nap even in the afternoon; fresh → no nap, normal night.
   if (s.arrived !== null) {
-    const h = localHour(s.start, s.tz)
+    const h = localHour(s.start, s.tz), day = localDate(s.start, s.tz), feel = s.land?.feel
+    const from = (t: number) => Math.round(Math.max(t, s.land?.asked ?? 0) / (15 * MIN)) * 15 * MIN
     if (h >= 21 || h < 2) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 8 * HOUR, 2)
     else if (h < 6) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
     else if (h >= 14 && s.longFlight) {
-      const a = Math.max(atLocal(localDate(s.start, s.tz), 21, s.tz), s.start + 2 * HOUR)
-      add('sleep', a, a + 8 * HOUR, 3)
-    } else if (s.longFlight) {
-      const a = Math.round((s.start + 30 * MIN) / (15 * MIN)) * 15 * MIN, cap = atLocal(localDate(s.start, s.tz), 16.5, s.tz)
-      add('sleep', a, Math.min(a + ((s.flightH ?? 0) >= 9 ? 3 : 1.5) * HOUR, cap), 1)
+      if (feel === 'drained') { const a = from(s.start + 30 * MIN); add('sleep', a, Math.min(a + 1.5 * HOUR, atLocal(day, 19, s.tz)), 1) }
+      if (feel !== 'fresh' && !s.doha) {
+        const a = Math.max(atLocal(day, 21, s.tz), s.start + 2 * HOUR)
+        add('sleep', a, a + 8 * HOUR, 3)
+      }
+    } else if (s.longFlight && feel !== 'fresh') {
+      const plan = Math.max(1, ((s.flightH ?? 0) >= 9 ? 3 : 1.5) + (s.napAdj ?? 0))
+      const a = from(s.start + 30 * MIN), cap = Math.min(atLocal(day, feel === 'drained' ? 17 : 16.5, s.tz), s.doha ? dohaNight(day, s.tz) - 4 * HOUR : Infinity)
+      add('sleep', a, Math.min(a + (feel === 'drained' ? Math.min(4, plan + 1) : plan) * HOUR, cap), 1)
     }
   }
   // Before a flight.
@@ -345,6 +362,11 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
   // Ordinary nights, 23:00–07:00; earlier before an early standby.
   for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, 23, s.tz) < s.end; d = addDays(d, 1)) {
     const sb = s.home ? standby.get(addDays(d, 1)) : undefined
+    if (s.doha) { // short layover: 8h starting at Doha 23:00, kept between 20:00 and 02:00 local
+      const a = dohaNight(d, s.tz)
+      add('sleep', a, a + 8 * HOUR, 3)
+      continue
+    }
     const up = Math.min(atLocal(addDays(d, 1), 7, s.tz), sb !== undefined ? sb - HOUR : Infinity)
     add('sleep', Math.min(atLocal(d, 23, s.tz), up - 7.5 * HOUR), up, 3)
   }
@@ -362,6 +384,49 @@ function standbyOf(rosters: Rec[]) {
 }
 
 type SegSleep = Block & { seg: Seg }
+
+// ------------------------------------------------ learning how they sleep
+const SHORT = 48 * HOUR
+const landOf = (log: Log, at: number) => Object.values(log).map(d => d.land).find((l): l is Land => !!l && Math.abs(l.at - at) < 3 * HOUR) ?? null
+// From what they told Ginger after past flights:
+// - drained after most of the last 5 long flights → naps after landing 30 min longer; fresh → 30 min shorter.
+// - short layovers start near Doha time; 2 bad nights out of the last 3 on one way switch to the other.
+export function learnSleep(log: Log): { napAdj: number; doha: boolean; why: string[] } {
+  const all = Object.values(log).flatMap(d => (d.land ? [d.land] : [])).sort((a, b) => a.at - b.at)
+  const feels = all.filter(x => x.feel).slice(-5), why: string[] = []
+  let napAdj = 0
+  if (feels.length >= 3) {
+    const dr = feels.filter(x => x.feel === 'drained').length, fr = feels.filter(x => x.feel === 'fresh').length
+    if (dr * 2 > feels.length) { napAdj = 0.5; why.push(`You felt drained after ${dr} of your last ${feels.length} long flights, so your nap after landing is 30 minutes longer.`) }
+    else if (fr * 2 > feels.length) { napAdj = -0.5; why.push(`You felt fresh after ${fr} of your last ${feels.length} long flights, so your nap after landing is 30 minutes shorter.`) }
+  }
+  let doha = true, since = 0
+  const rated = all.filter(x => x.slept && x.short)
+  rated.forEach((x, i) => { const w = rated.slice(since, i + 1).filter(y => !!y.doha === doha).slice(-3); if (w.filter(y => y.slept === 'bad').length >= 2) { doha = !doha; since = i + 1 } })
+  if (!doha) why.push('You slept badly on Doha time on short layovers, so they now follow local time.')
+  else if (since > 0) why.push('You slept badly on local time on short layovers, so they are back near Doha time.')
+  return { napAdj, doha, why }
+}
+function tagged(segs: Seg[], log: Log): Seg[] {
+  const l = learnSleep(log)
+  for (const s of segs) {
+    s.land = s.arrived !== null ? landOf(log, s.arrived) : null
+    s.doha = !s.home && s.arrived !== null && s.end - s.start < SHORT && l.doha
+    s.napAdj = l.napAdj
+  }
+  return segs
+}
+// What to ask on the Trainer page: how they feel, up to 10h after landing from a long flight;
+// how they slept, the morning after the first night away.
+export type LandCheck = { ask: 'feel' | 'slept' | null; at: number; city: string; feel: Feel | null; slept: Slept | null; short: boolean; doha: boolean; why: string[] }
+export function landingCheck(rows: Rec[], person: string, log: Log, now: number): LandCheck | null {
+  const l = learnSleep(log)
+  const s = tagged(segments(rows, person, now - 3 * DAY, now + DAY), log).find(x => x.arrived !== null && x.arrived <= now && x.end > now && x.longFlight)
+  if (!s || s.arrived === null) return l.why.length ? { ask: null, at: 0, city: '', feel: null, slept: null, short: false, doha: false, why: l.why } : null
+  const e = s.land ?? null, short = !s.home && s.end - s.start < SHORT, h = localHour(now, s.tz)
+  const ask = now < s.arrived + 10 * HOUR ? 'feel' : !s.home && !e?.slept && now > s.arrived + 12 * HOUR && h >= 5 && h < 15 ? 'slept' : null
+  return { ask, at: s.arrived, city: s.city, feel: e?.feel ?? null, slept: e?.slept ?? null, short, doha: !!s.doha, why: l.why }
+}
 // A daytime nap whose start has passed. The nap after landing from a long flight still counts:
 // drained people sleep when they get in, so it runs from now, as long as planned, until 16:30.
 // Other missed naps are dropped.
@@ -400,7 +465,7 @@ const landedOn = (s: Seg, date: string) => {
 // only (which you both see anyway), never their private Trainer details.
 export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
   const from = now - 3 * DAY, to = now + (days + 2) * DAY
-  const segs = segments(rows, person, from, to)
+  const segs = tagged(segments(rows, person, from, to), log)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
   const rosterEnd = rosters.map(r => String(r.meta.end ?? '')).sort().pop() || null
   const { starts: standby, codes } = standbyOf(rosters)
@@ -412,7 +477,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
   // Days both can train at the same time. Worked out the same way from either side,
   // so both pages show the same time. Only inside both saved rosters.
   const theirs = partner ? rows.filter(r => r.category === 'roster' && r.meta?.person === partner) : []
-  const theirSegs = theirs.length ? segments(rows, partner!, from, to) : []
+  const theirSegs = theirs.length ? tagged(segments(rows, partner!, from, to), {}) : []
   const theirStandby = standbyOf(theirs).starts
   const theirSleeps: SegSleep[] = theirSegs.flatMap(s => sleepsOf(s, theirStandby).map(b => ({ ...b, seg: s })))
   const covered = (list: Rec[], d: string) => list.some(r => String(r.meta.start ?? '') <= d && String(r.meta.end ?? '') >= d)

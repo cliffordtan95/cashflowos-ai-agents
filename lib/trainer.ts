@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { localDate, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -140,6 +140,17 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       delete day.mins
       day.done = true; day.w = id; day.place = place
       return put()
+    }
+    case 'land': { // after a long flight: how they feel, or how they slept
+      const at = Number(b.at), FEELS = ['drained', 'okay', 'fresh'], SLEPT = ['good', 'ok', 'bad']
+      if (!Number.isFinite(at) || Math.abs(at - Date.now()) > 3 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
+      if (!FEELS.includes(b.feel) && !SLEPT.includes(b.slept)) return { ok: false, message: 'Please choose one.' }
+      const key = localDate(at, 'Asia/Qatar'), d: DayLog = { ...(t.log[key] ?? {}) }
+      const land = { ...(d.land && Math.abs(d.land.at - at) < 3 * 3_600_000 ? d.land : { at }), short: !!b.short, doha: !!b.doha }
+      if (FEELS.includes(b.feel)) { land.feel = b.feel; land.asked = Date.now() }
+      if (SLEPT.includes(b.slept)) land.slept = b.slept
+      d.land = land
+      return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
     case 'tired':
       if (b.on) day.tired = true
