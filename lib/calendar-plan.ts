@@ -3,7 +3,7 @@
 import type { Rec } from '@/lib/records'
 import { dohaMs, isDohaDateTime, leaveHomeOf, pickupOf, reportOf } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
-import { addDays, atLocal, clock, flightMs, localDate } from '@/lib/trainer-plan'
+import { addDays, atLocal, backDuty, clock, flightMs, localDate } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
 export const DOHA = 'Asia/Qatar'
@@ -35,7 +35,8 @@ export function dutyItems(rows: Rec[], person: string, from: number, to: number)
       timed(`${key}-out`, `✈️ ${qr(m.flight_out)} Doha to ${city}`, dep, land, DOHA, `${report} Lands ${known ? '' : 'about '}${clock(land, tz)}, ${city} time.`.trim(), { city, tz })
     }
     if (t.status === 'turnaround') { if (home !== null) timed(`${key}-back`, `✈️ ${city} to Doha`, home - dur, home, DOHA); continue }
-    const off = home === null ? null : live.back?.off ?? live.back?.eoff ?? home - dur
+    const bd = backDuty(m), off = home === null ? null : bd?.dep ?? home - dur
+    if (bd && home !== null) timed(`${key}-pickback`, `🚐 Pick-up in ${city}${bd.keyed ? '' : ' (estimate)'}`, bd.pickup, bd.pickup + 30 * MIN, tz, `Wake-up call ${clock(bd.wake, tz)}, ${city} time.${bd.keyed ? '' : ' Put the real one in Ginger, Trips.'}`)
     if (home !== null && off !== null) timed(`${key}-back`, `✈️ ${qr(m.flight_back)} ${city} to Doha`, off, home, tz, `Lands ${clock(home, DOHA)}, Doha time.${live.back?.off ? '' : ' Take-off is an estimate.'}`, { city: 'Doha', tz: DOHA })
     if (dep !== null && off !== null) {
       const a = localDate(dep + dur, tz), b = localDate(off, tz)

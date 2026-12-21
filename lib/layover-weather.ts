@@ -6,7 +6,7 @@ import { bumpDailyCounter } from '@/lib/bot-memory'
 import { getRecords, type Rec } from '@/lib/records'
 import { logRun } from '@/lib/runs'
 import { withLiveLandings, liveOf } from '@/lib/live-times'
-import { flightMs } from '@/lib/trainer-plan'
+import { flightMs, backDuty } from '@/lib/trainer-plan'
 import { geocode, forecast, dayLine, packingTip, type DayForecast } from '@/lib/weather'
 
 // 🌤️ LAYOVER WEATHER — the agent (now for more than one crew member).
@@ -476,11 +476,13 @@ function awayTimes(r: Rec, now: number) {
   const dep = m.leave_doh ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null
   const known = live.out?.on ?? live.out?.eon, land = dep !== null ? known ?? dep + dur : null
   const home = m.return_doh ? dohaMs(m.return_doh) : null
-  const off = home !== null ? live.back?.off ?? live.back?.eoff ?? home - dur : null
+  const bd = backDuty(m), off = home !== null ? bd?.dep ?? home - dur : null
   const city = m.city ?? m.iata
   return {
     lands_at_layover: land === null ? null : `${at(land)} ${city} time (${fmtWhen(land)} Doha time)${live.out?.on ? ', landed' : known ? ', live estimate' : ', estimate from flight length'}`,
-    takes_off_back: off === null ? null : `${at(off)} ${city} time${live.back?.off ? ', took off' : ''}`,
+    takes_off_back: off === null ? null : `${at(off)} ${city} time${live.back?.off ? ', took off' : bd?.depLive ? ', live estimate' : ', estimate'}`,
+    wake_up_call_back: bd ? `${at(bd.wake)} ${city} time${bd.keyed ? ', keyed in' : ', estimate: 3h before take-off'}` : null,
+    pick_up_back: bd ? `${at(bd.pickup)} ${city} time${bd.keyed ? ', 1h after the wake-up call' : ', estimate: 2h before take-off'}` : null,
     now_status: dep !== null && now < dep ? 'not left yet' : land !== null && now < land ? `flying to ${city} now` : off !== null && now < off ? `on layover in ${city}` : home !== null && now < home ? 'flying back to Doha now' : 'back',
   }
 }

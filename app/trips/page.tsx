@@ -15,6 +15,7 @@ import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
+import { backDuty } from '@/lib/trainer-plan'
 import TogetherCards from './TogetherCards'
 import TripCards from './TripCards'
 
@@ -121,6 +122,20 @@ export default async function Trips() {
         aircraft: m.aircraft ? String(m.aircraft) : null, pickup: pickupOf(m), wake: wakeOf(m), wakeLeadH: wakeLeadMs(m) / HOUR,
       }
     })
+  // …and each flight home from a layover, once they are on that trip (or it started before the roster).
+  for (const r of all.filter(x => x.category === 'trip' && x.status !== 'turnaround' && x.meta?.person && x.meta?.return_doh)) {
+    const m = r.meta, bd = backDuty(m)
+    if (!bd || bd.land < nowMs || (m.leave_doh && dohaMs(m.leave_doh) > nowMs)) continue
+    const i = Math.max(0, people.findIndex(p => p.person === m.person))
+    let tz = 'Asia/Qatar'; try { if (m.tz) { new Intl.DateTimeFormat('en', { timeZone: m.tz }); tz = m.tz } } catch {}
+    duty.push({
+      id: r.id, person: String(m.person), label: people[i] ? label(people[i], i) : String(m.person), color: PERSON_COLOURS[i % 4],
+      flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : '', city: String(m.city ?? m.iata), iata: String(m.iata ?? ''),
+      dep: bd.dep, report: bd.pickup, reportFrom: 'roster', guessed: false, body: null, aircraft: null,
+      pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depLive: bd.depLive,
+    })
+  }
+  duty.sort((a, b) => (a.wake ?? a.dep) - (b.wake ?? b.dep))
   const standbyOn = (d: string) => people.some(p => standby.has(`${p.person}|${d}`))
   const togetherOn = (d: string) => {
     const s = dayStart(d), e = s + 24 * HOUR

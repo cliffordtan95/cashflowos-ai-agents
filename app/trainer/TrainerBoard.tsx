@@ -137,8 +137,11 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
   const opts: [string, string][] = [['A', 'First rest'], ['B', 'Second rest'], ...(r.sure ? [] : [['none', 'No rest'] as [string, string]])]
   const mine = r.set === 'A' || r.set === 'B' ? r.win[r.set] : null
   const name = (x: string) => (x === 'A' ? 'first' : 'second')
-  const [from, setFrom] = useState(r.actual ? doha(r.actual[0]) : mine ? doha(mine[0]) : '')
-  const [to, setTo] = useState(r.actual ? doha(r.actual[1]) : mine ? doha(mine[1]) : '')
+  // Empty until they type their real rest: without it the estimate is used.
+  const [from, setFrom] = useState(r.actual ? doha(r.actual[0]) : '')
+  const [to, setTo] = useState(r.actual ? doha(r.actual[1]) : '')
+  const router = useRouter()
+  const [wakeMsg, setWakeMsg] = useState('')
   const [edit, setEdit] = useState(false)
   const [wake, setWake] = useState(r.wake ? at(r.wake, r.tz) : '')
   return (
@@ -167,11 +170,15 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
       )}
       {r.dir === 'back' && r.wakeEst !== null && (
         <>
-          <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); await send({ op: 'wake', trip: r.trip, est: r.wakeEst, tz: r.tz, at: wake }) }}>
+          <form className="tr-eat tr-rest-at" onSubmit={async e => {
+            e.preventDefault()
+            const res = await fetch('/api/us', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'wake', id: r.id, time: wake }) }).then(x => x.json()).catch(() => ({ ok: false, message: 'Something went wrong.' }))
+            setWakeMsg(res.message ?? ''); if (res.ok) router.refresh()
+          }}>
             <label>Wake-up call, {r.city} time<input type="time" value={wake} onChange={e => setWake(e.target.value)} /></label>
             <button className="btn" disabled={busy || !wake || (!!r.wake && wake === at(r.wake, r.tz))}>Save</button>
           </form>
-          <p className="tr-note">{r.wake ? `Your sleep here is planned to end at your wake-up call, ${at(r.wake, r.tz)}.` : `Not set yet: Ginger guesses about ${at(r.wakeEst, r.tz)}. Put in your real wake-up call so your sleep here is planned around it.`}</p>
+          <p className="tr-note">{wakeMsg ? `${wakeMsg} ` : ''}{r.wake ? `Your sleep here ends at your wake-up call, ${at(r.wake, r.tz)}; pick-up ${at(r.wake + HOUR, r.tz)}.` : `Estimate: wake-up call ${at(r.wakeEst, r.tz)} (3h before take-off), pick-up ${at(r.wakeEst + HOUR, r.tz)}. Put in your real wake-up call when you get it.`}</p>
         </>
       )}
       {r.set !== 'none' && (!r.actual || edit) && (
@@ -181,7 +188,7 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
           <button className="btn" disabled={busy || !from || !to}>Save</button>
         </form>
       )}
-      {r.set !== 'none' && (!r.actual || edit) && <p className="tr-note">Got your real rest times on board? Put them in, in Doha time.</p>}
+      {r.set !== 'none' && (!r.actual || edit) && <p className="tr-note">Got your real rest times on board? Put them in, in Doha time. Until then the estimate is used.</p>}
     </section>
   )
 }

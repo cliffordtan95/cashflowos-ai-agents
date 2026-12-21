@@ -3,6 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
 import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, type Body } from '@/lib/duty'
+import { backDuty } from '@/lib/trainer-plan'
 
 // 🚐 Pick-up times (and the wide/narrow choice) for flights out of Doha.
 // One write path for the app (Trips page) and Ginger (Telegram), so both sides
@@ -89,6 +90,50 @@ export async function setPickup(id: unknown, clock: unknown, by?: string | null)
   }
 }
 
+// 🛎️ The wake-up call at a layover, for the flight home. time = "HH:MM" local time there ("" clears).
+// Pick-up is 1h after it. Saved as Doha time in meta.wake_back; the other person is messaged.
+export async function setWakeBack(id: unknown, clock: unknown, by?: string | null): Promise<Result & { wake?: string | null }> {
+  if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
+  const rows = await getRecords()
+  const trip = rows.find(r => r.id === Number(id) && r.category === 'trip' && r.meta?.return_doh && r.status !== 'turnaround')
+  if (!trip) return { ok: false, message: 'That flight home was not found.' }
+  const m = trip.meta, city = String(m.city ?? m.iata ?? 'the layover')
+  let tz = 'Asia/Qatar'; try { if (m.tz) { new Intl.DateTimeFormat('en', { timeZone: m.tz }); tz = m.tz } } catch {}
+  const local = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, hour12: false, timeZone: tz })
+  const raw = String(clock ?? '').trim()
+  let wake: string | null = null
+  if (raw) {
+    const hm = raw.match(/^(\d{1,2})[:.h]?(\d{2})$/)
+    if (!hm || Number(hm[1]) > 23 || Number(hm[2]) > 59) return { ok: false, message: 'Use a time like 17:10.' }
+    const est = backDuty({ ...m, wake_back: undefined })!.wake, want = Number(hm[1]) * 60 + Number(hm[2])
+    let best = NaN
+    for (let x = Math.floor((est - 14 * HOUR) / 60_000) * 60_000; x <= est + 14 * HOUR; x += 60_000) {
+      const [h, mi] = local(x, { hour: '2-digit', minute: '2-digit' }).split(':').map(Number)
+      if (h * 60 + mi === want && (isNaN(best) || Math.abs(x - est) < Math.abs(best - est))) best = x
+    }
+    if (isNaN(best) || Math.abs(best - est) > 12 * HOUR) return { ok: false, message: 'That time is too far from this flight.' }
+    if (best >= dohaMs(m.return_doh)) return { ok: false, message: 'That is after the landing time.' }
+    wake = new Date(best + 3 * HOUR).toISOString().slice(0, 16)
+  }
+  const meta = { ...m, wake_back: wake ?? undefined }
+  if (!wake) delete meta.wake_back
+  const { error } = await supabase.from('records').update({ meta }).eq('id', trip.id)
+  if (error) return { ok: false, message: 'Could not save the wake-up call.' }
+  const who = String(m.person ?? ''), w = wake ? dohaMs(wake) : 0
+  const say = (ms: number) => local(ms, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  const msg = wake
+    ? `🐺 Awoo! ${by && by.toLowerCase() !== who.toLowerCase() ? `${by} set ` : ''}<b>${who}'s wake-up call in ${city}: ${say(w)}</b> local time\n🚐 pick-up ${say(w + HOUR)} · ✈️ ${qr(m.flight_back)} home, lands ${when(dohaMs(m.return_doh))} Doha time`
+    : `🐺 ${who}'s wake-up call in ${city} was cleared${by ? ` by ${by}` : ''}.`
+  const { chatOf } = chats(rows)
+  const people = [...new Set(rows.filter(r => r.category === 'roster' && r.meta?.person).map(r => String(r.meta.person)))]
+  for (const p of people) {
+    if (by && p.toLowerCase() === by.toLowerCase()) continue
+    const chat = chatOf(p)
+    if (chat) await sendMessage(chat, msg).catch(() => {})
+  }
+  return { ok: true, wake, message: wake ? `Wake-up call ${say(w)}, pick-up ${say(w + HOUR)}, ${city} time.` : 'Wake-up call cleared.' }
+}
+
 export async function setBody(id: unknown, body: unknown): Promise<Result> {
   if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
   const { trip } = await load(id)
@@ -144,6 +189,19 @@ export const PICKUP_TOOLS = [
     },
   },
   {
+    name: 'set_layover_wakeup',
+    description:
+      'Save (or clear) the WAKE-UP CALL at a layover hotel for the flight home to Doha. Pick-up is 1h after it. Until one is ' +
+      'saved Ginger estimates: wake-up call 3h and pick-up 2h before take-off. person = whose (omit for the speaker); city ' +
+      'optional (else their current or next layover). time = "HH:MM" LOCAL time at the layover, or "" to clear. Use for ' +
+      '"my wake up call is 17:10", "wake-up call in Sao Paulo 5.10pm". The other person is messaged.',
+    input_schema: {
+      type: 'object' as const,
+      properties: { time: { type: 'string', description: 'HH:MM 24h local time at the layover, or "" to clear' }, person: { type: 'string' }, city: { type: 'string' } },
+      required: ['time'],
+    },
+  },
+  {
     name: 'duty_times',
     description:
       'Report (sign-on), departure, pick-up and wake-up times for upcoming flights out of Doha, for one or both people. ' +
@@ -164,6 +222,16 @@ export async function runPickupTool(name: string, input: any, speaker?: string):
       const r = await setPickup(trip.id, input?.time, speaker)
       const fresh = (await getRecords()).find(x => x.id === trip.id)
       return JSON.stringify({ ...r, flight: fresh ? dutyLine(fresh) : undefined, note: r.ok ? 'Saved. The app shows it too, and the other person was messaged.' : undefined })
+    }
+    if (name === 'set_layover_wakeup') {
+      const who = String(self(input?.person) ?? '').toLowerCase(), c = String(input?.city ?? '').toLowerCase().trim(), now = Date.now()
+      const trip = rows
+        .filter(r => r.category === 'trip' && r.status !== 'turnaround' && r.meta?.return_doh && dohaMs(r.meta.return_doh) > now)
+        .filter(r => !who || String(r.meta.person ?? '').toLowerCase() === who)
+        .filter(r => !c || `${r.meta.city} ${r.meta.iata}`.toLowerCase().includes(c))
+        .sort((a, b) => String(a.meta.return_doh).localeCompare(String(b.meta.return_doh)))[0]
+      if (!trip) return JSON.stringify({ ok: false, message: 'No matching layover with a flight home in the saved rosters.' })
+      return JSON.stringify({ ...(await setWakeBack(trip.id, input?.time, speaker)), note: 'Saved. The app and the sleep plan use it, and the other person was messaged.' })
     }
     if (name === 'duty_times') {
       const who = input?.person ? self(input.person) : null

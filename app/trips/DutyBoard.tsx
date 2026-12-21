@@ -23,12 +23,14 @@ export type DutyItem = {
   pickup: number | null
   wake: number | null
   wakeLeadH: number
+  // A flight home from a layover: times in tz (the layover), landing in Doha time.
+  kind?: 'back'; tz?: string; land?: number; keyed?: boolean; depLive?: boolean
 }
 
 const TZ = 'Asia/Qatar'
-const t = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ })
-const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ })
-const sameDay = (a: number, b: number) => day(a) === day(b)
+const t = (ms: number, tz = TZ) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+const day = (ms: number, tz = TZ) => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz })
+const sameDay = (a: number, b: number, ta = TZ, tb = TZ) => day(a, ta) === day(b, tb)
 const inWords = (ms: number) => {
   const h = Math.round(ms / 3_600_000)
   return h < 1 ? 'within the hour' : h < 36 ? `in ${h}h` : `in ${Math.round(h / 24)} days`
@@ -51,6 +53,8 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
         Report is the <b>RPT</b> on the roster (else 110 min before a wide-body, 120 min before a narrow-body). Key in each
         pick-up: wake-up is set {[...new Map(items.map(i => [i.person, i])).values()].map(i => `${i.wakeLeadH}h before it for ${i.person}`).join(' and ')},
         and the other person gets a Telegram message. You can also just tell Ginger, e.g. “pick up 21:30 for Kathmandu”.
+        At a layover, times are local there: the wake-up call is about 3h and pick-up 2h before take-off until you key in
+        the real wake-up call (pick-up is then 1h after it), e.g. “my wake-up call is 17:10”.
       </p>
       <div className="dt-list">
         {shown.map(it => <Card key={it.id} it={it} now={now} />)}
@@ -66,22 +70,25 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
 
 function Card({ it, now }: { it: DutyItem; now: number }) {
   const router = useRouter()
+  // A flight home from a layover: the wake-up call is keyed in (local time there), pick-up is 1h after.
+  const back = it.kind === 'back', z = it.tz ?? TZ
+  const keyedAt = back ? (it.keyed ? it.wake : null) : it.pickup
   const [editing, setEditing] = useState(false)
-  const [val, setVal] = useState(it.pickup ? t(it.pickup) : '')
+  const [val, setVal] = useState(keyedAt ? t(keyedAt, z) : '')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-  // Before typing a pick-up, preview the wake-up it would give.
-  const previewWake = (() => {
+  // Before saving, preview what it gives: the wake-up from a pick-up, or the pick-up from a wake-up call.
+  const preview = (() => {
     const m = val.match(/^(\d{2}):(\d{2})$/)
     if (!m) return null
-    let mins = Number(m[1]) * 60 + Number(m[2]) - it.wakeLeadH * 60
-    if (mins < 0) mins += 1440
-    return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+    let mins = Number(m[1]) * 60 + Number(m[2]) + (back ? 60 : -it.wakeLeadH * 60)
+    mins = (mins + 1440) % 1440
+    return `${back ? '🚐 pick-up' : '⏰ wake'} ${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
   })()
 
   async function save(clear = false) {
     setBusy(true); setNote(null)
-    const r = await post({ op: 'pickup', id: it.id, time: clear ? '' : val })
+    const r = await post({ op: back ? 'wake' : 'pickup', id: it.id, time: clear ? '' : val })
     setBusy(false)
     setNote({ ok: r.ok, text: r.message })
     if (r.ok) { setEditing(false); if (clear) setVal(''); router.refresh() }
@@ -93,36 +100,43 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
     router.refresh()
   }
 
-  const next = it.wake && it.wake > now ? 'wake' : it.pickup && it.pickup > now ? 'pickup' : it.report > now ? 'report' : 'dep'
-  const steps: { key: string; icon: string; name: string; at: number | null; sub?: string }[] = [
-    { key: 'wake', icon: '⏰', name: 'Wake up', at: it.wake, sub: it.wake ? `${it.wakeLeadH}h before pick-up` : 'after pick-up is set' },
-    { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.pickup ? 'keyed in' : 'tap to add' },
-    {
-      key: 'report', icon: '🧾', name: 'Report', at: it.report,
-      sub: it.reportFrom === 'roster' ? 'RPT on roster' : `${it.reportFrom}-body${it.guessed ? ' · est.' : ''}`,
-    },
-    { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.aircraft || undefined },
-  ]
+  type Step = { key: string; icon: string; name: string; at: number | null; sub?: string; tz?: string }
+  const steps: Step[] = back
+    ? [
+        { key: 'wake', icon: '⏰', name: 'Wake-up call', at: it.wake, sub: it.keyed ? 'keyed in' : 'est. · tap to add' },
+        { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.keyed ? '1h after wake-up' : 'est. 2h before take-off' },
+        { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.depLive ? 'live' : 'estimate' },
+        { key: 'land', icon: '🛬', name: 'Lands Doha', at: it.land ?? null, sub: 'Doha time', tz: TZ },
+      ]
+    : [
+        { key: 'wake', icon: '⏰', name: 'Wake up', at: it.wake, sub: it.wake ? `${it.wakeLeadH}h before pick-up` : 'after pick-up is set' },
+        { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.pickup ? 'keyed in' : 'tap to add' },
+        { key: 'report', icon: '🧾', name: 'Report', at: it.report, sub: it.reportFrom === 'roster' ? 'RPT on roster' : `${it.reportFrom}-body${it.guessed ? ' · est.' : ''}` },
+        { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.aircraft || undefined },
+      ]
+  const next = steps.find(s => s.at && s.at > now)?.key ?? 'dep'
+  const tapKey = back ? 'wake' : 'pickup'
+  const what = back ? 'wake-up call' : 'pick-up'
 
   return (
     <article className="dt-card" style={{ ['--who' as any]: it.color }}>
       <header className="dt-top">
         <span className="dt-who">{it.label}</span>
-        <span className="dt-flt">{it.flight} → {it.city}</span>
-        <span className="dt-when">{day(it.dep)} · {inWords(it.report - now)}</span>
+        <span className="dt-flt">{back ? `${it.flight} ${it.city} → Doha` : `${it.flight} → ${it.city}`}</span>
+        <span className="dt-when">{day(it.dep, z)} · {back ? `${it.city} time · ` : ''}{inWords((back ? it.wake ?? it.dep : it.report) - now)}</span>
       </header>
 
       <ol className="dt-steps">
         {steps.map(s => (
           <li
             key={s.key}
-            className={`dt-step${s.at ? '' : ' dt-empty'}${s.key === next ? ' dt-next' : ''}${s.key === 'pickup' ? ' dt-tap' : ''}`}
-            onClick={s.key === 'pickup' && !editing ? () => setEditing(true) : undefined}
+            className={`dt-step${s.at ? '' : ' dt-empty'}${s.key === next ? ' dt-next' : ''}${s.key === tapKey ? ' dt-tap' : ''}${s.key === tapKey && back && !it.keyed ? ' dt-est' : ''}`}
+            onClick={s.key === tapKey && !editing ? () => setEditing(true) : undefined}
           >
             <span className="dt-ic">{s.icon}</span>
             <span className="dt-nm">{s.name}</span>
-            <b className="dt-tm">{s.at ? t(s.at) : '—'}</b>
-            {s.at && !sameDay(s.at, it.dep) && <span className="dt-day">{day(s.at)}</span>}
+            <b className="dt-tm">{s.at ? t(s.at, s.tz ?? z) : '—'}</b>
+            {s.at && !sameDay(s.at, it.dep, s.tz ?? z, z) && <span className="dt-day">{day(s.at, s.tz ?? z)}</span>}
             {s.sub && <span className="dt-sub">{s.sub}</span>}
           </li>
         ))}
@@ -131,18 +145,18 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
       {editing ? (
         <div className="dt-edit">
           <label>
-            🚐 Pick-up
-            <input type="time" value={val} onChange={e => setVal(e.target.value)} autoFocus aria-label="Pick-up time" />
+            {back ? `⏰ Wake-up call (${it.city} time)` : '🚐 Pick-up'}
+            <input type="time" value={val} onChange={e => setVal(e.target.value)} autoFocus aria-label={back ? 'Wake-up call time' : 'Pick-up time'} />
           </label>
-          {previewWake && <span className="dt-prev">⏰ wake {previewWake}</span>}
+          {preview && <span className="dt-prev">{preview}</span>}
           <button className="dt-save" disabled={busy || !val} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</button>
-          {it.pickup && <button className="dt-ghost" disabled={busy} onClick={() => save(true)}>Clear</button>}
-          <button className="dt-ghost" disabled={busy} onClick={() => { setEditing(false); setVal(it.pickup ? t(it.pickup) : '') }}>Cancel</button>
+          {keyedAt && <button className="dt-ghost" disabled={busy} onClick={() => save(true)}>Clear</button>}
+          <button className="dt-ghost" disabled={busy} onClick={() => { setEditing(false); setVal(keyedAt ? t(keyedAt, z) : '') }}>Cancel</button>
         </div>
       ) : (
         <div className="dt-foot">
-          <button className="dt-link" onClick={() => setEditing(true)}>{it.pickup ? '✏️ Change pick-up' : '＋ Add pick-up time'}</button>
-          {it.reportFrom !== 'roster' && (
+          <button className="dt-link" onClick={() => setEditing(true)}>{keyedAt ? `✏️ Change ${what}` : `＋ Add ${what}`}</button>
+          {!back && it.reportFrom !== 'roster' && (
             <span className="dt-body" role="group" aria-label="Aircraft">
               {(['wide', 'narrow'] as const).map(b => (
                 <button key={b} className={it.body === b && !it.guessed ? 'on' : ''} disabled={busy} onClick={() => setBody(b)}>
@@ -178,6 +192,7 @@ const CSS = `
 .dt-next{border-color:var(--who);box-shadow:0 0 0 2px color-mix(in srgb,var(--who) 22%,transparent)}
 .dt-tap{cursor:pointer}
 .dt-tap.dt-empty{border-style:dashed;border-color:var(--who);background:color-mix(in srgb,var(--who) 6%,transparent)}
+.dt-tap.dt-est{border-style:dashed;border-color:var(--who)}
 .dt-tap:hover{background:color-mix(in srgb,var(--who) 10%,transparent)}
 .dt-foot,.dt-edit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .dt-link{background:none;border:0;padding:6px 0;color:var(--clay-deep);font-weight:600;cursor:pointer;font-size:14px}
