@@ -132,7 +132,7 @@ export default async function Trips() {
       id: r.id, person: String(m.person), label: people[i] ? label(people[i], i) : String(m.person), color: PERSON_COLOURS[i % 4],
       flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : '', city: String(m.city ?? m.iata), iata: String(m.iata ?? ''),
       dep: bd.dep, report: bd.pickup, reportFrom: 'roster', guessed: false, body: null, aircraft: null,
-      pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depLive: bd.depLive,
+      pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depFrom: bd.depFrom,
     })
   }
   duty.sort((a, b) => (a.wake ?? a.dep) - (b.wake ?? b.dep))

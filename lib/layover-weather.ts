@@ -43,6 +43,7 @@ export type Trip = {
   leave_doh: string | null   // "YYYY-MM-DDTHH:MM" Doha time; null = already away when the roster starts
   return_doh: string | null  // "YYYY-MM-DDTHH:MM" Doha time; null = still away when the roster ends
   report_doh: string | null  // sign-on (report) time in Doha for the outbound flight, if printed
+  depart_back?: string | null // the return flight's take-off from the outstation, as Doha time
   aircraft?: string          // outbound aircraft type as printed (77W, 359, 320…) → wide/narrow body
   flight_out?: string
   flight_back?: string
@@ -74,6 +75,8 @@ function validTrip(t: any): Trip | null {
   const back = isDateTime(t?.return_doh) ? t.return_doh : null
   if (leave && back && dohaMs(back) <= dohaMs(leave)) return null
   let report = isDateTime(t?.report_doh) ? t.report_doh : null
+  let depBack = isDateTime(t?.depart_back) ? t.depart_back : null
+  if (depBack && back && (dohaMs(depBack) >= dohaMs(back) || dohaMs(back) - dohaMs(depBack) > 20 * 3_600_000)) depBack = null
   if (report && leave && (dohaMs(report) > dohaMs(leave) || dohaMs(leave) - dohaMs(report) > 5 * 3_600_000)) report = null
   return {
     iata,
@@ -84,6 +87,7 @@ function validTrip(t: any): Trip | null {
     leave_doh: leave,
     return_doh: back,
     report_doh: report,
+    depart_back: depBack,
     aircraft: clean(t?.aircraft, 8).toUpperCase() || undefined,
     flight_out: clean(t?.flight_out, 10) || undefined,
     flight_back: clean(t?.flight_back, 10) || undefined,
@@ -116,6 +120,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
         `leave_doh = the outbound flight's departure from ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
         `return_doh = the return flight's arrival at ${HOME_BASE} as "YYYY-MM-DDTHH:MM" Doha local time, ` +
         `report_doh = the time marked RPT (report/sign-on) for that outbound flight, Doha local time, or null if not shown; ` +
+        `depart_back = the return flight's take-off time from the outstation, converted to Doha local time as "YYYY-MM-DDTHH:MM", or null; ` +
         `aircraft = the outbound flight's aircraft type exactly as printed (e.g. 77W, 359, 388, 320, 738), or "" if not shown. ` +
         `The roster may be a phone photo or screenshot, possibly sideways: read every digit carefully. ` +
         `All roster times are local; use the roster's UTC DIFF table to tell when a return flight lands in ` +
@@ -161,6 +166,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
                     leave_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
                     return_doh: { type: ['string', 'null'], description: 'YYYY-MM-DDTHH:MM Doha time, or null' },
                     report_doh: { type: ['string', 'null'], description: 'RPT time, YYYY-MM-DDTHH:MM Doha time, or null' },
+                    depart_back: { type: ['string', 'null'], description: 'return take-off from the outstation, YYYY-MM-DDTHH:MM Doha time, or null' },
                     aircraft: { type: 'string', description: 'Outbound aircraft type as printed, or ""' },
                     flight_out: { type: 'string' },
                     flight_back: { type: 'string' },
@@ -254,6 +260,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         leave_doh: t.leave_doh,
         return_doh: t.return_doh,
         report_doh: t.report_doh,
+        ...(t.depart_back ? { depart_back: t.depart_back } : {}),
         aircraft: t.aircraft,
         ...(t.leave_doh ? kept.get(t.leave_doh) ?? {} : {}),
         flight_out: t.flight_out,
@@ -480,7 +487,7 @@ function awayTimes(r: Rec, now: number) {
   const city = m.city ?? m.iata
   return {
     lands_at_layover: land === null ? null : `${at(land)} ${city} time (${fmtWhen(land)} Doha time)${live.out?.on ? ', landed' : known ? ', live estimate' : ', estimate from flight length'}`,
-    takes_off_back: off === null ? null : `${at(off)} ${city} time${live.back?.off ? ', took off' : bd?.depLive ? ', live estimate' : ', estimate'}`,
+    takes_off_back: off === null ? null : `${at(off)} ${city} time${live.back?.off ? ', took off' : bd?.depLive ? ', live estimate' : bd?.depFrom === 'roster' ? ', roster' : ', estimate'}`,
     wake_up_call_back: bd ? `${at(bd.wake)} ${city} time${bd.keyed ? ', keyed in' : ', estimate: 3h before take-off'}` : null,
     pick_up_back: bd ? `${at(bd.pickup)} ${city} time${bd.keyed ? ', 1h after the wake-up call' : ', estimate: 2h before take-off'}` : null,
     now_status: dep !== null && now < dep ? 'not left yet' : land !== null && now < land ? `flying to ${city} now` : off !== null && now < off ? `on layover in ${city}` : home !== null && now < home ? 'flying back to Doha now' : 'back',

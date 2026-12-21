@@ -122,7 +122,7 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
 export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
-export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog }
+export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][] }
 export type Log = Record<string, DayLog>
 // After a long flight: how they felt on landing (asked = when they said so), how the first night
 // away went, and whether that stay was a short layover kept near Doha time.
@@ -271,7 +271,7 @@ const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('
 // ---------------------------------------------------------------- schedule
 type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number; land?: Land | null; doha?: boolean; napAdj?: number
   trip?: string; nextTrip?: string; fromTrip?: string; nextH?: number; restNext?: RestSet; restPrev?: RestSet }
-export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number }
+export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number; real?: boolean }
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
@@ -291,14 +291,22 @@ const tripKey = (m: any) => String(m.leave_doh ?? m.return_doh)
 // The flight home from a layover. Crew rule there: wake-up call 3h before take-off, pick-up 2h
 // before. A wake-up call they keyed in (meta.wake_back, Doha time) wins: pick-up is 1h after it,
 // and without a live time take-off is 3h after it. Else take-off is live, or guessed from the landing.
-export function backDuty(m: any): { dep: number; land: number; wake: number; pickup: number; keyed: boolean; depLive: boolean } | null {
+// Take-off: live (FlightAware), else the roster's time, else the roster landing minus the flight time.
+// The wake-up call never moves it: 3h before take-off is only the guess until the real call is keyed in.
+export function backDuty(m: any): { dep: number; land: number; wake: number; pickup: number; keyed: boolean; depLive: boolean; depFrom: 'live' | 'roster' | 'estimate' } | null {
   if (!isDohaDateTime(m?.return_doh)) return null
   const live = liveOf(m), land = live.back?.on ?? live.back?.eon ?? dohaMs(m.return_doh)
   const keyed = isDohaDateTime(m.wake_back) ? dohaMs(m.wake_back) : null, known = live.back?.off ?? live.back?.eoff
-  const dep = known ?? (keyed !== null ? keyed + 3 * HOUR : land - flightMs(m.lat, m.lon))
+  const roster = isDohaDateTime(m.depart_back) ? dohaMs(m.depart_back) : null
+  const dep = known ?? roster ?? dohaMs(m.return_doh) - flightMs(m.lat, m.lon)
   const wake = keyed ?? dep - 3 * HOUR
-  return { dep, land, wake, pickup: wake + HOUR, keyed: keyed !== null, depLive: known !== undefined }
+  return { dep, land, wake, pickup: wake + HOUR, keyed: keyed !== null, depLive: known !== undefined, depFrom: known !== undefined ? 'live' : roster !== null ? 'roster' : 'estimate' }
 }
+// A sleep they told the app about (tapped "Going to sleep", or typed in after): [start, end], end 0 = still asleep.
+export function realSleeps(log: Log): [number, number][] {
+  return Object.values(log).flatMap(d => d.slept ?? []).filter(x => Array.isArray(x) && Number.isFinite(x[0])).sort((a, b) => a[0] - b[0])
+}
+export const asleepSince = (log: Log, now: number) => realSleeps(log).find(([a, b]) => !b && a <= now && now - a < 20 * HOUR)?.[0] ?? null
 function segments(rows: Rec[], person: string, from: number, to: number): Seg[] {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && (isDohaDateTime(r.meta?.leave_doh) || isDohaDateTime(r.meta?.return_doh)))
     .sort((a, b) => String(a.meta.leave_doh ?? a.meta.return_doh).localeCompare(String(b.meta.leave_doh ?? b.meta.return_doh)))
@@ -505,6 +513,7 @@ export function landingCheck(rows: Rec[], person: string, log: Log, now: number)
 // Other missed naps are dropped.
 function napNow(b: SegSleep, now: number): SegSleep | null {
   const s = b.seg, h = localHour(b.start, s.tz)
+  if (b.real) return b
   if (b.end - b.start >= 4 * HOUR || b.start >= now - 15 * MIN || h < 6 || h >= 20) return b
   // Once they said how they feel, the nap was planned from that tap: it stays put.
   if (s.land?.feel && b.end > now) return b
@@ -544,7 +553,15 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
   const rosterEnd = rosters.map(r => String(r.meta.end ?? '')).sort().pop() || null
   const { starts: standby, codes } = standbyOf(rosters)
-  const sleeps: SegSleep[] = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
+  const plan0: SegSleep[] = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
+  // The sleeps they really took replace the planned ones they overlap.
+  const real: SegSleep[] = realSleeps(log).filter(([a, b]) => (b || now) > from && a < to).flatMap(([a, b]) => {
+    const seg = segs.find(s => s.start <= a && s.end > a)
+    if (!seg) return []
+    const over = plan0.find(p => p.start < (b || now) && p.end > a)
+    return [{ kind: 'sleep' as const, start: a, end: b || Math.max(now + 5 * MIN, over?.end ?? 0), seg, real: true }]
+  })
+  const sleeps: SegSleep[] = [...plan0.filter(p => !real.some(r => p.start < r.end && p.end > r.start)), ...real].sort((x, y) => x.start - y.start)
   const here = segs.find(s => s.start <= now && s.end > now) ?? segs.find(s => s.start > now) ?? segs[segs.length - 1]
   const tz = here?.tz ?? DOHA
   const today = localDate(now, tz)
@@ -638,7 +655,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: gym + HOUR }] : [])].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
   }
   return { today, tz, days: out, rosterEnd }
 }

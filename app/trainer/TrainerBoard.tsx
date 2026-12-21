@@ -28,6 +28,7 @@ export type Board = {
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
   landing: LandCheck | null
+  asleep: number | null
   rest: RestCheck | null
 }
 type Reply = { ok: boolean; message?: string; [k: string]: any }
@@ -90,7 +91,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
       {error && <div className="banner" role="alert">{error}</div>}
       {fresh && <ReportCard list={board.reports} crew={crew} />}
-      <Today board={board} />
+      <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
       {board.rest && <RestCard r={board.rest} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
@@ -197,15 +198,18 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
 const HER_TRAINER = 'Dudu 🧸'
 
 // ---------------------------------------------------------------- today
-function Today({ board }: { board: Board }) {
+function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const d = board.day
+  const [adding, setAdding] = useState(false)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [now, setNow] = useState(board.now)
   useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
   const today = d.sleeps.find(b => b.end > now)
   // Nothing left today (like after the sleep before a flight): the next long sleep, as on the widget.
   const next = today ?? board.ahead.find(b => b.end - b.start >= 3 * HOUR) ?? board.ahead[0]
   const later = (today ? d.sleeps : board.ahead).filter(b => b !== next && b.end > now && (today || b.start < next!.start))[0]
-  const label = (b: DayPlan['sleeps'][number]) => (b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
+  const label = (b: DayPlan['sleeps'][number]) => (b.real && b.start <= now ? 'Asleep since' : b.real ? 'You slept' : b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
   const coffee = d.coffee === null ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null
@@ -240,6 +244,20 @@ function Today({ board }: { board: Board }) {
           {coffee}{coffee && later && ' · '}
           {later && <>{today ? 'Then' : 'First a'} {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
         </p>
+      )}
+      {/* The sleep they really take: tap when going to sleep and when up, or type it in after. */}
+      <div className="tr-sleep">
+        {board.asleep
+          ? <><span>😴 Asleep since <b>{at(board.asleep, d.tz)}</b></span><button className="btn" disabled={busy} onClick={() => send({ op: 'sleep', act: 'end' })}>☀️ I’m up</button></>
+          : <><button className="btn" disabled={busy} onClick={() => send({ op: 'sleep', act: 'start' })}>😴 Going to sleep</button>
+              <button className="tr-link" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : '＋ Add a sleep you took'}</button></>}
+      </div>
+      {adding && !board.asleep && (
+        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'sleep', act: 'add', from, to, tz: d.tz })).ok) { setAdding(false); setFrom(''); setTo('') } }}>
+          <label>Slept from<input type="time" value={from} onChange={e => setFrom(e.target.value)} required /></label>
+          <label>to<input type="time" value={to} onChange={e => setTo(e.target.value)} required /></label>
+          <button className="btn" disabled={busy || !from || !to}>Save</button>
+        </form>
       )}
     </section>
   )

@@ -24,7 +24,7 @@ export type DutyItem = {
   wake: number | null
   wakeLeadH: number
   // A flight home from a layover: times in tz (the layover), landing in Doha time.
-  kind?: 'back'; tz?: string; land?: number; keyed?: boolean; depLive?: boolean
+  kind?: 'back'; tz?: string; land?: number; keyed?: boolean; depFrom?: 'live' | 'roster' | 'estimate'
 }
 
 const TZ = 'Asia/Qatar'
@@ -105,7 +105,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
     ? [
         { key: 'wake', icon: '⏰', name: 'Wake-up call', at: it.wake, sub: it.keyed ? 'keyed in' : 'est. · tap to add' },
         { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.keyed ? '1h after wake-up' : 'est. 2h before take-off' },
-        { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.depLive ? 'live' : 'estimate' },
+        { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.depFrom === 'live' ? 'live' : it.depFrom === 'roster' ? 'roster' : 'estimate' },
         { key: 'land', icon: '🛬', name: 'Lands Doha', at: it.land ?? null, sub: 'Doha time', tz: TZ },
       ]
     : [

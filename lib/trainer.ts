@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { localDate, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -158,6 +158,29 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       const key = trip.slice(0, 10), d: DayLog = { ...(t.log[key] ?? {}) }
       d.rest = { ...(d.rest?.trip === trip ? d.rest : { trip }), [dir]: set }
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
+    }
+    case 'sleep': { // the sleep they really took: start now, end now, add one after (HH:MM in tz), or clear one
+      const now = Date.now(), log: Log = { ...t.log }, MIN = 60_000, H = 3_600_000
+      const drop = (start: number) => { for (const [k, d] of Object.entries(log)) if (d.slept?.some(x => x[0] === start)) log[k] = { ...d, slept: d.slept.filter(x => x[0] !== start) } }
+      const add = (a: number, e: number) => { const k = localDate(a, 'Asia/Qatar'); log[k] = { ...(log[k] ?? {}), slept: [...(log[k]?.slept ?? []), [a, e]] } }
+      const open = realSleeps(t.log).find(([a, e]) => !e && now - a < 20 * H)
+      if (b.act === 'start') { if (!open) add(now, 0) }
+      else if (b.act === 'end') {
+        if (!open) return { ok: false, message: 'No sleep was started.' }
+        drop(open[0]); if (now - open[0] >= 10 * MIN) add(open[0], now)
+      } else if (b.act === 'add') {
+        const f = String(b.from ?? '').match(/^(\d{2}):(\d{2})$/), e = String(b.to ?? '').match(/^(\d{2}):(\d{2})$/)
+        let tz = 'Asia/Qatar'; try { if (b.tz) { new Intl.DateTimeFormat('en', { timeZone: String(b.tz) }); tz = String(b.tz) } } catch {}
+        if (!f || !e || +f[1] > 23 || +e[1] > 23 || +f[2] > 59 || +e[2] > 59) return { ok: false, message: 'Use times like 14:00 and 16:00.' }
+        const fm = +f[1] * 60 + +f[2], len = ((+e[1] * 60 + +e[2] - fm + 1440) % 1440) * MIN
+        let a = atLocal(localDate(now, tz), fm / 60, tz)
+        while (a + len > now + 5 * MIN) a -= 86_400_000
+        if (len < 15 * MIN || len > 16 * H) return { ok: false, message: 'A sleep is 15 minutes to 16 hours.' }
+        for (const x of realSleeps(log)) if (x[0] < a + len && (x[1] || now) > a) drop(x[0])
+        add(a, a + len)
+      } else if (b.act === 'clear') drop(Number(b.start))
+      else return { ok: false, message: 'Please reload the page.' }
+      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
     }
     case 'restAt': { // the real rest times, typed in during the flight (Doha time), or clear: true
       const trip = String(b.trip ?? ''), key = trip.slice(0, 10), field = b.dir === 'back' ? 'backAt' : 'outAt', dep = Number(b.dep)
