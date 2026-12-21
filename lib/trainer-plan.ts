@@ -362,6 +362,18 @@ function standbyOf(rosters: Rec[]) {
 }
 
 type SegSleep = Block & { seg: Seg }
+// A daytime nap whose start has passed. The nap after landing from a long flight still counts:
+// drained people sleep when they get in, so it runs from now, as long as planned, until 16:30.
+// Other missed naps are dropped.
+function napNow(b: SegSleep, now: number): SegSleep | null {
+  const s = b.seg, h = localHour(b.start, s.tz)
+  if (b.end - b.start >= 4 * HOUR || b.start >= now - 15 * MIN || h < 6 || h >= 20) return b
+  if (s.arrived !== null && s.longFlight && b.start - s.start < 3 * HOUR) {
+    const cap = atLocal(localDate(s.start, s.tz), 16.5, s.tz), end = Math.min(now + (b.end - b.start), cap)
+    return end - now >= HOUR ? { ...b, start: now, end: Math.ceil(end / (15 * MIN)) * 15 * MIN } : null
+  }
+  return null
+}
 // The earliest and latest good START for an hour of gym in one stay on one day:
 // 2h after waking, well before the next sleep and the pick-up. null = no room.
 function gymWindow(seg: Seg, sleeps: SegSleep[], date: string): [number, number] | null {
@@ -431,9 +443,8 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const inDay = touching.includes(seg)
     const mine = sleeps.filter(b => b.end > d0 && b.start < d1 + 6 * HOUR)
     // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
-    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start
-      // A daytime nap whose time has passed is gone: no point showing it.
-      && !(b.end - b.start < 4 * HOUR && b.start < now - 15 * MIN && localHour(b.start, b.seg.tz) >= 9 && localHour(b.start, b.seg.tz) < 20))
+    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+      .flatMap(b => { const x = napNow(b, now); return x ? [x] : [] })
 
     let gym: number | null = null, together = false
     if (inDay) {
