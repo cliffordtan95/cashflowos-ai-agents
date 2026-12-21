@@ -12,6 +12,8 @@ const isoDay = (iso?: string) =>
   iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'
 const isoShort = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
 
+// A time in the layover city's own clock (falls back to Doha if the zone is unknown).
+const local = (ms: number, tz?: string) => { try { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz || TZ }) } catch { return time(ms) } }
 const mins = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}m` : ''}`)
 
 // "Helsinki (HEL)" → ["Helsinki", "HEL"]
@@ -68,6 +70,9 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
                     <p className="tc-s">Report {rep ? time(rep.ms) : '—'}{rep && rep.source !== 'roster' ? ' (est.)' : ''} · departs {dep !== null ? time(dep) : '—'}</p>
                     {off && (out.off || offLate >= 30) ? (
                       <p className={`tc-live${offLate >= 30 ? ' late' : ''}`}>{out.off ? 'Took off' : 'Now expected'} {time(off)}{offLate >= 30 ? ` · ${mins(offLate)} late` : ''}</p>
+                    ) : null}
+                    {out.on || (out.off && out.eon) ? (
+                      <p className="tc-live">{out.on ? 'Landed' : 'Landing'} {city} {local((out.on ?? out.eon)!, m.tz)} local · {time((out.on ?? out.eon)!)} Doha</p>
                     ) : null}
                   </>
                 ) : (
