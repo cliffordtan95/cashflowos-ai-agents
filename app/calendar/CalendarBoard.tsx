@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task'; title: string; note: string | null; time: string; away: boolean; task: number | null }
+type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task'; title: string; note: string | null; time: string; away: boolean; task: number | null; edit: { title: string; due: string; time: string; both: boolean } | null }
 type Day = { date: string; free: boolean; items: Item[] }
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
@@ -17,6 +17,8 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const what = useRef<HTMLInputElement>(null)
+  // The item being changed, with its new values.
+  const [ed, setEd] = useState<{ id: number; title: string; due: string; time: string; both: boolean } | null>(null)
 
   async function post(path: string, body: object, done?: string) {
     setBusy(true); setMsg(null)
@@ -59,7 +61,27 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
                 <li key={x.id} className={`k-${x.kind}`}>
                   <time className={x.time === 'Overdue' ? 'late' : ''}>{x.time}</time>
                   <div><span>{x.title}</span>{(x.away || x.note) && <small>{[x.away ? 'Local time there' : '', x.note].filter(Boolean).join('. ')}</small>}</div>
-                  {x.task !== null && <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} disabled={busy} onClick={() => post('/api/tasks', { op: 'done', id: x.task, done: true }, 'Done.')}>Done</button>}
+                  {x.task !== null && ed?.id !== x.task && <span className="cal-acts">
+                    <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} disabled={busy} onClick={() => post('/api/tasks', { op: 'done', id: x.task, done: true }, 'Done.')}>Done</button>
+                    {x.edit && <button type="button" className="cal-ic" aria-label={`Edit ${x.title}`} disabled={busy} onClick={() => setEd({ id: x.task!, ...x.edit! })}>✏️</button>}
+                    <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={() => confirm(`Delete “${x.title}”? This can’t be undone.`) && post('/api/tasks', { op: 'remove', id: x.task }, 'Deleted.')}>🗑️</button>
+                  </span>}
+                  {ed && ed.id === x.task && (
+                    <form className="cal-edit" onSubmit={async e => { e.preventDefault(); if (await post('/api/tasks', { op: 'edit', id: ed.id, title: ed.title, due: ed.due, time: ed.time || null, for: ed.both ? 'both' : 'me' }, 'Saved.')) setEd(null) }}>
+                      <input value={ed.title} maxLength={140} aria-label="What" onChange={e => setEd({ ...ed, title: e.target.value })} autoFocus />
+                      <div className="cal-when">
+                        <label>Day<input type="date" required value={ed.due} onChange={e => setEd({ ...ed, due: e.target.value })} /></label>
+                        <label>Time (optional)<input type="time" value={ed.time} onChange={e => setEd({ ...ed, time: e.target.value })} /></label>
+                      </div>
+                      <div className="cal-foot">
+                        <label className="cal-both"><input type="checkbox" checked={ed.both} onChange={e => setEd({ ...ed, both: e.target.checked })} />For both of us</label>
+                        <span className="cal-acts">
+                          <button type="button" className="cal-tick" disabled={busy} onClick={() => setEd(null)}>Cancel</button>
+                          <button className="btn" disabled={busy || !ed.title.trim() || !ed.due}>Save</button>
+                        </span>
+                      </div>
+                    </form>
+                  )}
                 </li>
               ))}
               {!d.items.length && <li className="cal-free"><span>{d.free ? 'Free' : 'Nothing planned'}</span><button type="button" onClick={() => { setDate(d.date); what.current?.focus() }}>Plan something</button></li>}
@@ -121,6 +143,12 @@ const CSS = `
 .cal-day ul{list-style:none;margin:0;padding:0;min-width:0}
 .cal-day li{display:flex;gap:10px;align-items:flex-start;padding:4px 0;color:var(--ink)}
 .cal-day li div{flex:1;min-width:0;overflow-wrap:anywhere}
+.cal-day li{flex-wrap:wrap}
+.cal-acts{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.cal li .cal-ic{min-width:32px;min-height:32px;font-size:15px;font-weight:400}
+.cal-edit{flex:1 0 100%;background:var(--paper,#fff);border-radius:14px;padding:12px;margin:4px 0 6px;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.cal-edit>input{width:100%;box-sizing:border-box}
+.cal-edit .cal-when input{width:100%;box-sizing:border-box;min-width:0}
 .cal-day time{flex:none;width:54px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .cal-day small{display:block;font-size:13px;color:var(--ink-soft)}
 .cal-day .k-stay{color:var(--ink-soft)}

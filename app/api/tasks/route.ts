@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { couple } from '@/lib/couple'
 import { getRecords } from '@/lib/records'
-import { addTask, setTaskDone, moveTask, removeTask, type Who } from '@/lib/tasks'
+import { addTask, editTask, setTaskDone, moveTask, removeTask, type Who } from '@/lib/tasks'
 
 // ✅ Task list writes from the Tasks page. Both logins may use it (proxy.ts lets
 // crew reach /api/tasks; the signed cookie is re-checked here). Crew can never
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
     case 'done': return Response.json(await setTaskDone(b.id, b.done, role))
     case 'move': return Response.json(await moveTask(b.id, b.for, role))
     case 'remove': return Response.json(await removeTask(b.id, role))
+    case 'edit': return Response.json(await editTask(b.id, { title: b.title, due: b.due, time: b.time, for: b.for }, role))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })
   }
 }
