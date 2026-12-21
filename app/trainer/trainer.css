@@ -167,5 +167,6 @@ body:has(.tr-blue) {
 .tr-rest-at { align-items: flex-end; }
 .tr-sleep { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 15px; }
 .tr-sleep .btn { min-height: 40px; }
+.tr-sleep .tr-link { color: inherit; opacity: .85; text-decoration: underline; }
 .tr-rest-at label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
 .tr-rest-at label input { width: 100%; }
