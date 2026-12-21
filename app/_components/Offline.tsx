@@ -15,6 +15,7 @@ export default function Offline() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').then(async () => {
         const reg = await navigator.serviceWorker.ready
+        await reg.update().catch(() => {})
         if (!navigator.onLine) return
         // Refresh the offline copies at most every 10 minutes.
         const last = Number(localStorage.getItem('ginger-saved-at')) || 0

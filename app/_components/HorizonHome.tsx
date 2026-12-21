@@ -466,7 +466,7 @@ const CSS = `
 .hz-call b { font-weight: 600; }
 .hz-shared { background: rgba(255,214,107,.2); border-color: rgba(255,214,107,.4); color: #FFF6DE; }
 .hz-count b { font-family: Georgia, serif; font-weight: 400; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
-.hz-install { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
+.hz-install { position: absolute; bottom: 16px; left: 16px; width: max-content; max-width: calc(50% - 140px); z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
   background: rgba(250,242,232,.96); color: #3E3431; border-radius: 14px; padding: 8px 34px 8px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .hz-install .hz-x { top: 3px; }
 .hz-install { padding-right: 34px !important; }

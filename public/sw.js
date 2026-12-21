@@ -11,6 +11,7 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== PAGES && k !== FILES) await caches.delete(k)
   await self.clients.claim()
+  await warm() // a new version: save fresh offline copies straight away
 })()))
 
 const okPage = r => r && r.ok && r.status === 200 && !r.redirected && (r.headers.get('content-type') || '').includes('text/html')
