@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import MoreSheet, { type MoreTab } from './MoreSheet'
 import Icon from './Icons'
 import { SECTIONS, DEFAULT_BAR } from '@/lib/shortcuts'
@@ -43,6 +43,9 @@ export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: saved
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
   const [bar, setBar] = useState(savedBar)
+  // iPhone home-screen apps can open a new page a little scrolled, which slides the
+  // bar's labels off the bottom: put every new page back at the very top.
+  useEffect(() => { const t = requestAnimationFrame(() => window.scrollTo(0, 0)); return () => cancelAnimationFrame(t) }, [path])
   // A crew login (e.g. a spouse) gets just her five sections.
   if (crew) {
     return (
