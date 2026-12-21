@@ -164,9 +164,10 @@ body:has(.tr-blue) {
 .tr-blue .tr-check input { accent-color: #C4552F; }
 .tr .tr-who { display: inline-block; background: #FFEDE5; color: #8F3A1B; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 4px 12px; margin-bottom: 8px; }
 .tr .tr-gentle { margin: 4px 0 10px; }
-.tr-rest-at { align-items: flex-end; }
+.tr-rest-at { align-items: flex-end; flex-wrap: wrap; } /* Save on its own line under the time boxes */
 .tr-sleep { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 15px; }
 .tr-sleep .btn { min-height: 40px; }
 .tr-sleep .tr-link { color: inherit; opacity: .85; text-decoration: underline; }
-.tr-rest-at label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
-.tr-rest-at label input { width: 100%; }
+.tr-rest-at label { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
+.tr-rest-at label input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
+.tr-rest-at .btn { flex: 1 0 100%; min-height: 40px; }
