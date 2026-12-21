@@ -4,6 +4,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
 import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, type Body } from '@/lib/duty'
 import { backDuty } from '@/lib/trainer-plan'
+import { deliver } from '@/lib/notify'
 
 // 🚐 Pick-up times (and the wide/narrow choice) for flights out of Doha.
 // One write path for the app (Trips page) and Ginger (Telegram), so both sides
@@ -78,7 +79,7 @@ export async function setPickup(id: unknown, clock: unknown, by?: string | null)
   for (const p of people) {
     if (by && p.toLowerCase() === by.toLowerCase()) continue
     const chat = chatOf(p)
-    if (chat) await sendMessage(chat, msg).catch(() => {})
+    if (chat) await deliver(chat, msg, { url: '/trips' })
   }
   const lead = wakeLeadMs(m) / HOUR
   return {
@@ -129,7 +130,7 @@ export async function setWakeBack(id: unknown, clock: unknown, by?: string | nul
   for (const p of people) {
     if (by && p.toLowerCase() === by.toLowerCase()) continue
     const chat = chatOf(p)
-    if (chat) await sendMessage(chat, msg).catch(() => {})
+    if (chat) await deliver(chat, msg, { url: '/trips' })
   }
   return { ok: true, wake, message: wake ? `Wake-up call ${say(w)}, pick-up ${say(w + HOUR)}, ${city} time.` : 'Wake-up call cleared.' }
 }

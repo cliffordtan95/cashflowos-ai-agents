@@ -3,6 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
 import { chats } from '@/lib/pickup'
+import { deliver } from '@/lib/notify'
 
 // ✅ Tasks with three lists (category 'task', meta.for):
 //   'owner'   → only the owner sees it (the default, incl. older tasks)
@@ -66,7 +67,7 @@ export async function notifyTask(t: { title: string; due: string | null; who: Wh
     for (const p of targets) {
       if (!p || p.toLowerCase() === byName.toLowerCase()) continue
       const chat = chatOf(p)
-      if (chat) await sendMessage(chat, `🐺 Woof! ${byName || 'Someone'} added a task to ${list}:\n☑️ <b>${safe}</b>${due}\n<i>See it in Tasks.</i>`).catch(() => {})
+      if (chat) await deliver(chat, `🐺 Woof! ${byName || 'Someone'} added a task to ${list}:\n☑️ <b>${safe}</b>${due}\n<i>See it in Tasks.</i>`, { url: '/tasks' })
     }
   } catch { /* a missed note never blocks the task */ }
 }

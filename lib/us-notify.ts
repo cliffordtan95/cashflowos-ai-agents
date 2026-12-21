@@ -2,6 +2,7 @@ import 'server-only'
 import { supabase } from '@/lib/supabase'
 import { sendMessage } from '@/lib/telegram'
 import { chats } from '@/lib/pickup'
+import { deliver } from '@/lib/notify'
 import { PHOTO_BUCKET } from '@/lib/couple'
 import type { Rec } from '@/lib/records'
 
@@ -41,7 +42,7 @@ export async function notifyPartner(rows: Rec[], by: string, other: string, id: 
       : `📸 <b>${safe(by)} added ${pics} to ${city}</b> ❤️\nSee them in the Ginger app → Us.`
     const first = fresh[0]
     const url = first ? (await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(first, 3600)).data?.signedUrl : null
-    await (url ? sendPhoto(chat, url, text) : sendMessage(chat, text))
+    await deliver(chat, text, { url: '/us', photo: url })
   } catch {
     // a failed alert must never break saving the place
   }

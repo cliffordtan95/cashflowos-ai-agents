@@ -2,6 +2,7 @@ import 'server-only'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
+import { deliver } from '@/lib/notify'
 import { upcomingTogether, fmtHours } from '@/lib/layover-weather'
 import { describe } from '@/lib/weather'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
@@ -300,7 +301,7 @@ Tick it off on the Us page once it's in your bag ✅`,
   for (const a of due) {
     const text = await a.text()
     const photo = a.photo ? await a.photo() : null
-    for (const chat of [...new Set(a.to)]) await (photo ? sendPhoto(chat, photo, text) : sendMessage(chat, text))
+    for (const chat of [...new Set(a.to)]) await deliver(chat, text, { url: '/trips', photo })
     sentLog[a.key] = now
     sent.push(a.key)
   }

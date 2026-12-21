@@ -334,6 +334,7 @@ export default function HorizonHome({
       <div className="hz-glow" />
       <div className="hz-stars" />
       <Link href="/brief" className="hz-brief">☀️ Today&apos;s brief</Link>
+      <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications">🔔</Link>
       <div className="hz-top">
         <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
         {places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
@@ -429,6 +430,7 @@ const CSS = `
   radial-gradient(1px 1px at 55% 24%,#fff6,transparent),radial-gradient(1px 1px at 8% 42%,#fff5,transparent),radial-gradient(1px 1px at 93% 6%,#fff8,transparent); }
 .hz-brief { position: absolute; top: 12px; left: 16px; z-index: 2; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; text-decoration: none;
   background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.28); color: #FBE9DA; backdrop-filter: blur(4px); }
+.hz-bell { left: auto; right: 16px; }
 .hz-brief:hover { background: rgba(244,230,214,.24); }
 .hz-top { position: absolute; top: 16px; right: 20px; display: flex; gap: 12px; font-size: 13px; color: #D8CFC8; }
 .hz-hello { position: absolute; top: 44px; left: 0; right: 0; text-align: center; padding: 0 16px; }
