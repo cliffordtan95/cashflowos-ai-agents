@@ -506,6 +506,8 @@ export function landingCheck(rows: Rec[], person: string, log: Log, now: number)
 function napNow(b: SegSleep, now: number): SegSleep | null {
   const s = b.seg, h = localHour(b.start, s.tz)
   if (b.end - b.start >= 4 * HOUR || b.start >= now - 15 * MIN || h < 6 || h >= 20) return b
+  // Once they said how they feel, the nap was planned from that tap: it stays put.
+  if (s.land?.feel && b.end > now) return b
   if (s.arrived !== null && s.longFlight && b.start - s.start < 3 * HOUR) {
     const cap = atLocal(localDate(s.start, s.tz), 16.5, s.tz), end = Math.min(now + (b.end - b.start), cap)
     return end - now >= HOUR ? { ...b, start: now, end: Math.ceil(end / (15 * MIN)) * 15 * MIN } : null
