@@ -4,7 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { DayPlan, Eat, Effort, LandCheck, Place, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
+import type { DayPlan, Eat, Effort, LandCheck, Place, RestCheck, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
 import type { Report } from '@/lib/trainer-report'
 
@@ -28,6 +28,7 @@ export type Board = {
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
   landing: LandCheck | null
+  rest: RestCheck | null
 }
 type Reply = { ok: boolean; message?: string; [k: string]: any }
 
@@ -90,6 +91,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {error && <div className="banner" role="alert">{error}</div>}
       {fresh && <ReportCard list={board.reports} crew={crew} />}
       <Today board={board} />
+      {board.rest && <RestCard r={board.rest} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
@@ -124,6 +126,36 @@ function Landing({ check: c, busy, send }: { check: LandCheck; busy: boolean; se
       </>}
       {c.doha && <p className="tr-note"><b>Short layover:</b> your night sleep stays near your Doha body clock, so the trip home is easier on your body.</p>}
       {c.why.map(w => <p key={w} className="tr-note">{w}</p>)}
+    </section>
+  )
+}
+
+// -------------------------------------------- crew rest on board
+const hm = (ms: number) => { const m = Math.round(ms / 60_000 / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
+function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const doha = (ms: number) => at(ms, 'Asia/Qatar')
+  const opts: [string, string][] = [['A', 'First rest'], ['B', 'Second rest'], ...(r.sure ? [] : [['none', 'No rest'] as [string, string]])]
+  const mine = r.set === 'A' || r.set === 'B' ? r.win[r.set] : null
+  const name = (x: string) => (x === 'A' ? 'first' : 'second')
+  return (
+    <section className="tr-card tr-land">
+      <h2>Crew rest on {r.flight}</h2>
+      <p className="tr-note" style={{ marginTop: 0 }}>About {hm(r.hours * HOUR)} flying{r.sure ? '' : ', so there is usually a rest'}. Which rest are you?</p>
+      <div className="tr-feel" role="group" aria-label="Your crew rest">
+        {opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={r.set === v} onClick={() => send({ op: 'rest', trip: r.trip, dir: r.dir, set: v })}>{t}</button>)}
+      </div>
+      {mine ? (
+        <p className="tr-note">
+          <b>Your rest: {doha(mine[0])}–{doha(mine[1])} Doha time</b>, {hm(mine[0] - r.dep)} to {hm(mine[1] - r.dep)} after take-off.
+          {r.derived && ` You had the ${name(r.set === 'A' ? 'B' : 'A')} rest on the way out.`}
+          {r.dir === 'out' && ` Coming back you have the ${name(r.set === 'A' ? 'B' : 'A')} rest.`}
+          {' '}Your nap before pick-up and after landing are planned around it.
+        </p>
+      ) : r.set === 'none' ? (
+        <p className="tr-note">No rest on this flight. Your naps stay as planned.</p>
+      ) : (
+        <p className="tr-note">First rest about {doha(r.win.A[0])}–{doha(r.win.A[1])}, second about {doha(r.win.B[0])}–{doha(r.win.B[1])} Doha time. Worked out from the flying time: everyone works the first 3h, 30 minutes together in the middle and the last 2h.</p>
+      )}
     </section>
   )
 }

@@ -152,6 +152,13 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       d.land = land
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
+    case 'rest': { // crew rest on board: first (A), second (B) or none, for one way of one trip
+      const trip = String(b.trip ?? ''), dir = b.dir === 'back' ? 'back' : 'out', set = b.set
+      if (!/^\d{4}-\d{2}-\d{2}/.test(trip) || !['A', 'B', 'none'].includes(set)) return { ok: false, message: 'Please reload the page.' }
+      const key = trip.slice(0, 10), d: DayLog = { ...(t.log[key] ?? {}) }
+      d.rest = { ...(d.rest?.trip === trip ? d.rest : { trip }), [dir]: set }
+      return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
+    }
     case 'tired':
       if (b.on) day.tired = true
       else delete day.tired
