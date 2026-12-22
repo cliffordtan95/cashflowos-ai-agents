@@ -269,16 +269,17 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     case 'rate': { // how a sleep was, and why
       const at = Number(b.at), now = Date.now()
       if (!Number.isFinite(at) || at > now || now - at > 2 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
-      if (!['good', 'ok', 'bad'].includes(b.how)) return { ok: false, message: 'Please choose one.' }
-      const log: Log = { ...t.log }, near = (x: { at: number }) => Math.abs(x.at - at) < 3 * 3_600_000
+      const nap = !!b.nap
+      if (!['good', 'ok', 'bad', ...(nap ? ['none'] : [])].includes(b.how)) return { ok: false, message: 'Please choose one.' }
+      const log: Log = { ...t.log }, near = (x: { at: number; nap?: boolean }) => !!x.nap === nap && Math.abs(x.at - at) < 3 * 3_600_000
       let on = now
       for (const [k, d] of Object.entries(log)) if (d.rate?.some(near)) { on = d.rate.find(near)!.on; log[k] = { ...d, rate: d.rate.filter(x => !near(x)) } }
-      const key = localDate(at, 'Asia/Qatar'), why = b.how !== 'good' && ['late', 'early', 'broken', 'short'].includes(b.why) ? b.why : undefined
-      log[key] = { ...(log[key] ?? {}), rate: [...(log[key]?.rate ?? []), { at, on, how: b.how, ...(why ? { why } : {}), night: !!b.night }] }
+      const key = localDate(at, 'Asia/Qatar'), why = b.how !== 'good' && b.how !== 'none' && ['late', 'early', 'broken', 'short'].includes(b.why) ? b.why : undefined
+      log[key] = { ...(log[key] ?? {}), rate: [...(log[key]?.rate ?? []), { at, on, how: b.how, ...(why ? { why } : {}), night: !nap && !!b.night, ...(nap ? { nap } : {}) }] }
       return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
     }
     case 'undo': // "Change it back": forget what Ginger learned about sleep or gym times
-      if (b.what !== 'sleep' && b.what !== 'gym') return { ok: false, message: 'Please reload the page.' }
+      if (!['sleep', 'gym', 'nap'].includes(b.what)) return { ok: false, message: 'Please reload the page.' }
       day.undo = [...(day.undo ?? []), { what: b.what, on: Date.now() }].slice(-6)
       return put()
     case 'rest': { // crew rest on board: first (A), second (B) or none, for one way of one trip

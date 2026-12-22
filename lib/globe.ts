@@ -1,7 +1,7 @@
 import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
+import { isDohaDateTime, reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
@@ -158,7 +158,9 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     const leave = leave0 === null ? null : o.off ?? Math.max(leave0, o.eoff ?? 0)
     const back = m.return_doh ? b.on ?? b.eon ?? dohaMs(m.return_doh) : null
     const landed = leave !== null ? o.on ?? o.eon ?? leave + dur : range[0]
-    const takeoff = back !== null ? b.off ?? b.eoff ?? back - dur : range[1]
+    // The take-off home: live, else the roster's own time, else guessed back from the landing.
+    const roster = isDohaDateTime(m.depart_back) ? dohaMs(m.depart_back) : null
+    const takeoff = back !== null ? b.off ?? b.eoff ?? roster ?? back - dur : range[1]
     const tz = tzOf.get(code) ?? 'UTC'
     const city = String(m.city ?? code)
     if (leave !== null) {
@@ -174,7 +176,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
       legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: qr(m.flight_back) })
       // A turnaround (no layover) is one duty that started in Doha; only a real layover gets its own sign-on.
       if (leave === null || takeoff - landed > 3 * HOUR)
-        duties.push({ person, signOn: takeoff - OUTSTATION_REPORT, end: back, estimated: true, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH` })
+        duties.push({ person, signOn: (roster ?? (m.return_doh ? dohaMs(m.return_doh) - dur : takeoff)) - OUTSTATION_REPORT, end: back, estimated: true, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH` })
       else if (duties.length && duties[duties.length - 1].person === person) duties[duties.length - 1].end = back
     }
     if (takeoff > landed) stays.push({ person, at, code, city, start: landed, end: takeoff, tz })

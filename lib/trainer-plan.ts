@@ -140,7 +140,7 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
 export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
-export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][]; outs?: Out[]; rate?: Rate[]; wk?: Wk; hurt?: string[]; undo?: { what: 'sleep' | 'gym'; on: number }[]; go?: number; time?: [number, number]; tz?: string; more?: More[] }
+export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][]; outs?: Out[]; rate?: Rate[]; wk?: Wk; hurt?: string[]; undo?: { what: 'sleep' | 'gym' | 'nap'; on: number }[]; go?: number; time?: [number, number]; tz?: string; more?: More[] }
 // time: when they really trained, from and to, in tz. go: they tapped Start and are not done yet.
 // more: workouts on top of the day's own one. Each has its own sets, so they never mix.
 export type More = Pick<DayLog, 'w' | 'done' | 'place' | 'sets' | 'did' | 'effort' | 'hurt' | 'time' | 'tz'> & { id: number }
@@ -155,7 +155,8 @@ export type Log = Record<string, DayLog>
 // hurt: exercises that hurt. undo: "change it back" for something Ginger had learned.
 export type Out = { start: number; end: number; what: string }
 export type SleepWhy = 'late' | 'early' | 'broken' | 'short'
-export type Rate = { at: number; on: number; how: Slept; why?: SleepWhy; night?: boolean }
+// nap: the nap before duty. how 'none' = they did not nap.
+export type Rate = { at: number; on: number; how: Slept | 'none'; nap?: boolean; why?: SleepWhy; night?: boolean }
 export type Wk = { on: number; felt?: Effort | 'ok'; size?: 'long' | 'short' | 'ok'; time?: 'early' | 'late' | 'ok' }
 export type Busy = Out & { cal?: boolean } // cal: from their calendar, not typed in here
 // After a long flight: how they felt on landing (asked = when they said so), how the first night
@@ -440,7 +441,7 @@ function dohaNight(d: string, tz: string) {
   const lag = Math.round(((localHour(atLocal(d, 12, tz), tz) - localHour(atLocal(d, 12, tz), DOHA)) + 36) % 24) - 12
   return atLocal(d, Math.min(26, Math.max(20, 23 + lag)), tz)
 }
-type Night = { bed: number; up: number }
+type Night = { bed: number; up: number; nap?: number } // nap: hours more or less before a flight
 const NIGHT: Night = { bed: 23, up: 7 }
 function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Block[] {
   const out: Block[] = []
@@ -481,10 +482,10 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     // many hours away, so a longer one.
     // Ahead of 12h or more of flying, half an hour more.
     const h = localHour(s.wake, s.tz), long = (s.nextH ?? 0) >= 12 ? 0.5 : 0
-    const more = (s.nextH ?? 0) >= 9 ? (s.restNext === 'B' ? 1 : s.restNext === 'A' ? -1 : 0) : 0
+    const more = (s.nextH ?? 0) >= 9 ? (s.restNext === 'B' ? 1 : s.restNext === 'A' ? -1 : 0) : 0, mine = own.nap ?? 0
     if (h < 8 && h >= 1) add('sleep', s.wake - 7.5 * HOUR, s.wake, 3)
-    else if (h >= 18 || h < 1) add('early', s.wake - (3.5 + long + more) * HOUR, s.wake, 1.5)
-    else if (h >= 14) add('early', s.wake - Math.max(1.5, 2 + long + more) * HOUR, s.wake, 1)
+    else if (h >= 18 || h < 1) add('early', s.wake - Math.max(1.5, 3.5 + long + more + mine) * HOUR, s.wake, 1.5)
+    else if (h >= 14) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
   }
   // Ordinary nights, 23:00–07:00 or their own usual times; earlier before an early standby.
   for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, Math.min(23, own.bed), s.tz) < s.end; d = addDays(d, 1)) {
@@ -517,18 +518,19 @@ type SegSleep = Block & { seg: Seg }
 // answers pointing the same way change one thing by one small step, then the count starts again.
 // "Change it back" (undo) goes back to their own setup. No AI.
 export type LastSleep = { start: number; end: number; tz: string; real: boolean; night: boolean }
-export type Habits = { bedShift: number; longer: number; gymShift: number; size: number; sleepWhy: string; gymWhy: string; timeWhy: string; usual: number | null }
+export type Habits = { bedShift: number; longer: number; gymShift: number; size: number; sleepWhy: string; gymWhy: string; timeWhy: string; usual: number | null; nap: number; napWhy: string }
 // usual: the hour they really start training at home, from the times they put in (the middle of the last
 // five, from three on). It becomes the hour gym time aims for; a "too early" or "too late" moves it on from there.
 export function learnHabits(log: Log, before: string): Habits {
-  const h: Habits = { bedShift: 0, longer: 0, gymShift: 0, size: 0, sleepWhy: '', gymWhy: '', timeWhy: '', usual: null }
+  const h: Habits = { bedShift: 0, longer: 0, gymShift: 0, size: 0, sleepWhy: '', gymWhy: '', timeWhy: '', usual: null, nap: 0, napWhy: '' }
   let starts: number[] = []
-  let nights: (SleepWhy | '')[] = [], sizes: string[] = [], times: string[] = []
+  let nights: (SleepWhy | '')[] = [], naps: string[] = [], sizes: string[] = [], times: string[] = []
   const all = Object.entries(log).filter(([d]) => d < before).flatMap(([, d]) => [
     ...(d.rate ?? []).filter(r => r.night).map(r => ({ on: r.on, go: () => sleep(r.how === 'good' ? '' : r.why ?? '') })),
+    ...(d.rate ?? []).filter(r => r.nap && r.how !== 'none').map(r => ({ on: r.on, go: () => nap(r.how === 'good' ? '' : r.why ?? '') })),
     ...(d.wk ? [{ on: d.wk.on, go: () => { size(d.wk!.size); time(d.wk!.time) } }] : []),
     ...(d.done && d.time && d.w !== 'R' && (d.tz ?? DOHA) === DOHA ? [{ on: d.time[1], go: () => start(localHour(d.time![0], DOHA)) }] : []),
-    ...(d.undo ?? []).map(u => ({ on: u.on, go: () => { if (u.what === 'sleep') { h.bedShift = h.longer = 0; h.sleepWhy = ''; nights = [] } else { h.gymShift = h.size = 0; h.gymWhy = h.timeWhy = ''; h.usual = null; sizes = []; times = []; starts = [] } } })),
+    ...(d.undo ?? []).map(u => ({ on: u.on, go: () => { if (u.what === 'nap') { h.nap = 0; h.napWhy = ''; naps = [] } else if (u.what === 'sleep') { h.bedShift = h.longer = 0; h.sleepWhy = ''; nights = [] } else { h.gymShift = h.size = 0; h.gymWhy = h.timeWhy = ''; h.usual = null; sizes = []; times = []; starts = [] } } })),
   ]).sort((a, b) => a.on - b.on)
   const two = (list: string[], v: string) => list.slice(-3).filter(x => x === v).length >= 2
   function sleep(why: SleepWhy | '') {
@@ -536,6 +538,12 @@ export function learnHabits(log: Log, before: string): Habits {
     if (two(nights, 'late') && h.bedShift < 1.5) { h.bedShift += 0.5; h.sleepWhy = 'You couldn’t fall asleep on two nights, so your bedtime moved 30 minutes later.'; nights = [] }
     else if (two(nights, 'early') && h.bedShift > -1.5) { h.bedShift -= 0.5; h.sleepWhy = 'You woke too early on two nights, so your bedtime moved 30 minutes earlier.'; nights = [] }
     else if (two(nights, 'short') && h.longer < 1) { h.longer += 0.5; h.sleepWhy = 'Two nights felt too short, so your nights are 30 minutes longer.'; nights = [] }
+  }
+  // The nap before duty always ends at the wake-up call, so only its start can move.
+  function nap(why: SleepWhy | '') {
+    naps.push(why === 'late' || why === 'early' ? 'less' : why)
+    if (two(naps, 'less') && h.nap > -1) { h.nap -= 0.5; h.napWhy = h.nap ? 'You could not sleep through two naps before duty, so they start 30 minutes later.' : 'You could not sleep through two naps before duty, so they are back to the normal length.'; naps = [] }
+    else if (two(naps, 'short') && h.nap < 1) { h.nap += 0.5; h.napWhy = h.nap ? 'Two naps before duty felt too short, so they start 30 minutes earlier.' : 'Two naps before duty felt too short, so they are back to the normal length.'; naps = [] }
   }
   function size(v?: string) {
     if (!v) return
@@ -562,7 +570,7 @@ export function learnHabits(log: Log, before: string): Habits {
 export const gymBase = (p: Profile) => (p.gymAt ? { morning: 8.5, midday: 13, evening: 18 }[p.gymAt] : 10.5)
 export function ownNight(p: Profile, h: Habits): Night {
   const bed = Math.min(29, Math.max(19, (p.bed ?? NIGHT.bed) + h.bedShift - h.longer / 2))
-  return { bed, up: Math.min(13, Math.max(3, (p.up ?? NIGHT.up) + h.bedShift + h.longer / 2)) }
+  return { bed, nap: h.nap, up: Math.min(13, Math.max(3, (p.up ?? NIGHT.up) + h.bedShift + h.longer / 2)) }
 }
 
 // ------------------------------------------------ learning how they sleep
@@ -786,7 +794,7 @@ const landedOn = (s: Seg, date: string) => {
 // partner: the other person's name. On days you are both home in Doha and both
 // rosters leave room, the gym time is one that suits both. It uses their ROSTER
 // only (which you both see anyway), never their private Trainer details.
-export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null, after?: string, calendar: Busy[] = []): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null; last: LastSleep | null; cups: FlightCups | null } {
+export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null, after?: string, calendar: Busy[] = []): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null; last: LastSleep | null; nap: LastSleep | null; cups: FlightCups | null } {
   const from = now - 3 * DAY, to = now + (days + 2) * DAY
   const segs = tagged(segments(rows, person, from, to), log)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
@@ -917,10 +925,21 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null, outs: busy.filter(x => x.end > d0 && x.start < d1) })
   }
   // The long sleep that just ended, to ask how it was.
-  const slept = sleeps.filter(b => b.end <= now && now - b.end < 14 * HOUR && b.end - b.start >= 3 * HOUR).pop()
+  // The nap before an afternoon, evening or night pick-up is asked about on its own.
+  const preDuty = (b: SegSleep) => {
+    const s = b.seg
+    if (b.kind === 'early') return true
+    if (!b.real || s.wake === null || s.leave === null) return false
+    const w = localHour(s.wake, s.tz)
+    return (w >= 14 || w < 1) && s.leave - b.end < 5 * HOUR && b.start > s.wake - 8 * HOUR && b.end - b.start < 6 * HOUR
+  }
+  const awake = !realSleeps(log).some(x => !x[1] && now - x[0] < 20 * HOUR)
+  const napped = sleeps.filter(b => b.end <= now && now - b.end < DAY && preDuty(b)).pop()
+  const slept = sleeps.filter(b => b.end <= now && now - b.end < 14 * HOUR && b.end - b.start >= 3 * HOUR && !preDuty(b)).pop()
   const h = slept ? localHour(slept.start, slept.seg.tz) : 0
-  const last = slept && !realSleeps(log).some(x => !x[1] && now - x[0] < 20 * HOUR) ? { start: slept.start, end: slept.end, tz: slept.seg.tz, real: !!slept.real, night: slept.kind === 'sleep' && (h >= 19 || h < 5) } : null
-  return { today, tz, days: out, rosterEnd, last, cups: flightCups(rows, person, log, segs, sleeps, now) }
+  const nap = napped && awake ? { start: napped.start, end: napped.end, tz: napped.seg.tz, real: !!napped.real, night: false } : null
+  const last = slept && awake ? { start: slept.start, end: slept.end, tz: slept.seg.tz, real: !!slept.real, night: slept.kind === 'sleep' && (h >= 19 || h < 5) } : null
+  return { today, tz, days: out, rosterEnd, last, nap, cups: flightCups(rows, person, log, segs, sleeps, now) }
 }
 
 // 📈 Results: the latest try at every exercise (last 5 weeks) and what it changes.

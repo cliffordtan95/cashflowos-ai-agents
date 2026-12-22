@@ -18,6 +18,7 @@ export type Board = {
   zones: Record<string, string[]> // the time zone they are in, for each hour on a day with a flight
   outs: (Out & { tz: string; clash: string | null })[]; notes: OutNote[]; coach: Coach
   ask: { at: number; night: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
+  askNap: { at: number; end: number; tz: string; real: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
   now: number
   ahead: DayPlan['sleeps']; eats: Eat[]
   day: DayPlan
@@ -231,7 +232,7 @@ const LENGTH: [string, string][] = [['short', 'Too short'], ['ok', 'Good'], ['lo
 const TIME: [string, string][] = [['early', 'Too early'], ['ok', 'Good'], ['late', 'Too late']]
 const WHY: [string, string][] = [['late', 'Couldn’t fall asleep'], ['early', 'Woke too early'], ['broken', 'Kept waking up'], ['short', 'Not long enough']]
 function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
-  const a = board.ask, c = board.coach
+  const a = board.ask, n = board.askNap, c = board.coach
   // The workout to ask about: today's when it is done, else the last one from the two days before.
   const w = board.done && board.session.id !== 'R' ? { ...board.session, date: board.day.date } : board.past[0]
   const say = (b: Record<string, unknown>) => send({ op: 'felt', date: w.date, ...b })
@@ -239,10 +240,11 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
     <div className="tr-feel" role="group" aria-label={label}>{opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={value === v} onClick={() => say({ [k]: value === v ? null : v })}>{t}</button>)}</div>
   )
   const rate = (how: string, why?: string | null) => a && send({ op: 'rate', at: a.at, night: a.night, how, why })
+  const rateNap = (how: string, why?: string | null) => n && send({ op: 'rate', nap: true, at: n.at, how, why })
   return (
     <section className="tr-card tr-coach">
       <h2>Your feedback</h2>
-      <h3>Sleep</h3>
+      {(a || !n) && <h3>Sleep</h3>}
       {a ? <>
         <p className="tr-note">How was your last sleep?</p>
         <div className="tr-feel" role="group" aria-label="How you slept">{SLEPT.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.how === v} onClick={() => rate(v, v === 'good' ? null : a.why)}>{t}</button>)}</div>
@@ -250,7 +252,16 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
           <p className="tr-note">What was wrong?</p>
           <div className="tr-feel tr-why" role="group" aria-label="What was wrong">{WHY.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.why === v} onClick={() => rate(a.how!, a.why === v ? null : v)}>{t}</button>)}</div>
         </>}
-      </> : <p className="tr-note">After your next long sleep, say here how it was.</p>}
+      </> : !n && <p className="tr-note">After your next long sleep, say here how it was.</p>}
+      {n && <>
+        <h3>Nap before duty</h3>
+        <p className="tr-note">How was your nap{n.real ? '' : ' planned for'} {stretch(n.tz, n.at, n.end)}{inDoha(n.tz, n.at, n.end) && ` (${inDoha(n.tz, n.at, n.end)})`}?</p>
+        <div className="tr-feel tr-nap" role="group" aria-label="How your nap was">{[...SLEPT, ...(n.real ? [] : [['none', 'No nap']])].map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={n.how === v} onClick={() => rateNap(v, v === 'good' || v === 'none' ? null : n.why)}>{t}</button>)}</div>
+        {(n.how === 'ok' || n.how === 'bad') && <>
+          <p className="tr-note">What was wrong?</p>
+          <div className="tr-feel tr-why" role="group" aria-label="What was wrong with your nap">{WHY.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={n.why === v} onClick={() => rateNap(n.how!, n.why === v ? null : v)}>{t}</button>)}</div>
+        </>}
+      </>}
       <h3>Workout</h3>
       {w ? <>
         <p className="tr-note">How was {w.name}{w.date === board.day.date ? ' today' : `, ${day(w.date)}`}?</p>

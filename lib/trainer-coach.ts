@@ -6,10 +6,10 @@ const MIN = 60_000, HOUR = 60 * MIN
 const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-export const rateOf = (log: Log, start: number): Rate | null => Object.values(log).flatMap(d => d.rate ?? []).filter(r => Math.abs(r.at - start) < 3 * HOUR).pop() ?? null
+export const rateOf = (log: Log, start: number, nap = false): Rate | null => Object.values(log).flatMap(d => d.rate ?? []).filter(r => !!r.nap === nap && Math.abs(r.at - start) < 3 * HOUR).pop() ?? null
 
-export type Coach = { sleep: string[]; gym: string[]; learnt: { what: 'sleep' | 'gym'; text: string }[]; easy: boolean }
-export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null, results: Review, now: number): Coach {
+export type Coach = { sleep: string[]; gym: string[]; learnt: { what: 'sleep' | 'gym' | 'nap'; text: string }[]; easy: boolean }
+export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null, results: Review, now: number, nap: LastSleep | null = null): Coach {
   const sleep: string[] = [], gym: string[] = [], h = learnHabits(log, '9999')
   const rate = last ? rateOf(log, last.start) : null, len = last?.real ? last.end - last.start : null
 
@@ -20,6 +20,14 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
     : rate.why === 'short' ? 'Not long enough? If it happens again soon, your nights get longer where your roster allows.'
     : rate.why === 'broken' ? 'Broken sleep? A cool, dark room, earplugs and no coffee after your cut-off time help most. If it goes on for weeks, or you snore heavily, talk to a doctor.'
     : 'Thanks, noted. Pick a reason below and Ginger can change your sleep times to suit you.')
+  const napped = nap ? rateOf(log, nap.start, true) : null
+  if (nap && napped) sleep.push(napped.how === 'none' ? 'No nap before duty? On board, take your crew rest as sleep, and go to bed early after landing.'
+    : napped.how === 'good' ? 'Your nap before duty went well, so it stays as it is.'
+    : napped.why === 'late' ? 'Couldn’t fall asleep for your nap? Lying down in a dark room still helps. If it happens again, your naps before duty start later.'
+    : napped.why === 'early' ? 'Woke early from your nap? If it happens again, your naps before duty get a little shorter.'
+    : napped.why === 'short' ? 'Nap not long enough? If it happens again, your naps before duty start earlier.'
+    : napped.why === 'broken' ? 'Broken nap? Try earplugs, an eye mask and your phone on silent with only the alarm on.'
+    : 'Thanks, noted. Pick what was wrong with your nap and Ginger can change the next ones.')
   const week = realSleeps(log).filter(([a, b]) => b && b - a >= 3 * HOUR && a > now - 7 * 24 * HOUR)
   if (week.length >= 3) {
     const avg = week.reduce((s, [a, b]) => s + b - a, 0) / week.length
@@ -50,6 +58,7 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
   const easy = poor && !log[day.date]?.done && !log[day.date]?.tired && day.gym !== null
   const learnt: Coach['learnt'] = []
   if (h.sleepWhy) learnt.push({ what: 'sleep', text: h.sleepWhy })
+  if (h.napWhy) learnt.push({ what: 'nap', text: h.napWhy })
   const usual = h.usual !== null && Math.abs(h.usual - gymBase(p)) >= 1 ? `At home you usually start training around ${String(Math.floor(h.usual)).padStart(2, '0')}:${String(Math.round((h.usual % 1) * 60)).padStart(2, '0')}, so your gym time aims for that where your day allows.` : ''
   const why = [h.gymWhy, usual, h.timeWhy].filter(Boolean).join(' ')
   if (why) learnt.push({ what: 'gym', text: why })

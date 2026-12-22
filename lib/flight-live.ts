@@ -75,7 +75,7 @@ export async function refreshLive(rows: Rec[], now = Date.now()): Promise<number
       if (!flight || !time) continue
       const num = String(flight).replace(/^QR/i, '').trim()
       if (!/^\d{1,4}[A-Z]?$/i.test(num)) continue
-      const depS = dir === 'out' ? dohaMs(time) : dohaMs(time) - dur
+      const depS = dir === 'out' ? dohaMs(time) : typeof m.depart_back === 'string' ? dohaMs(m.depart_back) : dohaMs(time) - dur
       const landS = dir === 'out' ? depS + dur : dohaMs(time)
       const L: LiveLeg = { ...(live[dir] ?? {}) }
       if (L.on || (L.miss ?? 0) >= 3) continue // landed, or FlightAware doesn't know this flight

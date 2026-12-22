@@ -60,7 +60,7 @@ export default async function Trainer() {
     // When nothing is left to sleep today: the next sleeps of the coming days.
     const ahead = s.days.slice(1).flatMap(x => x.sleeps).filter((b, i, all) => b.start > now && all.findIndex(y => y.start === b.start) === i && !d.sleeps.some(y => y.start === b.start)).sort((a, b) => a.start - b.start).slice(0, 3)
     const results = review(p, log, d.date, adj), landing = me ? landingCheck(rows, me, log, now) : null
-    const rate = s.last ? rateOf(log, s.last.start) : null
+    const rate = s.last ? rateOf(log, s.last.start) : null, napRate = s.nap ? rateOf(log, s.nap.start, true) : null
     // Going out while on duty: the same warning as on the Calendar page.
     const duties = me ? dutyItems(rows, me, now - 86_400_000, now + 16 * 86_400_000) : []
     const outs = outsOf(log).filter(x => x.end > now).map(x => ({ ...x, tz: where(x.start).tz, clash: dutyClash(x, duties) }))
@@ -69,8 +69,9 @@ export default async function Trainer() {
     const library = sessionRows(p, 'M', day.done ? day.place ?? place : place, bare, d.date, mine!.start, libraryOf(p, day.done ? day.place ?? place : place, log))
     board = {
       library,
-      zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now),
+      zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now, s.nap),
       ask: s.last && landing?.ask !== 'slept' ? { at: s.last.start, night: s.last.night, how: rate?.how ?? null, why: rate?.why ?? null } : null,
+      askNap: s.nap ? { at: s.nap.start, end: s.nap.end, tz: s.nap.tz, real: s.nap.real, how: napRate?.how ?? null, why: napRate?.why ?? null } : null,
       now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p, adj),
