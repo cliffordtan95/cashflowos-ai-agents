@@ -598,12 +598,16 @@ function napNow(b: SegSleep, now: number): SegSleep | null {
 }
 // The earliest and latest good START for an hour of gym in one stay on one day:
 // 2h after waking, well before the next sleep and the pick-up. null = no room.
-function gymWindow(seg: Seg, sleeps: SegSleep[], date: string): [number, number] | null {
+// slept: a daytime sleep they logged counts as waking up again, so the gym comes after it
+// (2 hours after, or 1 hour after a short nap) instead of being planned before it.
+function gymWindow(seg: Seg, sleeps: SegSleep[], date: string, slept = false): [number, number] | null {
   const d0 = atLocal(date, 0, seg.tz)
-  const asleep = sleeps.filter(b => b.seg === seg)
+  const own = sleeps.filter(b => b.seg === seg)
+  const day = slept ? own.filter(b => b.real && b.start >= d0 + 7 * HOUR && b.start < d0 + 18 * HOUR && b.end > d0 + 14 * HOUR) : []
+  const asleep = own.filter(b => !day.includes(b)), ready = Math.max(...day.map(b => b.end + (b.end - b.start < 2 * HOUR ? 1 : 2) * HOUR), -Infinity)
   const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
   const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
-  const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
+  const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, ready, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
   const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
   return hi >= lo ? [lo, hi] : null
 }
@@ -725,7 +729,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
 
     let gym: number | null = null, together = false
     if (inDay) {
-      const w = gymWindow(seg, sleeps, date)
+      const w = gymWindow(seg, sleeps, date, !log[date]?.done)
       const late = i === 0 && !log[date]?.done ? now + 30 * MIN : 0
       if (w) gym = freeSlot(w, slotIn(w, d0, late, like), late, busy)
       const both = seg.home ? shared.get(date) : undefined
