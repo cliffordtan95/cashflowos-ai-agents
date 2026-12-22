@@ -3,6 +3,7 @@ import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
 import { isDohaDateTime, reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
+import { backDuty } from '@/lib/trainer-plan'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
 // the saved rosters: flight legs (with estimated airborne times), layover stays,
@@ -112,8 +113,8 @@ async function stationTz(lat: number, lon: number): Promise<string> {
   return off === 0 ? 'UTC' : `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` // Etc/ signs are reversed
 }
 
-// Outstation sign-on isn't on the roster; crews usually report ~1h15 before departure.
-const OUTSTATION_REPORT = 1.25 * HOUR
+// A flight home from a layover has no report time of its own: the hotel pick-up is the report time.
+// Wake-up call 3h before departure (or the one keyed in), pick-up 1h after it. See backDuty.
 const qr = (f: unknown) => (f ? `QR${String(f).replace(/^QR/i, '')}` : null)
 
 export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Promise<GlobeData> {
@@ -175,9 +176,10 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     if (back !== null) {
       legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: qr(m.flight_back) })
       // A turnaround (no layover) is one duty that started in Doha; only a real layover gets its own sign-on.
-      if (leave === null || takeoff - landed > 3 * HOUR)
-        duties.push({ person, signOn: (roster ?? (m.return_doh ? dohaMs(m.return_doh) - dur : takeoff)) - OUTSTATION_REPORT, end: back, estimated: true, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH` })
-      else if (duties.length && duties[duties.length - 1].person === person) duties[duties.length - 1].end = back
+      const bd = backDuty(m)
+      if (leave === null || takeoff - landed > 3 * HOUR) {
+        if (bd) duties.push({ person, signOn: bd.pickup, end: back, estimated: !bd.keyed, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH`, pickup: bd.pickup, wake: bd.wake })
+      } else if (duties.length && duties[duties.length - 1].person === person) duties[duties.length - 1].end = back
     }
     if (takeoff > landed) stays.push({ person, at, code, city, start: landed, end: takeoff, tz })
   }

@@ -284,7 +284,7 @@ export default function HorizonHome({
     // A standby that comes before the next flight is the next duty.
     const sbNext = data.standby.filter(s => s.person === p.name && s.date > dohaDate(now) && (!next || s.date < dohaDate(next.signOn))).sort((a, b) => a.date.localeCompare(b.date))[0]
     const sbDay = sbNext && new Date(`${sbNext.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-    const duty = current ? 'on duty now' : sb ? `standby today (${sb.code}${sb.start ? `, report ${sb.start}` : ''})` : sbNext ? `standby ${sbDay}${sbNext.start ? `, report ${sbNext.start}` : ''}` : next ? `reports ${next.estimated ? 'about ' : ''}${clock(next.signOn, next.tz)}${next.tz === 'Asia/Qatar' ? '' : ` ${next.where} time`}, in ${countdown(next.signOn - now)}` : 'no duties saved'
+    const duty = current ? 'on duty now' : sb ? `standby today (${sb.code}${sb.start ? `, report ${sb.start}` : ''})` : sbNext ? `standby ${sbDay}${sbNext.start ? `, report ${sbNext.start}` : ''}` : next && next.where !== 'Doha' ? `${next.wake && next.wake > now ? `wake-up call ${next.estimated ? 'about ' : ''}${clock(next.wake, next.tz)}, ` : ''}pick-up ${next.estimated ? 'about ' : ''}${next.wake && next.wake > now ? clock(next.signOn, next.tz).split(' ')[1] : clock(next.signOn, next.tz)} ${next.where} time, in ${countdown(next.signOn - now)}` : next ? `reports ${next.estimated ? 'about ' : ''}${clock(next.signOn, next.tz)}, in ${countdown(next.signOn - now)}` : 'no duties saved'
     return { key: p.name, color, first, where, duty }
   })
   const tg = data.together.find(w => w.end > now)

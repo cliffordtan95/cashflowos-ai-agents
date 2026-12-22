@@ -410,10 +410,10 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
     if (current) duty = `🧑‍✈️ On duty now · ${current.flight ?? ''} ${current.route}`.replace('  ', ' ')
     else if (next)
       duty =
-        `⏱️ Duty in ${countdown(next.signOn - now)} · report ${clock(next.signOn, next.tz)}` +
+        `⏱️ Duty in ${countdown(next.signOn - now)} · ${next.where === 'Doha' ? 'report' : '🚐 pick-up'} ${clock(next.signOn, next.tz)}` +
         `${next.tz === 'Asia/Qatar' ? '' : ` ${next.where}`}${next.estimated ? ' (est.)' : ''} · ${next.flight ?? ''} ${next.route.replace(' → ', '→')}` +
-        (next.pickup ? ` · 🚐 pick-up ${clock(next.pickup, 'Asia/Qatar')}` : '') +
-        (next.wake && next.wake > now ? ` · ⏰ wake ${clock(next.wake, 'Asia/Qatar')}` : '')
+        (next.pickup && next.where === 'Doha' ? ` · 🚐 pick-up ${clock(next.pickup, 'Asia/Qatar')}` : '') +
+        (next.wake && next.wake > now ? ` · ⏰ wake ${clock(next.wake, next.tz)}` : '')
     else duty = '⏱️ No more duties on the saved roster'
     if (sbToday) duty = `🟡 On standby today (${sbToday.code}${sbToday.start ? `, report ${sbToday.start}` : ''}) · ` + duty
     else if (sbNext) duty += ` · 🟡 standby ${sbNext.date.slice(8)}/${sbNext.date.slice(5, 7)} first`
