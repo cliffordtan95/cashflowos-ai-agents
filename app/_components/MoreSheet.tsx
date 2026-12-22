@@ -2,18 +2,18 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { BAR_SIZE } from '@/lib/shortcuts'
 
 // The slide-up "More" sheet for phones. Holds the tabs that don't fit on the
 // bottom bar, so every section stays reachable on a phone, plus "Edit
-// shortcuts", where the owner picks the three that sit on the bar.
+// shortcuts", where each login picks the ones that sit on its own bar.
 // Closes on a backdrop tap, on a link tap, or via the Close button.
 export type MoreTab = { href: string; label: string; short?: string; ico: React.ReactNode }
 
-export default function MoreSheet({ tabs, all, bar, onSaved, onClose }: {
+export default function MoreSheet({ tabs, all, bar, size, onSaved, onClose }: {
   tabs: MoreTab[]
   all: MoreTab[]
   bar: string[]
+  size: number
   onSaved: (bar: string[]) => void
   onClose: () => void
 }) {
@@ -25,7 +25,7 @@ export default function MoreSheet({ tabs, all, bar, onSaved, onClose }: {
   const toggle = (href: string) => {
     if (!pick) return
     if (pick.includes(href)) { setMsg(''); setPick(pick.filter(h => h !== href)) }
-    else if (pick.length >= BAR_SIZE) setMsg('Your bar is full. Tap one of the numbered ones to take it out first.')
+    else if (pick.length >= size) setMsg('Your bar is full. Tap one of the numbered ones to take it out first.')
     else { setMsg(''); setPick([...pick, href]) }
   }
   const save = async () => {
@@ -39,7 +39,7 @@ export default function MoreSheet({ tabs, all, bar, onSaved, onClose }: {
     } catch { setMsg('Could not save. Check your connection and try again.') }
     setBusy(false)
   }
-  const left = pick ? BAR_SIZE - pick.length : 0
+  const left = pick ? size - pick.length : 0
 
   return (
     <div className="ms-backdrop" onClick={onClose} role="presentation">

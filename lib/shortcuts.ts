@@ -15,11 +15,20 @@ export const SECTIONS = [
   { href: '/vault', label: 'Vault', ico: 'vault' },
 ] as { href: string; label: string; short?: string; ico: string }[]
 
+// The crew login's sections: no money pages. She keeps four on the bar, as before.
+export const CREW_SECTIONS = [
+  ...SECTIONS.filter(s => ['/brief', '/us', '/calendar', '/tasks', '/trips', '/trainer'].includes(s.href)),
+  { href: '/notifications', label: 'Settings', ico: 'settings' },
+] as typeof SECTIONS
+
 export const BAR_SIZE = 3
+export const CREW_BAR_SIZE = 4
+export const CREW_BAR = ['/us', '/trips', '/tasks', '/trainer']
 export const DEFAULT_BAR = ['/cash-in', '/cash-out', '/trainer']
 
-// A saved or sent choice is only used if it is exactly three different, known sections.
-export function readBar(v: unknown): string[] | null {
-  if (!Array.isArray(v) || v.length !== BAR_SIZE || new Set(v).size !== BAR_SIZE) return null
-  return v.every(h => SECTIONS.some(s => s.href === h)) ? (v as string[]) : null
+// A saved or sent choice is only used if it is exactly the right number of different, known sections.
+export function readBar(v: unknown, crew = false): string[] | null {
+  const size = crew ? CREW_BAR_SIZE : BAR_SIZE
+  if (!Array.isArray(v) || v.length !== size || new Set(v).size !== size) return null
+  return v.every(h => (crew ? CREW_SECTIONS : SECTIONS).some(s => s.href === h)) ? (v as string[]) : null
 }

@@ -1,12 +1,13 @@
 import { getRole } from '@/lib/role'
 import { saveBar } from '@/lib/settings'
 
-// 📌 Saves the owner's three bottom-bar shortcuts. Owner only (proxy.ts also
-// keeps crew out; the signed cookie is re-checked here).
+// 📌 Saves the bottom-bar shortcuts of whoever is logged in. Each login only ever
+// changes its own bar (the signed cookie is re-checked here).
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: Request) {
-  if ((await getRole()) !== 'owner') return Response.json({ ok: false, message: 'Not allowed.' }, { status: 403 })
+  const role = await getRole()
+  if (role !== 'owner' && role !== 'crew') return Response.json({ ok: false, message: 'Not allowed.' }, { status: 403 })
   const b = await req.json().catch(() => ({}))
-  return Response.json(await saveBar(b?.bar))
+  return Response.json(await saveBar(b?.bar, role === 'crew'))
 }

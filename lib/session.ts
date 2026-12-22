@@ -21,7 +21,8 @@ export const crewMayOpen = (path: string) =>
   path === '/trainer' || path === '/api/trainer' || // her own trainer page only (lib/trainer.ts)
   path === '/api/roster' || // her own roster upload, filed under her name
   path === '/notifications' || path === '/api/push' || // her own phone notifications
-  path === '/api/passkey' // her own Face ID
+  path === '/api/passkey' || // her own Face ID
+  path === '/api/shortcuts' // her own bottom bar
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()

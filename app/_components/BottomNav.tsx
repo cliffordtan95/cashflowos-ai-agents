@@ -4,10 +4,10 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import MoreSheet, { type MoreTab } from './MoreSheet'
 import Icon from './Icons'
-import { SECTIONS, DEFAULT_BAR } from '@/lib/shortcuts'
+import { SECTIONS, CREW_SECTIONS, DEFAULT_BAR, BAR_SIZE, CREW_BAR_SIZE } from '@/lib/shortcuts'
 
-// 👉 The phone bottom bar (shown ≤768px): Home, three shortcuts the owner picks,
-//    and a "More" button that opens the slide-up sheet with everything else.
+// 👉 The phone bottom bar (shown ≤768px): Home, the shortcuts each login
+//    picks (three for the owner, four for crew), and a "More" button that opens the slide-up sheet with everything else.
 //    The sections live in lib/shortcuts.ts. Icons are line icons from Icons.tsx.
 
 // Tasks icon with a status dot: yellow = something open, green = all done.
@@ -46,19 +46,7 @@ export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: saved
   // iPhone home-screen apps can open a new page a little scrolled, which slides the
   // bar's labels off the bottom: put every new page back at the very top.
   useEffect(() => { const t = requestAnimationFrame(() => window.scrollTo(0, 0)); return () => cancelAnimationFrame(t) }, [path])
-  // A crew login (e.g. a spouse) gets just her five sections.
-  if (crew) {
-    return (
-      <nav className="bottomnav">
-        <Tab href="/" label="Home" ico={<Icon name="home" />} active={path === '/'} />
-        <Tab href="/us" label="Us" ico={<Icon name="us" />} active={path.startsWith('/us')} />
-        <Tab href="/trips" label="Trips" ico={<Icon name="trips" />} active={path.startsWith('/trips')} />
-        <Tab href="/tasks" label="Tasks" ico={<TasksIcon open={openTasks} />} active={path === '/tasks'} />
-        <Tab href="/trainer" label="Trainer" ico={<Icon name="trainer" />} active={path === '/trainer'} />
-      </nav>
-    )
-  }
-  const tabs: MoreTab[] = SECTIONS.map(t => ({
+  const tabs: MoreTab[] = (crew ? CREW_SECTIONS : SECTIONS).map(t => ({
     ...t,
     ico: t.href === '/tasks' ? <TasksIcon open={openTasks} /> : t.href === '/approvals' ? <ApprovalsIcon pending={pending} /> : <Icon name={t.ico} />,
   }))
@@ -91,7 +79,7 @@ export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: saved
           More
         </button>
       </nav>
-      {moreOpen && <MoreSheet tabs={more} all={tabs} bar={bar} onSaved={setBar} onClose={() => setMoreOpen(false)} />}
+      {moreOpen && <MoreSheet tabs={more} all={tabs} bar={bar} size={crew ? CREW_BAR_SIZE : BAR_SIZE} onSaved={setBar} onClose={() => setMoreOpen(false)} />}
     </>
   )
 }

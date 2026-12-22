@@ -28,7 +28,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // A crew login (e.g. a spouse) sees the Trips page only: no money, no counts.
   const crew = (await getRole()) === 'crew'
-  const [pending, openTasks, bar] = await Promise.all([crew ? 0 : getPendingCount(), openTaskCount(crew ? 'crew' : 'owner'), crew ? undefined : getBar()])
+  const [pending, openTasks, bar] = await Promise.all([crew ? 0 : getPendingCount(), openTaskCount(crew ? 'crew' : 'owner'), getBar(crew)])
   return (
     <html lang="en" suppressHydrationWarning>
       <body>

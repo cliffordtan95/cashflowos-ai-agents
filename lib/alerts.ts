@@ -11,6 +11,7 @@ import { globeData } from '@/lib/globe'
 import { refreshLive } from '@/lib/flight-live'
 import { liveOf, withLiveLandings } from '@/lib/live-times'
 import { reportsReady } from '@/lib/trainer-ready'
+import { morningFor } from '@/lib/morning'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 
 // 🔔 Trip alerts to Telegram. Pure roster maths + free Open-Meteo weather, NO AI,
@@ -25,6 +26,7 @@ import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
 //   🛬🛬 "You're both in London 3 Jan"   → to both, as soon as the rosters show it
 //   🛍️ "Tomorrow in Tokyo: matcha KitKats" → to whoever has that layover, the day before
 //   🏅 "Your report card is ready"      → to each about their own, last day of the month
+//   ☀️ Her own morning message            → to the crew login only (lib/morning.ts)
 //   📸 "On this day" photo               → to both, 08:00 Doha, from the travel map
 // Night-time (00:00–07:00 Doha) landing / together alerts wait until 07:00.
 
@@ -63,7 +65,7 @@ async function weatherNow(lat: number, lon: number): Promise<string> {
 }
 
 // until = the alert may still go out up to this time (default: 3h after it's due).
-type Alert = { key: string; due: number; until?: number; to: number[]; text: () => Promise<string>; photo?: () => Promise<string | null> }
+type Alert = { key: string; due: number; until?: number; to: number[]; text: () => Promise<string>; photo?: () => Promise<string | null>; url?: string }
 
 const dayLabel = (ms: number, tz: string) =>
   new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
@@ -282,6 +284,10 @@ Tick it off on the Us page once it's in your bag ✅`,
   for (const r of await reportsReady(rows, now))
     alerts.push({ key: r.key, due: r.due, until: r.until, to: [r.role === 'crew' ? partnerId : ownerId].filter(Boolean), text: async () => r.text })
 
+  // ☀️ The crew login's own morning message. A hiccup here never holds up the other alerts.
+  const morning = partnerId ? await morningFor(rows, now).catch(e => { console.error('[CFO] morning message skipped:', e instanceof Error ? e.message : e); return null }) : null
+  if (morning) alerts.push({ ...morning, to: [partnerId], url: '/brief', text: () => morning.text().catch(() => '☀️ <b>Good morning!</b>\nYour day is ready in Ginger.') })
+
   // What's due now and not sent yet.
   const { data } = await supabase.from('bot_memory').select('counters').eq('chat_id', LOG_ID).maybeSingle()
   const sentLog = (data?.counters ?? {}) as Record<string, number>
@@ -301,7 +307,7 @@ Tick it off on the Us page once it's in your bag ✅`,
   for (const a of due) {
     const text = await a.text()
     const photo = a.photo ? await a.photo() : null
-    for (const chat of [...new Set(a.to)]) await deliver(chat, text, { url: '/trips', photo })
+    for (const chat of [...new Set(a.to)]) await deliver(chat, text, { url: a.url ?? '/trips', photo })
     sentLog[a.key] = now
     sent.push(a.key)
   }
