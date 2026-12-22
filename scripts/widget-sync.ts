@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
+import { busyFor } from '@/lib/calendar'
 import { getTrainer, importChatFood } from '@/lib/trainer'
 import { addDays, isStrength, localDate, localHour, schedule, sessionIds, sessionName, sessionRows, targets, type Row } from '@/lib/trainer-plan'
 
@@ -27,7 +28,7 @@ async function main() {
   const rows = await getRecords()
   const people = rosterPeople(rows), me = people.find(x => !x.role)?.person ?? '', other = people.find(x => x.role)?.person
   const now = Date.now()
-  const s = schedule(rows, me, p, log, now, 8, other)
+  const s = schedule(rows, me, p, log, now, 8, other, start?.after, await busyFor('owner', rows, now))
   const ids = sessionIds(p, s.days, log, start)
   const goal = targets(p, t.tune?.adj)
 
@@ -48,7 +49,7 @@ async function main() {
   const weekday = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
   for (const d of s.days.slice(0, 7)) {
     const h = (ms: number, tz = d.tz) => at(d.date, ms, tz)
-    const blocks = d.blocks.filter(b => b.kind !== 'gym').map(b => [b.kind, h(b.start), r2(h(b.start) + (b.end - b.start) / 3_600_000)] as [string, number, number])
+    const blocks = d.blocks.filter(b => b.kind !== 'gym' && b.kind !== 'out').map(b => [b.kind, h(b.start), r2(h(b.start) + (b.end - b.start) / 3_600_000)] as [string, number, number])
     const morning = blocks.filter(b => b[0] === 'sleep' && b[2] <= 14).pop()
     const up = morning?.[2] ?? 7
     // The main sleep from here on (a short nap after landing is shown apart), and the one after it.

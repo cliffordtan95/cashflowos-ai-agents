@@ -32,6 +32,10 @@ export type Profile = {
   home: Place
   away: Place
   careful: boolean // ticked the health box: gentle training, no food numbers
+  // Their own rhythm on a free day, as hours (25 = 01:00). Not set = 23:00 to 07:00, gym mid-morning.
+  bed?: number
+  up?: number
+  gymAt?: 'morning' | 'midday' | 'evening'
 }
 
 export function readProfile(x: any): Profile | string {
@@ -43,7 +47,11 @@ export function readProfile(x: any): Profile | string {
   if (!(height >= 120 && height <= 220)) return 'Height should be in cm, like 165.'
   if (!(weight >= 35 && weight <= 250)) return 'Weight should be in kg, like 60.'
   if (![2, 3, 4, 5, 6].includes(days)) return 'Choose 2 to 6 training days.'
-  return { sex: x.sex, age, height, weight, goal: x.goal === 'lose' || x.goal === 'build' ? x.goal : 'fit', days: days as Profile['days'], home: place(x.home), away: place(x.away), careful: !!x.careful }
+  const hour = (v: unknown) => { const m = /^(\d{2}):(\d{2})$/.exec(String(v ?? '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] + +m[2] / 60 : typeof v === 'number' && Number.isFinite(v) ? v : null }
+  const b0 = hour(x?.bed), up = hour(x?.up), bed = b0 === null ? null : b0 < 12 ? b0 + 24 : b0
+  if (bed !== null && up !== null && !(bed >= 19 && bed <= 29 && up >= 3 && up <= 13 && up + 24 - bed >= 5 && up + 24 - bed <= 11)) return 'Please check your usual sleep times. They should be 5 to 11 hours apart, at night.'
+  const own = { ...(bed !== null && up !== null ? { bed, up } : {}), ...(['morning', 'midday', 'evening'].includes(x?.gymAt) ? { gymAt: x.gymAt as Profile['gymAt'] } : {}) }
+  return { ...own, sex: x.sex, age, height, weight, goal: x.goal === 'lose' || x.goal === 'build' ? x.goal : 'fit', days: days as Profile['days'], home: place(x.home), away: place(x.away), careful: !!x.careful }
 }
 
 // Daily targets: Mifflin-St Jeor x 1.5. A deficit of about 11% only when there is
@@ -122,8 +130,16 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
 export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
-export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][] }
+export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][]; outs?: Out[]; rate?: Rate[]; wk?: Wk; hurt?: string[]; undo?: { what: 'sleep' | 'gym'; on: number }[] }
 export type Log = Record<string, DayLog>
+// outs: times they said they are going out. rate: how a sleep was, and why (at = when it started,
+// on = when they said so, night = an ordinary night). wk: how the whole workout suited them.
+// hurt: exercises that hurt. undo: "change it back" for something Ginger had learned.
+export type Out = { start: number; end: number; what: string }
+export type SleepWhy = 'late' | 'early' | 'broken' | 'short'
+export type Rate = { at: number; on: number; how: Slept; why?: SleepWhy; night?: boolean }
+export type Wk = { on: number; size?: 'long' | 'short' | 'ok'; time?: 'early' | 'late' | 'ok' }
+export type Busy = Out & { cal?: boolean } // cal: from their calendar, not typed in here
 // After a long flight: how they felt on landing (asked = when they said so), how the first night
 // away went, and whether that stay was a short layover kept near Doha time.
 export type Feel = 'drained' | 'okay' | 'fresh'
@@ -224,14 +240,23 @@ export function needsEasier(log: Log, date: string): boolean {
   return last.length === 3 && last.every(d => feelOf(log[d]) === 'hard')
 }
 
-export type Row = { nextFixed: FixedNext | null; name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null; did: string | null }
+// It hurt the last time they did it, up to two weeks ago: leave it out until it feels normal.
+export function hurtLately(log: Log, name: string, date: string): boolean {
+  const d = Object.keys(log).filter(d => d < date && d >= addDays(date, -14) && (log[d].hurt?.includes(name) || log[d].sets?.[name]?.length || log[d].did?.[name])).sort().pop()
+  return !!d && !!log[d].hurt?.includes(name)
+}
+// Workouts felt too long → one set less everywhere. Too short → one more set on the first two.
+const sized = (x: Ex, size: number, i: number): Ex => (!x.sets || !size ? x : size < 0 ? { ...x, sets: Math.max(2, x.sets - 1) } : i < 2 ? { ...x, sets: x.sets + 1 } : x)
+
+export type Row = { hurt: boolean; nextFixed: FixedNext | null; name: string; fixed?: string; sets: number; reps: number; kg: number | null; weighted: boolean; step: number; each: boolean; logged: SetLog[]; last: SetLog[] | null; next: Next | null; effort: Effort | null; did: string | null }
 
 export function sessionRows(p: Profile, id: string, place: Place, log: Log, date: string, start?: Start): Row[] {
   const today = log[date] ?? {}
   const lighter = today.tired || (isStrength(id) && needsEasier(log, date))
   if (today.tired && id === 'W') return [F('Easy walk', '25 min'), F('Hip and back stretch', '5 min')].map(x => row(x))
+  const size = isStrength(id) ? learnHabits(log, date).size : 0
   const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[place]
-  return list.map(x => row(x))
+  return list.map((x, i) => row(sized(x, size, i)))
   function row(x: Ex): Row {
     const logged = today.sets?.[x.name] ?? []
     // Lighter ("slept badly") days never count towards the next step.
@@ -243,8 +268,9 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     const fixed = was ? fixedNext(x, was.did, was.effort)?.text ?? x.fixed : x.fixed
     const did = x.fixed ? today.did?.[x.name] ?? null : null
     return {
+      hurt: hurtLately(log, x.name, date),
       nextFixed: did && !today.tired ? fixedNext(x, did, today.effort?.[x.name]) : null,
-      name: x.name, fixed, sets: lighter && x.sets ? Math.max(2, x.sets - 1) : x.sets,
+      name: x.name, fixed, sets: lighter && x.sets && size >= 0 ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
       logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextFor(x, triesOf(log, x.name, date))) : null,
       effort: today.effort?.[x.name] ?? null, did,
@@ -271,12 +297,13 @@ const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('
 // ---------------------------------------------------------------- schedule
 type Seg = { start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number; land?: Land | null; doha?: boolean; napAdj?: number
   trip?: string; nextTrip?: string; fromTrip?: string; nextH?: number; restNext?: RestSet; restPrev?: RestSet }
-export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym'; start: number; end: number; real?: boolean }
+// hard: this sleep has to end then (a wake-up call, a pick-up or an early standby).
+export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym' | 'out'; start: number; end: number; real?: boolean; hard?: boolean }
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
   sleeps: (Block & { tz: string; city: string })[]; gym: number | null; together: boolean; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
-  blocks: Block[]; standby: string | null
+  blocks: Block[]; standby: string | null; outs: Busy[]
 }
 
 // Great-circle distance from Doha → a rough flight time, when nothing better is known.
@@ -347,14 +374,16 @@ function dohaNight(d: string, tz: string) {
   const lag = Math.round(((localHour(atLocal(d, 12, tz), tz) - localHour(atLocal(d, 12, tz), DOHA)) + 36) % 24) - 12
   return atLocal(d, Math.min(26, Math.max(20, 23 + lag)), tz)
 }
-function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
+type Night = { bed: number; up: number }
+const NIGHT: Night = { bed: 23, up: 7 }
+function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Block[] {
   const out: Block[] = []
   const limit = s.wake ?? s.end
-  const add = (kind: Block['kind'], a: number, b: number, least: number) => {
+  const add = (kind: Block['kind'], a: number, b: number, least: number, hard = false) => {
     for (const x of out) if (a < x.end + HOUR && b > x.start - HOUR) { if (x.start > a) b = Math.min(b, x.start - HOUR); else a = Math.max(a, x.end + HOUR) }
     a = Math.max(a, s.start); b = Math.min(b, limit)
     a = Math.round(a / (15 * MIN)) * 15 * MIN
-    if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b })
+    if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b, ...(hard || b === limit ? { hard: true } : {}) })
   }
   // By the local time at the hotel (or home) after landing:
   // night → sleep first; before 06:00 → sleep 5h; morning to 14:00 after a long flight → a nap before
@@ -391,16 +420,16 @@ function sleepsOf(s: Seg, standby: Map<string, number>): Block[] {
     else if (h >= 18 || h < 1) add('early', s.wake - (3.5 + long + more) * HOUR, s.wake, 1.5)
     else if (h >= 14) add('early', s.wake - Math.max(1.5, 2 + long + more) * HOUR, s.wake, 1)
   }
-  // Ordinary nights, 23:00–07:00; earlier before an early standby.
-  for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, 23, s.tz) < s.end; d = addDays(d, 1)) {
+  // Ordinary nights, 23:00–07:00 or their own usual times; earlier before an early standby.
+  for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, Math.min(23, own.bed), s.tz) < s.end; d = addDays(d, 1)) {
     const sb = s.home ? standby.get(addDays(d, 1)) : undefined
     if (s.doha) { // short layover: 8h starting at Doha 23:00, kept between 20:00 and 02:00 local
       const a = dohaNight(d, s.tz)
       add('sleep', a, a + 8 * HOUR, 3)
       continue
     }
-    const up = Math.min(atLocal(addDays(d, 1), 7, s.tz), sb !== undefined ? sb - HOUR : Infinity)
-    add('sleep', Math.min(atLocal(d, 23, s.tz), up - 7.5 * HOUR), up, 3)
+    const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb !== undefined ? sb - HOUR : Infinity)
+    add('sleep', Math.min(atLocal(d, own.bed, s.tz), up - Math.min(7.5, own.up + 24 - own.bed) * HOUR), up, 3, up < usual)
   }
   return out.sort((a, b) => a.start - b.start)
 }
@@ -416,6 +445,47 @@ function standbyOf(rosters: Rec[]) {
 }
 
 type SegSleep = Block & { seg: Seg }
+
+// ------------------------------------------------ learning what suits them
+// From what they tell Ginger about ordinary nights and whole workouts. Two of the last three
+// answers pointing the same way change one thing by one small step, then the count starts again.
+// "Change it back" (undo) goes back to their own setup. No AI.
+export type LastSleep = { start: number; end: number; tz: string; real: boolean; night: boolean }
+export type Habits = { bedShift: number; longer: number; gymShift: number; size: number; sleepWhy: string; gymWhy: string }
+export function learnHabits(log: Log, before: string): Habits {
+  const h: Habits = { bedShift: 0, longer: 0, gymShift: 0, size: 0, sleepWhy: '', gymWhy: '' }
+  let nights: (SleepWhy | '')[] = [], sizes: string[] = [], times: string[] = []
+  const all = Object.entries(log).filter(([d]) => d < before).flatMap(([, d]) => [
+    ...(d.rate ?? []).filter(r => r.night).map(r => ({ on: r.on, go: () => sleep(r.how === 'good' ? '' : r.why ?? '') })),
+    ...(d.wk ? [{ on: d.wk.on, go: () => { size(d.wk!.size); time(d.wk!.time) } }] : []),
+    ...(d.undo ?? []).map(u => ({ on: u.on, go: () => { if (u.what === 'sleep') { h.bedShift = h.longer = 0; h.sleepWhy = ''; nights = [] } else { h.gymShift = h.size = 0; h.gymWhy = ''; sizes = []; times = [] } } })),
+  ]).sort((a, b) => a.on - b.on)
+  const two = (list: string[], v: string) => list.slice(-3).filter(x => x === v).length >= 2
+  function sleep(why: SleepWhy | '') {
+    nights.push(why)
+    if (two(nights, 'late') && h.bedShift < 1.5) { h.bedShift += 0.5; h.sleepWhy = 'You couldn’t fall asleep on two nights, so your bedtime moved 30 minutes later.'; nights = [] }
+    else if (two(nights, 'early') && h.bedShift > -1.5) { h.bedShift -= 0.5; h.sleepWhy = 'You woke too early on two nights, so your bedtime moved 30 minutes earlier.'; nights = [] }
+    else if (two(nights, 'short') && h.longer < 1) { h.longer += 0.5; h.sleepWhy = 'Two nights felt too short, so your nights are 30 minutes longer.'; nights = [] }
+  }
+  function size(v?: string) {
+    if (!v) return
+    sizes.push(v)
+    if (two(sizes, 'long') && h.size > -1) { h.size--; h.gymWhy = h.size ? 'Two workouts felt too long, so each exercise has one set less.' : 'Two workouts felt too long, so they are back to the normal length.'; sizes = [] }
+    else if (two(sizes, 'short') && h.size < 1) { h.size++; h.gymWhy = h.size ? 'Two workouts felt too short, so the first two exercises have one set more.' : 'Two workouts felt too short, so they are back to the normal length.'; sizes = [] }
+  }
+  function time(v?: string) {
+    if (!v) return
+    times.push(v)
+    if (two(times, 'early') && h.gymShift < 6) { h.gymShift += 1.5; h.gymWhy = 'Two workouts came too early in the day, so gym time moved 1½ hours later where your day allows.'; times = [] }
+    else if (two(times, 'late') && h.gymShift > -6) { h.gymShift -= 1.5; h.gymWhy = 'Two workouts came too late in the day, so gym time moved 1½ hours earlier where your day allows.'; times = [] }
+  }
+  for (const x of all) x.go()
+  return h
+}
+export function ownNight(p: Profile, h: Habits): Night {
+  const bed = Math.min(29, Math.max(19, (p.bed ?? NIGHT.bed) + h.bedShift - h.longer / 2))
+  return { bed, up: Math.min(13, Math.max(3, (p.up ?? NIGHT.up) + h.bedShift + h.longer / 2)) }
+}
 
 // ------------------------------------------------ learning how they sleep
 const SHORT = 48 * HOUR
@@ -536,8 +606,45 @@ function gymWindow(seg: Seg, sleeps: SegSleep[], date: string): [number, number]
 }
 // The slot itself: 10:30 if it fits, else as close as the window allows.
 // late: today's slot has gone by and is not done yet, so move it later if there is room.
-const slotIn = ([lo, hi]: [number, number], d0: number, late: number) =>
-  Math.round(Math.min(hi, Math.max(lo, d0 + 10.5 * HOUR, late > hi ? 0 : late)) / (15 * MIN)) * 15 * MIN
+const slotIn = ([lo, hi]: [number, number], d0: number, late: number, like = 10.5) =>
+  Math.round(Math.min(hi, Math.max(lo, d0 + like * HOUR, late > hi ? 0 : late)) / (15 * MIN)) * 15 * MIN
+
+// The same slot, kept clear of their plans: an hour of gym and half an hour on both sides.
+// The nearest free quarter of an hour in the window, or null when there is none.
+const clashes = (t: number, busy: Busy[]) => busy.some(x => t < x.end + 30 * MIN && t + HOUR > x.start - 30 * MIN)
+function freeSlot(w: [number, number], slot: number, late: number, busy: Busy[]): number | null {
+  if (!clashes(slot, busy)) return slot
+  const step = 15 * MIN, first = Math.ceil(Math.max(w[0], late) / step) * step
+  let best: number | null = null
+  for (let t = first; t <= w[1]; t += step) if (!clashes(t, busy) && (best === null || Math.abs(t - slot) < Math.abs(best - slot))) best = t
+  return best
+}
+// Sleep around their plans. Out late: bed 45 minutes after they are back, and up later if nothing
+// fixes the morning. Something early: up an hour before it, and to bed earlier to make up for it.
+function around(plan: SegSleep[], busy: Busy[], now: number): SegSleep[] {
+  const Q = 15 * MIN, out: SegSleep[] = []
+  for (const b of plan) {
+    const len = b.end - b.start, night = len >= 4 * HOUR
+    let { start, end } = b
+    for (const x of busy) {
+      const back = Math.ceil((x.end + 45 * MIN) / Q) * Q, ready = Math.floor((x.start - (night ? HOUR : 45 * MIN)) / Q) * Q
+      if (back <= start || ready >= end) continue
+      if (x.start <= start + 2 * HOUR) {
+        start = back
+        if (!b.hard) end = Math.max(end, Math.min(start + len, b.end + 3 * HOUR))
+      } else {
+        const lost = end - ready
+        end = ready
+        if (night && start > now) start = Math.max(start - Math.min(2 * HOUR, lost), b.seg.start + 45 * MIN, now)
+      }
+    }
+    const before = out[out.length - 1]
+    if (before && start < before.end + HOUR) start = before.end + HOUR
+    if (end - start >= HOUR) out.push({ ...b, start, end })
+  }
+  return out.map((b, i) => { const n = out[i + 1]; return n && b.end > n.start - HOUR && n.start - HOUR - b.start >= HOUR && !b.hard ? { ...b, end: Math.min(b.end, n.start - HOUR) } : b })
+}
+export const outsOf = (log: Log): Out[] => Object.values(log).flatMap(d => d.outs ?? []).filter(x => x && Number.isFinite(x.start) && x.end > x.start).sort((a, b) => a.start - b.start)
 
 const landedOn = (s: Seg, date: string) => {
   const d0 = atLocal(date, 0, s.tz)
@@ -547,13 +654,15 @@ const landedOn = (s: Seg, date: string) => {
 // partner: the other person's name. On days you are both home in Doha and both
 // rosters leave room, the gym time is one that suits both. It uses their ROSTER
 // only (which you both see anyway), never their private Trainer details.
-export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null, after?: string): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null } {
+export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now: number, days = 7, partner?: string | null, after?: string, calendar: Busy[] = []): { today: string; tz: string; days: DayPlan[]; rosterEnd: string | null; last: LastSleep | null } {
   const from = now - 3 * DAY, to = now + (days + 2) * DAY
   const segs = tagged(segments(rows, person, from, to), log)
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person)
   const rosterEnd = rosters.map(r => String(r.meta.end ?? '')).sort().pop() || null
   const { starts: standby, codes } = standbyOf(rosters)
-  const plan0: SegSleep[] = segs.flatMap(s => sleepsOf(s, standby).map(b => ({ ...b, seg: s })))
+  const habits = learnHabits(log, '9999'), own = ownNight(p, habits), like = (p.gymAt ? { morning: 8.5, midday: 13, evening: 18 }[p.gymAt] : 10.5) + habits.gymShift
+  const busy: Busy[] = [...outsOf(log), ...calendar].filter(x => x.end > from && x.start < to).sort((a, b) => a.start - b.start)
+  const plan0: SegSleep[] = around(segs.flatMap(s => sleepsOf(s, standby, own).map(b => ({ ...b, seg: s }))).sort((a, b) => a.start - b.start), busy, now)
   // The sleeps they really took replace the planned ones they overlap.
   const real: SegSleep[] = realSleeps(log).filter(([a, b]) => (b || now) > from && a < to).flatMap(([a, b]) => {
     const seg = segs.find(s => s.start <= a && s.end > a)
@@ -605,15 +714,19 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const inDay = touching.includes(seg)
     const mine = sleeps.filter(b => b.end > d0 && b.start < d1 + 6 * HOUR)
     // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
-    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 9 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 13 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+      // A night that starts after midnight belongs to the evening before, where it is already shown.
+      .filter(b => !(i > 0 && b.kind === 'sleep' && b.start >= d0 && b.start < d0 + 5 * HOUR && b.start - b.seg.start > 3 * HOUR && out[i - 1]?.sleeps.some(x => x.start === b.start)))
       .flatMap(b => { const x = napNow(b, now); return x ? [x] : [] })
+      .flatMap(b => { const x = b.real || b.end - b.start >= 4 * HOUR ? undefined : busy.find(x => x.start < b.end + 45 * MIN && x.end > b.start); return !x ? [b] : x.start - 45 * MIN - b.start >= HOUR ? [{ ...b, end: x.start - 45 * MIN }] : [] })
 
     let gym: number | null = null, together = false
     if (inDay) {
       const w = gymWindow(seg, sleeps, date)
-      if (w) gym = slotIn(w, d0, i === 0 && !log[date]?.done ? now + 30 * MIN : 0)
+      const late = i === 0 && !log[date]?.done ? now + 30 * MIN : 0
+      if (w) gym = freeSlot(w, slotIn(w, d0, late, like), late, busy)
       const both = seg.home ? shared.get(date) : undefined
-      if (w && both !== undefined && both >= w[0] - 8 * MIN && both <= w[1] + 8 * MIN) { gym = both; together = true }
+      if (w && both !== undefined && both >= w[0] - 8 * MIN && both <= w[1] + 8 * MIN && !clashes(both, busy)) { gym = both; together = true }
       const want = seg.home ? p.home : p.away
       if (gym !== null && want !== 'body' && localHour(gym, z) < 7) { gym = null; together = false }
     }
@@ -663,10 +776,14 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const duty: Block[] = []
     for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
-    const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: gym + HOUR }] : [])].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null })
+    const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: gym + HOUR }] : []), ...busy.filter(x => !x.cal).map(x => ({ kind: 'out' as const, start: x.start, end: x.end }))].map(clip).filter(b => b.end - b.start >= 5 * MIN)
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null, outs: busy.filter(x => x.end > d0 && x.start < d1) })
   }
-  return { today, tz, days: out, rosterEnd }
+  // The long sleep that just ended, to ask how it was.
+  const slept = sleeps.filter(b => b.end <= now && now - b.end < 14 * HOUR && b.end - b.start >= 3 * HOUR).pop()
+  const h = slept ? localHour(slept.start, slept.seg.tz) : 0
+  const last = slept && !realSleeps(log).some(x => !x[1] && now - x[0] < 20 * HOUR) ? { start: slept.start, end: slept.end, tz: slept.seg.tz, real: !!slept.real, night: slept.kind === 'sleep' && (h >= 19 || h < 5) } : null
+  return { today, tz, days: out, rosterEnd, last }
 }
 
 // 📈 Results: the latest try at every exercise (last 5 weeks) and what it changes.
@@ -677,7 +794,8 @@ export function review(p: Profile, log: Log, today: string, adj = 0): Review {
   const dates = Object.keys(log).filter(d => d >= addDays(today, -35) && d <= today && log[d].done && !log[d].tired && log[d].w).sort().reverse()
   for (const date of dates) {
     const day = log[date], id = day.w!
-    const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[day.place ?? p.home]
+    const size = isStrength(id) ? learnHabits(log, date).size : 0
+    const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[day.place ?? p.home].map((x, i) => sized(x, size, i))
     for (const x of list) {
       const key = x.fixed ? `${id}:${x.name}` : x.name
       if (seen.has(key)) continue

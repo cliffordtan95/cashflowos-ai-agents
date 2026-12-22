@@ -6,6 +6,8 @@ import { rosterPeople } from '@/lib/layover-weather'
 import { getSetting, saveSetting } from '@/lib/settings'
 import { whoOf, isDone, type Role } from '@/lib/tasks'
 import { addDays, atLocal, clock, localDate, placeAt } from '@/lib/trainer-plan'
+import { getTrainer } from '@/lib/trainer'
+import { outsOf, type Busy } from '@/lib/trainer-plan'
 import { DOHA, dutyItems, readIcs, writeIcs, type Item } from '@/lib/calendar-plan'
 
 // 📅 Calendar, both ways. No AI and no API credit.
@@ -118,7 +120,10 @@ export async function agenda(role: Role, rows: Rec[], days: number, now = Date.n
       return { ...x, tz: z, date: localDate(x.start, z) }
     }) : [] } } catch { return { name: l.name, ok: false, items: [] as Item[] } }
   }))
-  const all = [...(me ? dutyItems(rows, me.person, from, to) : []), ...phone.flatMap(p => p.items), ...taskItems(rows, role, tzOf).filter(x => !x.done)]
+  // Times they said they are going out (Trainer page). Only ever their own.
+  const outs: Item[] = await getTrainer(key(role)).then(t => outsOf(t?.log ?? {})).catch(() => []).then(l => l.filter(x => x.end > from && x.start < to)
+    .map(x => { const z = where(x.start).tz; return { id: `out-${x.start}`, kind: 'event' as const, title: x.what || 'Going out', tz: z, date: localDate(x.start, z), start: x.start, end: x.end } }))
+  const all = [...(me ? dutyItems(rows, me.person, from, to) : []), ...outs, ...phone.flatMap(p => p.items), ...taskItems(rows, role, tzOf).filter(x => !x.done)]
   // A flight that lands on a later day also shows on that day, so it never looks empty.
   for (const x of [...all]) if (x.lands && localDate(x.end!, x.lands.tz) !== x.date)
     all.push({ id: `${x.id}-lands`, kind: 'duty', title: `🛬 Land in ${x.lands.city}`, date: localDate(x.end!, x.lands.tz), start: x.end, end: x.end, tz: x.lands.tz })
@@ -128,6 +133,17 @@ export async function agenda(role: Role, rows: Rec[], days: number, now = Date.n
     return { date, items, free: !items.length && where(Date.parse(date + 'T09:00:00Z')).home && (!me || date <= me.end) }
   })
   return { today, tz, days: list, links: phone.map(({ name, ok }) => ({ name, ok })), feed: cal.token ?? null }
+}
+
+// What the Trainer has to plan around: timed things from the phone calendar and tasks with a time.
+// Sleep and gym entries are left out, or the plan would move away from itself. Never waits long.
+export async function busyFor(role: Role, rows: Rec[], now = Date.now()): Promise<Busy[]> {
+  const slow = new Promise<null>(r => setTimeout(() => r(null), 3000))
+  const a = await Promise.race([agenda(role, rows, 8, now).catch(() => null), slow])
+  const seen = new Set<string>()
+  return (a?.days ?? []).flatMap(d => d.items).filter(x => (x.kind === 'event' || x.kind === 'task') && !x.id.startsWith('out-') && !x.done && x.start !== undefined && !/\b(sleep|nap|gym|workout|training|flight|standby|layover|QR ?\d{2,4})\b/i.test(x.title))
+    .map(x => ({ start: x.start!, end: Math.max(x.end ?? 0, x.start! + 30 * 60_000), what: x.title, cal: true }))
+    .filter(x => x.end - x.start <= 14 * 3_600_000 && x.end > now - DAY && !seen.has(`${x.start}${x.what}`) && !!seen.add(`${x.start}${x.what}`))
 }
 
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })

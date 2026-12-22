@@ -136,6 +136,11 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       day.sets = sets
       day.did = did
       day.effort = felt
+      const names = all.map(r => r.name), hurt = Array.isArray(b.hurt) ? names.filter(n => b.hurt.includes(n)) : []
+      if (hurt.length) day.hurt = hurt
+      else delete day.hurt
+      const sizes = ['long', 'short', 'ok'], times = ['early', 'late', 'ok']
+      if (sizes.includes(b.size) || times.includes(b.time)) day.wk = { on: day.wk?.on ?? Date.now(), ...(sizes.includes(b.size) ? { size: b.size } : {}), ...(times.includes(b.time) ? { time: b.time } : {}) }
       delete day.feel
       delete day.mins
       day.done = true; day.w = id; day.place = place
@@ -152,6 +157,42 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       d.land = land
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
+    case 'out': { // going out: the plan moves around it at once. Kept under the (Doha) day it starts.
+      const H = 3_600_000, now = Date.now(), log: Log = { ...t.log }
+      if (b.act === 'remove') {
+        for (const [k, d] of Object.entries(log)) if (d.outs?.some(x => x.start === Number(b.start))) log[k] = { ...d, outs: d.outs.filter(x => x.start !== Number(b.start)) }
+        return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+      }
+      let tz = 'Asia/Qatar'; try { if (b.tz) { new Intl.DateTimeFormat('en', { timeZone: String(b.tz) }); tz = String(b.tz) } } catch {}
+      const at = (v: unknown) => { const m = String(v ?? '').match(/^([01]\d|2[0-3]):([0-5]\d)$/); return m ? atLocal(String(b.day), +m[1] + +m[2] / 60, tz) : NaN }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.day)) || Number.isNaN(Date.parse(String(b.day)))) return { ok: false, message: 'Please choose a day.' }
+      const start = at(b.from); let end = at(b.to)
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return { ok: false, message: 'Enter when you leave and when you are back.' }
+      if (end <= start) end += 24 * H // back after midnight
+      if (end - start > 16 * H) return { ok: false, message: 'Going out can be up to 16 hours.' }
+      if (end < now) return { ok: false, message: 'That time has already passed.' }
+      if (start > now + 9 * 24 * H) return { ok: false, message: 'Choose a day in the next week.' }
+      const key = localDate(start, 'Asia/Qatar'), what = String(b.what ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+      const mine = (log[key]?.outs ?? []).filter(x => x.end <= start || x.start >= end) // a new one replaces what it overlaps
+      if (mine.length >= 6) return { ok: false, message: 'That is 6 plans for one day already.' }
+      log[key] = { ...(log[key] ?? {}), outs: [...mine, { start, end, what }] }
+      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+    }
+    case 'rate': { // how a sleep was, and why
+      const at = Number(b.at), now = Date.now()
+      if (!Number.isFinite(at) || at > now || now - at > 2 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
+      if (!['good', 'ok', 'bad'].includes(b.how)) return { ok: false, message: 'Please choose one.' }
+      const log: Log = { ...t.log }, near = (x: { at: number }) => Math.abs(x.at - at) < 3 * 3_600_000
+      let on = now
+      for (const [k, d] of Object.entries(log)) if (d.rate?.some(near)) { on = d.rate.find(near)!.on; log[k] = { ...d, rate: d.rate.filter(x => !near(x)) } }
+      const key = localDate(at, 'Asia/Qatar'), why = b.how !== 'good' && ['late', 'early', 'broken', 'short'].includes(b.why) ? b.why : undefined
+      log[key] = { ...(log[key] ?? {}), rate: [...(log[key]?.rate ?? []), { at, on, how: b.how, ...(why ? { why } : {}), night: !!b.night }] }
+      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+    }
+    case 'undo': // "Change it back": forget what Ginger learned about sleep or gym times
+      if (b.what !== 'sleep' && b.what !== 'gym') return { ok: false, message: 'Please reload the page.' }
+      day.undo = [...(day.undo ?? []), { what: b.what, on: Date.now() }].slice(-6)
+      return put()
     case 'rest': { // crew rest on board: first (A), second (B) or none, for one way of one trip
       const trip = String(b.trip ?? ''), dir = b.dir === 'back' ? 'back' : 'out', set = b.set
       if (!/^\d{4}-\d{2}-\d{2}/.test(trip) || !['A', 'B', 'none'].includes(set)) return { ok: false, message: 'Please reload the page.' }

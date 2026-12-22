@@ -1,5 +1,5 @@
 /* 🏋️ Trainer page. Uses the app's tokens from globals.css. */
-.tr { max-width: 640px; --t-sleep: #7FB2FF; --t-early: #C9A2F5; --t-gym: #FFC857; --t-duty: rgba(255,255,255,.34); }
+.tr { max-width: 640px; --t-sleep: #7FB2FF; --t-early: #C9A2F5; --t-gym: #FFC857; --t-duty: rgba(255,255,255,.34); --t-out: #6FD3B0; }
 .tr h2 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
 .tr p { margin: 0; }
 .tr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
@@ -171,3 +171,47 @@ body:has(.tr-blue) {
 .tr-rest-at label { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
 .tr-rest-at label input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
 .tr-rest-at .btn { flex: 1 0 100%; min-height: 40px; }
+
+/* Going out, feedback and the exercise pictures */
+.tr i.out { background: var(--t-out); }
+.tr-blue { --t-out: #3FA888; }
+.tr-outing { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.tr-outing span { color: var(--ink-soft); min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tr-outing b { display: block; font-size: 15px; color: var(--ink); }
+.tr-moves li { padding: 10px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.tr-moves b, .tr-moves span { display: block; }
+.tr-moves b { color: var(--ink); }
+.tr-rest-at label.full { flex: 1 0 100%; }
+.tr select { width: 100%; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; }
+.tr-coach .tr-feel { margin-top: 8px; }
+.tr-why { flex-wrap: wrap; }
+.tr-why button { flex: 1 1 40%; }
+.tr-review .tr-why button { flex: 0 1 auto; padding: 8px 14px; }
+.tr-review fieldset > .tr-fine { margin-bottom: 6px !important; }
+.tr-says { margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--paper-2); font-size: 14px; line-height: 1.5; }
+.tr-says h3 { font-size: 15px; margin: 0; }
+.tr-says p { margin-top: 8px; }
+.tr-says p > b { display: block; font-size: 13px; }
+.tr-says .tr-link { text-decoration: underline; }
+.tr-line1 { display: flex; align-items: center; gap: 10px; }
+.tr-line1 .tr-row { flex: 1; min-width: 0; }
+.tr-fixed .tr-how { order: -1; }
+.tr-fixed b { flex: 1; min-width: 0; }
+.tr-how { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--paper); color: var(--clay-deep); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.tr-how::after { content: ''; position: absolute; inset: -8px; }
+.tr-pop { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); overflow: auto; }
+.tr-pop::backdrop { background: rgba(16,24,40,.5); }
+.tr-pop > div { padding: 20px; }
+.tr-pop .tr-fine { margin-top: 2px !important; }
+.tr-figs { display: flex; gap: 10px; margin: 14px 0; }
+.tr-figs figure { flex: 1; min-width: 0; margin: 0; padding: 8px; border-radius: 14px; background: #FFFAF4; }
+.tr-figs figure:only-child { max-width: 230px; margin: 0 auto; }
+.tr-figs svg { display: block; width: 100%; height: auto; }
+.tr-figs figcaption { text-align: center; font-size: 13px; color: #6B5B4B; }
+.tr-pop ol { margin: 0 0 18px; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+.tr-pop li + li { margin-top: 6px; }
+.tr-pop .btn { width: 100%; }
+.tr-sleep.called .btn { outline: 3px solid var(--t-gym); outline-offset: 3px; }
+.tr-hours { align-items: flex-end; }
+.tr-hours input { -webkit-appearance: none; appearance: none; }
+.tr-pop li { border: 0 !important; }
