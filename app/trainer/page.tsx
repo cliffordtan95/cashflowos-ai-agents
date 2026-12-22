@@ -1,10 +1,11 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
-import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { addDays, asleepSince, landingCheck, restCheck, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, type Log, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar } from '@/lib/calendar'
-import { coach, outNotes, rateOf } from '@/lib/trainer-coach'
+import { coach, rateOf } from '@/lib/trainer-coach'
+import { weekPlan } from '@/lib/week-plan'
+import { rosterPeople } from '@/lib/layover-weather'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
 import './trainer.css'
@@ -21,7 +22,6 @@ export default async function Trainer() {
   const rows = await getRecords()
   const people = rosterPeople(rows)
   const me = (role === 'crew' ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null
-  const other = (role === 'crew' ? people.find(p => !p.role) : people.find(p => p.role))?.person ?? null
   let mine: Awaited<ReturnType<typeof getTrainer>> = null
   try {
     mine = await early
@@ -35,11 +35,7 @@ export default async function Trainer() {
   if (p) {
     const log = mine!.log, adj = mine!.tune?.adj ?? 0
     const busy = await busyFor(role, rows, now)
-    const s = schedule(rows, me ?? '', p, log, now, 7, other, mine!.start?.after, busy)
-    // The same plan with nothing on, to say in words what going out changes.
-    const bare: Log = Object.fromEntries(Object.entries(log).map(([k, d]) => [k, { ...d, outs: [] }]))
-    const notes = s.days.some(d => d.outs.length) ? outNotes(s.days, schedule(rows, me ?? '', p, bare, now, 7, other, mine!.start?.after).days) : []
-    const ids = sessionIds(p, s.days, log, mine!.start)
+    const { s, other, notes, ids } = weekPlan(role, rows, mine!, busy, now)
     const d = s.days[0]
     const id = ids[d.date]
     const place = d.home ? p.home : p.away

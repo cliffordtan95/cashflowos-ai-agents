@@ -63,6 +63,32 @@ function noteEat(day: DayLog, before: Eaten, what: string, when?: unknown) {
   day.eats = list.sort((a, b) => a.at - b.at).slice(-30)
 }
 
+// Going out: the plan moves around it at once. Kept under the (Doha) day it starts.
+// Works before the Trainer setup too, so the Calendar can always take one.
+async function goOut(role: Role, t: Trainer | null, b: any): Promise<Result> {
+  const H = 3_600_000, now = Date.now(), log: Log = { ...(t?.log ?? {}) }, p = t?.profile ?? null
+  const drop = (start: number) => { for (const [k, d] of Object.entries(log)) if (d.outs?.some(x => x.start === start)) log[k] = { ...d, outs: d.outs.filter(x => x.start !== start) } }
+  if (b.act === 'remove') {
+    drop(Number(b.start))
+    return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+  }
+  let tz = 'Asia/Qatar'; try { if (b.tz) { new Intl.DateTimeFormat('en', { timeZone: String(b.tz) }); tz = String(b.tz) } } catch {}
+  const at = (v: unknown) => { const m = String(v ?? '').match(/^([01]\d|2[0-3]):([0-5]\d)$/); return m ? atLocal(String(b.day), +m[1] + +m[2] / 60, tz) : NaN }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.day)) || Number.isNaN(Date.parse(String(b.day)))) return { ok: false, message: 'Please choose a day.' }
+  const start = at(b.from); let end = at(b.to)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return { ok: false, message: 'Enter when you leave and when you are back.' }
+  if (end <= start) end += 24 * H // back after midnight
+  if (end - start > 16 * H) return { ok: false, message: 'Going out can be up to 16 hours.' }
+  if (end < now) return { ok: false, message: 'That time has already passed.' }
+  if (start > now + 14 * 24 * H) return { ok: false, message: 'Choose a day in the next two weeks.' }
+  if (b.was) drop(Number(b.was)) // changing one: the old time goes
+  const key = localDate(start, 'Asia/Qatar'), what = String(b.what ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+  const mine = (log[key]?.outs ?? []).filter(x => x.end <= start || x.start >= end) // a new one replaces what it overlaps
+  if (mine.length >= 6) return { ok: false, message: 'That is 6 plans for one day already.' }
+  log[key] = { ...(log[key] ?? {}), outs: [...mine, { start, end, what }] }
+  return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+}
+
 export async function trainerWrite(role: Role, b: any): Promise<Result> {
   if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
   const t = await getTrainer(role)
@@ -78,6 +104,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     await supabase.from('records').delete().eq('category', 'trainer').eq('meta->>photoFor', role) // food photos still waiting
     return error ? FAIL : { ok: true }
   }
+  if (b?.op === 'out') return goOut(role, t, b)
   if (!t?.profile) return { ok: false, message: 'Please fill in the setup first.' }
   if (!isDate(b?.date)) return { ok: false, message: 'Please reload the page.' }
 
@@ -173,27 +200,6 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       if (SLEPT.includes(b.slept)) land.slept = b.slept
       d.land = land
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
-    }
-    case 'out': { // going out: the plan moves around it at once. Kept under the (Doha) day it starts.
-      const H = 3_600_000, now = Date.now(), log: Log = { ...t.log }
-      if (b.act === 'remove') {
-        for (const [k, d] of Object.entries(log)) if (d.outs?.some(x => x.start === Number(b.start))) log[k] = { ...d, outs: d.outs.filter(x => x.start !== Number(b.start)) }
-        return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
-      }
-      let tz = 'Asia/Qatar'; try { if (b.tz) { new Intl.DateTimeFormat('en', { timeZone: String(b.tz) }); tz = String(b.tz) } } catch {}
-      const at = (v: unknown) => { const m = String(v ?? '').match(/^([01]\d|2[0-3]):([0-5]\d)$/); return m ? atLocal(String(b.day), +m[1] + +m[2] / 60, tz) : NaN }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.day)) || Number.isNaN(Date.parse(String(b.day)))) return { ok: false, message: 'Please choose a day.' }
-      const start = at(b.from); let end = at(b.to)
-      if (!Number.isFinite(start) || !Number.isFinite(end)) return { ok: false, message: 'Enter when you leave and when you are back.' }
-      if (end <= start) end += 24 * H // back after midnight
-      if (end - start > 16 * H) return { ok: false, message: 'Going out can be up to 16 hours.' }
-      if (end < now) return { ok: false, message: 'That time has already passed.' }
-      if (start > now + 9 * 24 * H) return { ok: false, message: 'Choose a day in the next week.' }
-      const key = localDate(start, 'Asia/Qatar'), what = String(b.what ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
-      const mine = (log[key]?.outs ?? []).filter(x => x.end <= start || x.start >= end) // a new one replaces what it overlaps
-      if (mine.length >= 6) return { ok: false, message: 'That is 6 plans for one day already.' }
-      log[key] = { ...(log[key] ?? {}), outs: [...mine, { start, end, what }] }
-      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
     }
     case 'rate': { // how a sleep was, and why
       const at = Number(b.at), now = Date.now()

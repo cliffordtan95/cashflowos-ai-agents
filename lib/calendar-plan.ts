@@ -12,6 +12,7 @@ export const DOHA = 'Asia/Qatar'
 export type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task'; title: string; note?: string; date: string; last?: string; start?: number; end?: number; tz: string; task?: number; done?: boolean; lands?: { city: string; tz: string } }
 
 // ------------------------------------------------------------ the roster
+const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const qr = (f: unknown) => (f ? `QR${String(f).replace(/^QR/i, '')}` : 'Flight')
 export function dutyItems(rows: Rec[], person: string, from: number, to: number): Item[] {
   const out: Item[] = []
@@ -32,12 +33,12 @@ export function dutyItems(rows: Rec[], person: string, from: number, to: number)
         continue
       }
       const known = live.out?.on ?? live.out?.eon, land = known ?? dep + dur
-      timed(`${key}-out`, `✈️ ${qr(m.flight_out)} Doha to ${city}`, dep, land, DOHA, `${report} Lands ${known ? '' : 'about '}${clock(land, tz)}, ${city} time.`.trim(), { city, tz })
+      timed(`${key}-out`, `✈️ ${qr(m.flight_out)} Doha to ${city}`, dep, land, DOHA, `${report} Lands ${known ? '' : 'about '}${clock(land, tz)}, ${city} time. ${known && (live.out?.off ?? live.out?.eoff) ? '' : 'About '}${span(land - dep)} flying.`.trim(), { city, tz })
     }
     if (t.status === 'turnaround') { if (home !== null) timed(`${key}-back`, `✈️ ${city} to Doha`, home - dur, home, DOHA); continue }
     const bd = backDuty(m), off = home === null ? null : bd?.dep ?? home - dur
     if (bd && home !== null) timed(`${key}-pickback`, `🚐 Pick-up in ${city}${bd.keyed ? '' : ' (estimate)'}`, bd.pickup, bd.pickup + 30 * MIN, tz, `Wake-up call ${clock(bd.wake, tz)}, ${city} time.${bd.keyed ? '' : ' Put the real one in Ginger, Trips.'}`)
-    if (home !== null && off !== null) timed(`${key}-back`, `✈️ ${qr(m.flight_back)} ${city} to Doha`, off, home, tz, `Lands ${clock(home, DOHA)}, Doha time.${live.back?.off ? '' : ' Take-off is an estimate.'}`, { city: 'Doha', tz: DOHA })
+    if (home !== null && off !== null) timed(`${key}-back`, `✈️ ${qr(m.flight_back)} ${city} to Doha`, off, home, tz, `Lands ${clock(home, DOHA)}, Doha time. ${bd && bd.depFrom !== 'estimate' ? '' : 'About '}${span(home - off)} flying.${bd && bd.depFrom !== 'estimate' ? '' : ' Take-off is an estimate.'}`, { city: 'Doha', tz: DOHA })
     if (dep !== null && off !== null) {
       const a = localDate(dep + dur, tz), b = localDate(off, tz)
       out.push({ id: `${key}-stay`, kind: 'stay', title: `Layover in ${city}`, date: a, last: b < a ? a : b, tz })

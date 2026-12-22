@@ -1,14 +1,24 @@
 'use client'
-// 📅 The Calendar page: add something, the next two weeks, and the two phone links.
+// 📅 The Calendar page: add something or a time you go out, the next two weeks with gym,
+// sleep and advice, and the two phone links.
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
-type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task'; title: string; note: string | null; time: string; away: boolean; task: number | null; edit: { title: string; due: string; time: string; both: boolean } | null }
-type Day = { date: string; free: boolean; items: Item[] }
+type Outing = { start: number; day: string; from: string; to: string; what: string }
+type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task' | 'plan'; title: string; note: string | null; time: string; away: boolean; task: number | null; edit: { title: string; due: string; time: string; both: boolean } | null; out: Outing | null }
+// zones: the time zone there, or one for each hour on a day with a flight.
+export type Day = { date: string; free: boolean; zones: string[]; advice: string[]; items: Item[] }
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
-export default function CalendarBoard({ crew, today, nudge, links, feed, days }: { crew: boolean; today: string; nudge: string; links: { name: string; ok: boolean }[]; feed: string | null; days: Day[] }) {
+export default function CalendarBoard({ crew, today, nudge, links, feed, days, trainer }: { trainer: boolean; crew: boolean; today: string; nudge: string; links: { name: string; ok: boolean }[]; feed: string | null; days: Day[] }) {
   const router = useRouter()
+  // Going out: leave and back. `was` = the outing being changed.
+  const [mode, setMode] = useState<'do' | 'out'>('do')
+  const [to, setTo] = useState('')
+  const [was, setWas] = useState<number | null>(null)
+  const [shown, setShown] = useState('') // the day whose advice is shown right under the form
+  const top = useRef<HTMLFormElement>(null)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState(days.find(d => d.free)?.date ?? today)
   const [time, setTime] = useState('')
@@ -28,8 +38,20 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
     else { if (done) setMsg({ ok: true, text: done }); router.refresh() }
     return !!r.ok
   }
+  const zones = days.find(d => d.date === (date || today))?.zones ?? ['Asia/Qatar']
+  const zone = zones[zones.length > 1 ? Number(time.slice(0, 2)) || 0 : 0]
+  const clear = () => { setTitle(''); setTime(''); setTo(''); setWas(null) }
+  const pick = (m: 'do' | 'out') => { setMode(m); setWas(null); setMsg(null); setShown(''); if (m === 'out' && mode !== 'out') setDate(today) }
+  const change = (o: Outing) => { setMode('out'); setWas(o.start); setTitle(o.what); setDate(o.day); setTime(o.from); setTo(o.to); setMsg(null); setShown(''); top.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
+  const tips = shown ? days.find(d => d.date === shown)?.advice ?? [] : []
   async function add(e: React.FormEvent) {
     e.preventDefault()
+    setShown('')
+    if (mode === 'out') {
+      const day = date || today
+      if (await post('/api/trainer', { op: 'out', date: today, day, from: time, to, tz: zone, what: title, ...(was ? { was } : {}) }, `${was ? 'Changed' : 'Added'}: ${dayName(day)}, ${time} to ${to}.`)) { clear(); setShown(day) }
+      return
+    }
     if (!title.trim()) return
     if (await post('/api/tasks', { op: 'add', title, due: date || today, time: time || null, for: both ? 'both' : crew ? 'partner' : 'owner' }, `Added to ${dayName(date || today)}.`)) { setTitle(''); setTime('') }
   }
@@ -38,19 +60,29 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
     <div className="cal">
       <style>{CSS}</style>
       <h1 className="ph">Calendar</h1>
-      <form className="cal-card cal-add" onSubmit={add}>
-        <h2>{nudge || 'What do you want to get done?'}</h2>
-        <input ref={what} id="cal-what" value={title} maxLength={140} placeholder="Like “Call the bank” or “Dinner with friends”" aria-label="What do you want to do?" onChange={e => setTitle(e.target.value)} />
-        <div className="cal-when">
-          <label>Day<input id="cal-date" type="date" required value={date} min={today} onChange={e => setDate(e.target.value)} /></label>
-          <label>Time (optional)<input id="cal-time" type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+      <form className="cal-card cal-add" onSubmit={add} ref={top}>
+        <div className="cal-mode" role="group" aria-label="What to add">
+          <button type="button" aria-pressed={mode === 'do'} onClick={() => pick('do')}>To do</button>
+          <button type="button" aria-pressed={mode === 'out'} onClick={() => pick('out')}>Going out</button>
+        </div>
+        <h2>{mode === 'out' ? (was ? 'Change this plan' : 'When are you going out?') : nudge || 'What do you want to get done?'}</h2>
+        <input ref={what} id="cal-what" value={title} maxLength={mode === 'out' ? 40 : 140} placeholder={mode === 'out' ? 'What for? (optional) Like “Dinner”' : 'Like “Call the bank” or “Buy a gift”'} aria-label={mode === 'out' ? 'What for?' : 'What do you want to do?'} onChange={e => setTitle(e.target.value)} />
+        <div className={mode === 'out' ? 'cal-when cal-when3' : 'cal-when'}>
+          <label>Day<input id="cal-date" type="date" required value={date} min={today} max={mode === 'out' ? days[days.length - 1].date : undefined} onChange={e => setDate(e.target.value)} /></label>
+          <label>{mode === 'out' ? 'I leave at' : 'Time (optional)'}<input id="cal-time" type="time" required={mode === 'out'} value={time} onChange={e => setTime(e.target.value)} /></label>
+          {mode === 'out' && <label>I&apos;m back at<input id="cal-to" type="time" required value={to} onChange={e => setTo(e.target.value)} /></label>}
         </div>
         <div className="cal-foot">
-          <label className="cal-both"><input type="checkbox" checked={both} onChange={e => setBoth(e.target.checked)} />For both of us</label>
-          <button className="btn" disabled={busy || !title.trim()}>Add</button>
+          {mode === 'out'
+            ? <p className="cal-fine">{zone === 'Asia/Qatar' ? 'Your gym and sleep move around it. Flights and pick-ups never move.' : `Use ${zone.split('/').pop()!.replace(/_/g, ' ')} time. Flights and pick-ups never move.`}</p>
+            : <label className="cal-both"><input type="checkbox" checked={both} onChange={e => setBoth(e.target.checked)} />For both of us</label>}
+          <span className="cal-acts">
+            {was !== null && <button type="button" className="cal-tick" disabled={busy} onClick={clear}>Cancel</button>}
+            <button className="btn" disabled={busy || (mode === 'out' ? !time || !to : !title.trim())}>{busy ? 'Saving…' : was ? 'Save' : 'Add'}</button>
+          </span>
         </div>
       </form>
-      {msg && <p className={msg.ok ? 'cal-msg' : 'cal-msg bad'} role="status">{msg.text}</p>}
+      {msg && <p className={msg.ok ? 'cal-msg' : 'cal-msg bad'} role="status">{msg.text}{msg.ok && tips.map(t => <span key={t}>{t}</span>)}{msg.ok && shown && !trainer && <span><Link href="/trainer">Set up Trainer</Link> and your gym and sleep are planned around it too.</span>}</p>}
 
       <section className="cal-card">
         {days.map(d => (
@@ -61,6 +93,10 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
                 <li key={x.id} className={`k-${x.kind}`}>
                   <time className={x.time === 'Overdue' ? 'late' : ''}>{x.time}</time>
                   <div><span>{x.title}</span>{(x.away || x.note) && <small>{[x.away ? 'Local time there' : '', x.note].filter(Boolean).join('. ')}</small>}</div>
+                  {x.out && <span className="cal-acts">
+                    <button type="button" className="cal-ic" aria-label={`Edit ${x.title}`} disabled={busy} onClick={() => change(x.out!)}>✏️</button>
+                    <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={async () => { if (confirm(`Delete “${x.title}”?`)) { setShown(''); if (was === x.out!.start) clear(); await post('/api/trainer', { op: 'out', act: 'remove', date: today, start: x.out!.start }, 'Deleted. Your gym and sleep are back to normal.') } }}>🗑️</button>
+                  </span>}
                   {x.task !== null && ed?.id !== x.task && <span className="cal-acts">
                     <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} disabled={busy} onClick={() => post('/api/tasks', { op: 'done', id: x.task, done: true }, 'Done.')}>Done</button>
                     {x.edit && <button type="button" className="cal-ic" aria-label={`Edit ${x.title}`} disabled={busy} onClick={() => setEd({ id: x.task!, ...x.edit! })}>✏️</button>}
@@ -84,7 +120,8 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
                   )}
                 </li>
               ))}
-              {!d.items.length && <li className="cal-free"><span>{d.free ? 'Free' : 'Nothing planned'}</span><button type="button" onClick={() => { setDate(d.date); what.current?.focus() }}>Plan something</button></li>}
+              {d.advice.map(t => <li key={t} className="cal-tip"><span>{t}</span></li>)}
+              {d.items.every(x => x.kind === 'plan') && <li className="cal-free"><span>{d.free ? 'Free' : 'Nothing planned'}</span><button type="button" onClick={() => { setWas(null); setDate(d.date); what.current?.focus() }}>Plan something</button></li>}
             </ul>
           </div>
         ))}
@@ -92,7 +129,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days }:
 
       <section className="cal-card">
         <h2>Ginger in your iPhone calendar</h2>
-        <p>Your pick-ups, flights, layovers, standby and dated tasks show in the Calendar app and change when your roster does.</p>
+        <p>Your pick-ups, flights, layovers, standby, times you go out and dated tasks show in the Calendar app and change when your roster does.</p>
         {feed ? <>
           <a className="btn" href={feed}>Add to my iPhone calendar</a>
           <p className="cal-fine">Tap it on your iPhone, then tap Subscribe. Once is enough. The iPhone looks for changes by itself, which can take some hours.</p>
@@ -132,6 +169,14 @@ const CSS = `
 .cal-when{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .cal-when label{font-size:13px;color:var(--ink-soft);min-width:0}
 .cal-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.cal-when.cal-when3{grid-template-columns:1fr 1fr}.cal-when3 label:first-child{grid-column:1/-1}
+.cal-mode{display:flex;gap:4px;padding:4px;margin-bottom:14px;border-radius:14px;background:var(--clay-tint)}
+.cal-mode button{flex:1;min-height:44px;border:0;border-radius:11px;background:none;font:inherit;font-weight:600;color:var(--ink-soft);cursor:pointer}
+.cal-mode button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.cal-foot .cal-fine{flex:1;margin:0 12px 0 0}
+.cal-msg span{display:block;margin-top:4px}
+.cal-day .k-plan{color:var(--ink-soft)}
+.cal-tip span{background:var(--clay-tint);border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.45}
 .cal-both{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink)}
 .cal-both input{width:20px;height:20px;accent-color:var(--clay)}
 .cal .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}

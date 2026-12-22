@@ -115,7 +115,8 @@ export async function feedFor(token: string): Promise<string | null> {
     if (!real || real.length !== token.length || !timingSafeEqual(Buffer.from(real), Buffer.from(token))) continue
     const rows = await getRecords(), me = personOf(rows, role), now = Date.now(), from = now - 31 * DAY
     const tasks = taskItems(rows, role, () => DOHA).filter(x => x.date >= localDate(from, DOHA)).map(x => ({ ...x, title: x.done ? `✓ ${x.title}` : x.title, note: x.done ? undefined : 'Tick it off in Ginger, Tasks.' }))
-    return writeIcs('Ginger', [...(me ? dutyItems(rows, me.person, from, now + 120 * DAY) : []), ...tasks], now)
+    const outs: Item[] = await getTrainer(role).then(t => outsOf(t?.log ?? {})).then(l => l.filter(x => x.end > from).map(x => ({ id: `out-${x.start}`, kind: 'event' as const, title: x.what || 'Going out', tz: DOHA, date: localDate(x.start, DOHA), start: x.start, end: x.end })))
+    return writeIcs('Ginger', [...(me ? dutyItems(rows, me.person, from, now + 120 * DAY) : []), ...outs, ...tasks], now)
   }
   return null
 }
@@ -150,13 +151,26 @@ export async function agenda(role: Role, rows: Rec[], days: number, now = Date.n
   return { today, tz, days: list, links: phone.map(({ name, ok }) => ({ name, ok })), feed: cal.token ?? null }
 }
 
+// The time zone they are in on a day: one, or one for each hour of a day with a flight.
+export function zonesOf(rows: Rec[], role: Role, dates: string[], now = Date.now()): Record<string, string[]> {
+  const where = placeAt(rows, personOf(rows, role)?.person ?? '', now, dates.length + 2)
+  return Object.fromEntries(dates.map(d => {
+    const noon = Date.parse(d + 'T12:00:00Z'), all = [...new Set([-24, -12, -6, 0, 6, 12, 24].map(h => where(noon + h * 3_600_000).tz))]
+    return [d, all.length === 1 ? all : Array.from({ length: 24 }, (_, h) => all.find(z => where(atLocal(d, h, z)).tz === z) ?? where(noon).tz)]
+  }))
+}
+
 // What the Trainer has to plan around: timed things from the phone calendar and tasks with a time.
 // Sleep and gym entries are left out, or the plan would move away from itself. Never waits long.
 export async function busyFor(role: Role, rows: Rec[], now = Date.now()): Promise<Busy[]> {
   const slow = new Promise<null>(r => setTimeout(() => r(null), 3000))
   const a = await Promise.race([agenda(role, rows, 8, now).catch(() => null), slow])
+  return busyOf(a?.days ?? [], now)
+}
+// The same, from an agenda that is already there (it needs 8 days).
+export function busyOf(days: AgendaDay[], now: number): Busy[] {
   const seen = new Set<string>()
-  return (a?.days ?? []).flatMap(d => d.items).filter(x => (x.kind === 'event' || x.kind === 'task') && !x.id.startsWith('out-') && !x.done && x.start !== undefined && !/\b(sleep|nap|gym|workout|training|flight|standby|layover|QR ?\d{2,4})\b/i.test(x.title))
+  return days.flatMap(d => d.items).filter(x => (x.kind === 'event' || x.kind === 'task') && !x.id.startsWith('out-') && !x.done && x.start !== undefined && !/\b(sleep|nap|gym|workout|training|flight|standby|layover|QR ?\d{2,4})\b/i.test(x.title))
     .map(x => ({ start: x.start!, end: Math.max(x.end ?? 0, x.start! + 30 * 60_000), what: x.title, cal: true }))
     .filter(x => x.end - x.start <= 14 * 3_600_000 && x.end > now - DAY && !seen.has(`${x.start}${x.what}`) && !!seen.add(`${x.start}${x.what}`))
 }
