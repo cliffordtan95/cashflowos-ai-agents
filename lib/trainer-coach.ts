@@ -31,6 +31,13 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
     const l = log[done], items = results.items.filter(x => x.date === done), up = items.filter(x => x.word === 'Up'), down = items.filter(x => x.word === 'Down'), felt = feelOf(l)
     gym.push(`${done === day.date ? 'Today' : 'Last time'} you finished ${sessionName(p, l.w!)}${felt ? ` and most of it felt ${felt}` : ''}. ${up.length ? `${up.slice(0, 2).map(x => x.name).join(' and ')} ${up.length > 2 ? `and ${plural(up.length - 2, 'more')} go` : up.length > 1 ? 'go' : 'goes'} up next time.` : items.length ? 'Same targets next time until every set is complete.' : 'Well done.'}`)
     if (down.length) gym.push(`${down.map(x => x.name).slice(0, 2).join(' and ')}: lighter next time, to build back up with good form.`)
+    // What they said about the whole workout. When it has just changed the plan, "Changed for you" says so.
+    const was = learnHabits(log, done), again = 'Say it again after your next workout and Ginger will'
+    if (l.wk?.felt === 'hard' && !up.length) gym.push('It felt hard, so nothing gets heavier yet. Sleep and protein help you recover.')
+    if (l.wk?.size === 'long' && was.size === h.size && h.size > -1) gym.push(`Too long? ${again} take one set off each exercise.`)
+    if (l.wk?.size === 'short' && was.size === h.size && h.size < 1) gym.push(`Too short? ${again} add a set to the first two exercises.`)
+    if (l.wk?.time === 'early' && was.gymShift === h.gymShift) gym.push(`Too early in the day? ${again} move your gym time later.`)
+    if (l.wk?.time === 'late' && was.gymShift === h.gymShift) gym.push(`Too late in the day? ${again} move your gym time earlier.`)
     if (l.hurt?.length) gym.push(`${l.hurt.join(', ')} hurt. Leave it out until it feels normal, and see a doctor or physio if it stays.`)
   }
   const left = p.days - results.workouts

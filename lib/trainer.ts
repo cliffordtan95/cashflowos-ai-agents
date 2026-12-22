@@ -141,9 +141,26 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       else delete day.hurt
       const sizes = ['long', 'short', 'ok'], times = ['early', 'late', 'ok']
       if (sizes.includes(b.size) || times.includes(b.time)) day.wk = { on: day.wk?.on ?? Date.now(), ...(sizes.includes(b.size) ? { size: b.size } : {}), ...(times.includes(b.time) ? { time: b.time } : {}) }
+      else delete day.wk
       delete day.feel
       delete day.mins
       day.done = true; day.w = id; day.place = place
+      return put()
+    }
+    case 'felt': { // quick feedback on a finished workout; what was logged stays as it is
+      if (!day.done || !day.w || day.w === 'R') return { ok: false, message: 'Tap “Workout done” first.' }
+      const wk = { ...(day.wk ?? { on: Date.now() }) }, pick = (k: 'felt' | 'size' | 'time', ok: string[]) => {
+        if (!(k in b)) return
+        if (ok.includes(b[k])) (wk as any)[k] = b[k]
+        else delete wk[k]
+      }
+      pick('felt', ['easy', 'ok', 'hard']); pick('size', ['short', 'ok', 'long']); pick('time', ['early', 'ok', 'late'])
+      day.wk = wk
+      if (Array.isArray(b.hurt)) {
+        const names = sessionRows(p, day.w, day.place ?? place, t.log, b.date, t.start).map(r => r.name).filter(n => b.hurt.includes(n))
+        if (names.length) day.hurt = names
+        else delete day.hurt
+      }
       return put()
     }
     case 'land': { // after a long flight: how they feel, or how they slept

@@ -138,7 +138,7 @@ export type Log = Record<string, DayLog>
 export type Out = { start: number; end: number; what: string }
 export type SleepWhy = 'late' | 'early' | 'broken' | 'short'
 export type Rate = { at: number; on: number; how: Slept; why?: SleepWhy; night?: boolean }
-export type Wk = { on: number; size?: 'long' | 'short' | 'ok'; time?: 'early' | 'late' | 'ok' }
+export type Wk = { on: number; felt?: Effort | 'ok'; size?: 'long' | 'short' | 'ok'; time?: 'early' | 'late' | 'ok' }
 export type Busy = Out & { cal?: boolean } // cal: from their calendar, not typed in here
 // After a long flight: how they felt on landing (asked = when they said so), how the first night
 // away went, and whether that stay was a short layover kept near Doha time.
@@ -178,7 +178,7 @@ export function nextOf(ex: Ex, sets: SetLog[], effort?: Effort): Next {
 // The last three real tries at an exercise, oldest first. Lighter ("go easy") days never count.
 type Try = { sets: SetLog[]; effort?: Effort }
 const triesOf = (log: Log, name: string, until: string): Try[] =>
-  Object.keys(log).filter(d => d <= until && !log[d].tired && log[d].sets?.[name]?.length).sort().slice(-3).map(d => ({ sets: log[d].sets![name], effort: log[d].effort?.[name] }))
+  Object.keys(log).filter(d => d <= until && !log[d].tired && log[d].sets?.[name]?.length).sort().slice(-3).map(d => ({ sets: log[d].sets![name], effort: effortOf(log[d], name) }))
 
 // nextOf, plus the reason in words, plus a reset when three tries in a row got nowhere.
 export function nextFor(ex: Ex, tries: Try[]): Next {
@@ -224,11 +224,14 @@ export function fixedNext(x: { name: string; fixed?: string }, did: string, effo
 // What was done last time in the same workout, up to a date.
 const lastDid = (log: Log, id: string, name: string, until: string) => {
   const d = Object.keys(log).filter(d => d <= until && !log[d].tired && log[d].w === id && log[d].did?.[name]).sort().pop()
-  return d ? { date: d, did: log[d].did![name], effort: log[d].effort?.[name] } : null
+  return d ? { date: d, did: log[d].did![name], effort: effortOf(log[d], name) } : null
 }
 
+// How one exercise felt. Not said for this one: how they said the whole workout felt.
+export const effortOf = (d: DayLog, name: string): Effort | undefined => d.effort?.[name] ?? (d.wk?.felt === 'easy' || d.wk?.felt === 'hard' ? d.wk.felt : undefined)
 // How a finished workout felt: easy or hard if at least half of the exercises did.
 export function feelOf(d: DayLog): Effort | null {
+  if (d.wk?.felt) return d.wk.felt === 'ok' ? null : d.wk.felt
   if (d.feel) return d.feel
   const all = Object.values(d.effort ?? {}), hard = all.filter(x => x === 'hard').length, easy = all.length - hard
   const half = (Object.keys(d.sets ?? {}).length + Object.values(d.did ?? {}).filter(Boolean).length) / 2
@@ -269,11 +272,11 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     const did = x.fixed ? today.did?.[x.name] ?? null : null
     return {
       hurt: hurtLately(log, x.name, date),
-      nextFixed: did && !today.tired ? fixedNext(x, did, today.effort?.[x.name]) : null,
+      nextFixed: did && !today.tired ? fixedNext(x, did, effortOf(today, x.name)) : null,
       name: x.name, fixed, sets: lighter && x.sets && size >= 0 ? Math.max(2, x.sets - 1) : x.sets,
       reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
       logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextFor(x, triesOf(log, x.name, date))) : null,
-      effort: today.effort?.[x.name] ?? null, did,
+      effort: effortOf(today, x.name) ?? null, did,
     }
   }
 }
@@ -800,7 +803,7 @@ export function review(p: Profile, log: Log, today: string, adj = 0): Review {
       const key = x.fixed ? `${id}:${x.name}` : x.name
       if (seen.has(key)) continue
       if (x.fixed) {
-        const did = day.did?.[x.name], n = did ? fixedNext(x, did, day.effort?.[x.name]) : null
+        const did = day.did?.[x.name], n = did ? fixedNext(x, did, effortOf(day, x.name)) : null
         if (!did || !n) continue
         items.push({ name: x.name, date, was: did, word: n.word, next: n.text, why: n.why })
       } else {

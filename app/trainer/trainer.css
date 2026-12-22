@@ -215,3 +215,6 @@ body:has(.tr-blue) {
 .tr-hours { align-items: flex-end; }
 .tr-hours input { -webkit-appearance: none; appearance: none; }
 .tr-pop li { border: 0 !important; }
+.tr-coach > h3 { font-size: 15px; margin: 18px 0 0; }
+.tr-coach > h3 + .tr-note { margin-top: 2px !important; }
+.tr-coach .tr-hurt button { flex: 0 1 auto; padding: 8px 14px; }

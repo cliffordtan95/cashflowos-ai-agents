@@ -41,7 +41,7 @@ export default async function Trainer() {
     const id = ids[d.date]
     const place = d.home ? p.home : p.away
     const day = log[d.date] ?? {}
-    const result = (w: string, at: typeof place, date: string) => ({ id: w, name: sessionName(p, w), place: at, strength: isStrength(w), rows: sessionRows(p, w, at, log, date, mine!.start), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null, hurt: log[date]?.hurt ?? [], wk: log[date]?.wk ?? null })
+    const result = (w: string, at: typeof place, date: string) => ({ id: w, name: sessionName(p, w), place: at, strength: isStrength(w), rows: sessionRows(p, w, at, log, date, mine!.start), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null, hurt: log[date]?.hurt ?? [], wk: log[date]?.wk ?? null, felt: log[date]?.wk?.felt ?? (log[date]?.effort || log[date]?.feel ? feelOf(log[date]) ?? 'ok' as const : null) })
     const recent = Object.keys(log).filter(x => log[x].done).sort().reverse().slice(0, 5)
     // Finished workouts from the last two days can still be corrected.
     const past = [1, 2].map(n => addDays(d.date, -n)).filter(x => log[x]?.done && log[x].w && log[x].w !== 'R').map(x => {

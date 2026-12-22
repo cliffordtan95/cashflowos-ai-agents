@@ -12,7 +12,7 @@ import type { DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, 
 import type { Report } from '@/lib/trainer-report'
 
 type Food = { p: number; kcal: number; c: number; f: number }
-export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null }
+export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null; felt: Effort | 'ok' | null }
 export type Board = {
   outs: Out[]; notes: OutNote[]; coach: Coach
   ask: { at: number; night: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
@@ -240,13 +240,22 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
 }
 
 // ----------------------------------------------- feedback, both ways
+const LENGTH: [string, string][] = [['short', 'Too short'], ['ok', 'Good'], ['long', 'Too long']]
+const TIME: [string, string][] = [['early', 'Too early'], ['ok', 'Good'], ['late', 'Too late']]
 const WHY: [string, string][] = [['late', 'Couldn’t fall asleep'], ['early', 'Woke too early'], ['broken', 'Kept waking up'], ['short', 'Not long enough']]
 function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const a = board.ask, c = board.coach
+  // The workout to ask about: today's when it is done, else the last one from the two days before.
+  const w = board.done && board.session.id !== 'R' ? { ...board.session, date: board.day.date } : board.past[0]
+  const say = (b: Record<string, unknown>) => send({ op: 'felt', date: w.date, ...b })
+  const pick = (label: string, k: 'felt' | 'size' | 'time', opts: [string, string][], value: string | null | undefined) => (
+    <div className="tr-feel" role="group" aria-label={label}>{opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={value === v} onClick={() => say({ [k]: value === v ? null : v })}>{t}</button>)}</div>
+  )
   const rate = (how: string, why?: string | null) => a && send({ op: 'rate', at: a.at, night: a.night, how, why })
   return (
     <section className="tr-card tr-coach">
       <h2>Your feedback</h2>
+      <h3>Sleep</h3>
       {a ? <>
         <p className="tr-note">How was your last sleep?</p>
         <div className="tr-feel" role="group" aria-label="How you slept">{SLEPT.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.how === v} onClick={() => rate(v, v === 'good' ? null : a.why)}>{t}</button>)}</div>
@@ -254,7 +263,18 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
           <p className="tr-note">What was wrong?</p>
           <div className="tr-feel tr-why" role="group" aria-label="What was wrong">{WHY.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.why === v} onClick={() => rate(a.how!, a.why === v ? null : v)}>{t}</button>)}</div>
         </>}
-      </> : <p className="tr-note">After your next long sleep, say here how it was. After a workout, tap “Workout done” to say how that felt.</p>}
+      </> : <p className="tr-note">After your next long sleep, say here how it was.</p>}
+      <h3>Workout</h3>
+      {w ? <>
+        <p className="tr-note">How was {w.name}{w.date === board.day.date ? ' today' : `, ${day(w.date)}`}?</p>
+        {pick('How the workout felt', 'felt', FEEL, w.felt)}
+        {w.felt && <>
+          {w.strength && <><p className="tr-note">Length</p>{pick('Length of the workout', 'size', LENGTH, w.wk?.size)}</>}
+          <p className="tr-note">Time of day</p>{pick('Time of day', 'time', TIME, w.wk?.time)}
+          <p className="tr-note">Did anything hurt? Tap it.</p>
+          <div className="tr-feel tr-why tr-hurt" role="group" aria-label="What hurt">{w.rows.map(r => <button type="button" key={r.name} disabled={busy} aria-pressed={w.hurt.includes(r.name)} onClick={() => say({ hurt: w.hurt.includes(r.name) ? w.hurt.filter(x => x !== r.name) : [...w.hurt, r.name] })}>{r.name}</button>)}</div>
+        </>}
+      </> : <p className="tr-note">After your workout, tap “Workout done” below, then say here how it was.</p>}
       <div className="tr-says">
         <h3>{crew ? HER_TRAINER : 'Ginger 🐺'}</h3>
         {c.sleep.length > 0 && <p><b>Sleep</b>{c.sleep.join(' ')}</p>}
@@ -506,8 +526,8 @@ function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSav
       ))}
       <fieldset>
         <legend>The whole workout<span>Optional</span></legend>
-        {s.strength && <><p className="tr-fine">Length</p><div className="tr-feel" role="group" aria-label="Length of the workout">{[['short', 'Too short'], ['ok', 'Good'], ['long', 'Too long']].map(([v, t]) => <button type="button" key={v} aria-pressed={size === v} onClick={() => setSize(size === v ? '' : v)}>{t}</button>)}</div></>}
-        <p className="tr-fine">Time of day</p><div className="tr-feel" role="group" aria-label="Time of day">{[['early', 'Too early'], ['ok', 'Good'], ['late', 'Too late']].map(([v, t]) => <button type="button" key={v} aria-pressed={time === v} onClick={() => setTime(time === v ? '' : v)}>{t}</button>)}</div>
+        {s.strength && <><p className="tr-fine">Length</p><div className="tr-feel" role="group" aria-label="Length of the workout">{LENGTH.map(([v, t]) => <button type="button" key={v} aria-pressed={size === v} onClick={() => setSize(size === v ? '' : v)}>{t}</button>)}</div></>}
+        <p className="tr-fine">Time of day</p><div className="tr-feel" role="group" aria-label="Time of day">{TIME.map(([v, t]) => <button type="button" key={v} aria-pressed={time === v} onClick={() => setTime(time === v ? '' : v)}>{t}</button>)}</div>
         <p className="tr-fine">Did anything hurt? Tap it.</p><div className="tr-feel tr-why" role="group" aria-label="What hurt">{s.rows.map(r => <button type="button" key={r.name} aria-pressed={hurt.includes(r.name)} onClick={() => setHurt(x => (x.includes(r.name) ? x.filter(y => y !== r.name) : [...x, r.name]))}>{r.name}</button>)}</div>
       </fieldset>
       {missing && <p className="tr-next down">{missing.name} still needs {missing.weighted ? 'kg and reps' : 'reps'}, or mark it as skipped.</p>}
