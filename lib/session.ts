@@ -20,7 +20,8 @@ export const crewMayOpen = (path: string) =>
   path === '/tasks' || path === '/api/tasks' || path === '/brief' || path === '/calendar' || path === '/api/calendar' ||
   path === '/trainer' || path === '/api/trainer' || // her own trainer page only (lib/trainer.ts)
   path === '/api/roster' || // her own roster upload, filed under her name
-  path === '/notifications' || path === '/api/push' // her own phone notifications
+  path === '/notifications' || path === '/api/push' || // her own phone notifications
+  path === '/api/passkey' // her own Face ID
 
 const enc = new TextEncoder()
 const secret = () => (process.env.APP_PASSCODE ?? '').trim()

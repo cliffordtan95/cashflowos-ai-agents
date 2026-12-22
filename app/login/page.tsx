@@ -1,5 +1,6 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { startAuthentication } from '@simplewebauthn/browser'
 
 // The lock screen. One passcode field, friendly copy. On success the server sets
 // the session cookie and we send you to your HQ. This page is EXCLUDED from the
@@ -8,6 +9,30 @@ export default function Login() {
   const [passcode, setPasscode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [face, setFace] = useState(false)
+  useEffect(() => { setFace(!!window.PublicKeyCredential) }, [])
+
+  function enter(home: unknown) {
+    // Just signed in: don't lock straight away, and refresh the offline copies for this login.
+    try { localStorage.setItem('ginger-active', String(Date.now())); localStorage.removeItem('ginger-saved-at') } catch {}
+    window.location.href = typeof home === 'string' && home.startsWith('/') ? home : '/'
+  }
+
+  async function faceId() {
+    setBusy(true)
+    setError('')
+    const post = (body: object) => fetch('/api/login/passkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
+    try {
+      const o = await post({ op: 'options' })
+      if (!o.ok) throw new Error('unavailable')
+      const r = await post({ op: 'verify', response: await startAuthentication({ optionsJSON: o.options }) })
+      if (r.ok) return enter(r.home)
+      setError("That Face ID isn't set up for Ginger. Use your passcode, then turn it on in Settings.")
+    } catch {
+      setError("Face ID didn't finish. Try again, or use your passcode. New here? Use your passcode first, then turn on Face ID in Settings.")
+    }
+    setBusy(false)
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -21,7 +46,7 @@ export default function Login() {
       })
       const body = await res.json().catch(() => ({}))
       if (res.ok && body.ok) {
-        window.location.href = typeof body.home === 'string' && body.home.startsWith('/') ? body.home : '/'
+        enter(body.home)
         return
       }
       if (body.reason === 'no_passcode_set') {
@@ -62,6 +87,11 @@ export default function Login() {
         <button className="btn" type="submit" disabled={busy || !passcode} style={{ width: '100%', marginTop: 12 }}>
           {busy ? 'Checking…' : 'Unlock'}
         </button>
+        {face ? (
+          <button className="btn ghost" type="button" disabled={busy} onClick={faceId} style={{ width: '100%', marginTop: 10 }}>
+            Sign in with Face ID
+          </button>
+        ) : null}
       </form>
     </div>
   )

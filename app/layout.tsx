@@ -4,6 +4,7 @@ import Nav from './_components/Nav'
 import BottomNav from './_components/BottomNav'
 import ConnStatus from './_components/ConnStatus'
 import Offline from './_components/Offline'
+import Lock from './_components/Lock'
 import { getPendingCount } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { openTaskCount } from '@/lib/tasks'
@@ -29,8 +30,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const crew = (await getRole()) === 'crew'
   const [pending, openTasks, bar] = await Promise.all([crew ? 0 : getPendingCount(), openTaskCount(crew ? 'crew' : 'owner'), crew ? undefined : getBar()])
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
+        <Lock />
         <Offline />
         <div className="app">
           {/* Desktop sidebar — hidden on phones (BottomNav takes over ≤768px). */}

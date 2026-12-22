@@ -57,7 +57,7 @@ export default function NotifyBoard({ publicKey, crew }: { publicKey: string; cr
   return (
     <div className={`nt${crew ? ' nt-blue' : ''}`}>
       <style>{CSS}</style>
-      <h1 className="ph">Notifications</h1>
+      <h2 className="ph" style={{ fontSize: 18 }}>Notifications</h2>
       <p className="nt-sub">Pick-ups, wake-ups, landings, tasks, the morning brief and Us updates, straight to this phone. Free, no AI.</p>
 
       <section className="nt-card">
