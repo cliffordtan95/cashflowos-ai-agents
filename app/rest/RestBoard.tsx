@@ -10,7 +10,19 @@ import type { RestCheck, RestSet } from '@/lib/trainer-plan'
 
 const MIN = 60_000
 const doha = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
-const READY = [0, 5, 10, 15, 20, 25, 30, 45, 60], SECOND = [60, 75, 90, 105, 120, 135, 150, 165, 180], GAP = [0, 5, 10, 15, 20, 30]
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Qatar' })
+
+// One number they can change with a tap; the rests follow at once.
+function Step({ id, label, value, text, by, min, max, onChange }: { id: string; label: string; value: number; text: string; by: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <div className="cr-step" id={id} role="group" aria-label={label}>
+      <span>{label}</span>
+      <button type="button" aria-label={`${label}: ${by} minutes less`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - by))}>−</button>
+      <b aria-live="polite">{text}</b>
+      <button type="button" aria-label={`${label}: ${by} minutes more`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + by))}>+</button>
+    </div>
+  )
+}
 
 export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck | null; canSave: boolean; crew: boolean }) {
   const router = useRouter()
@@ -22,14 +34,22 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
 
-  // What they typed for this flight comes back when the app is opened again (kept for a day).
+  // What they typed for this flight comes back when the app is opened again (kept for 3 days).
   useEffect(() => {
     let was: Partial<RestIn> = {}
-    try { const s = JSON.parse(localStorage.getItem(key) ?? 'null'); if (s && Date.now() - s.at < 24 * 60 * MIN) was = s.typed } catch {}
+    try { const s = JSON.parse(localStorage.getItem(key) ?? 'null'); if (s && Date.now() - s.at < 72 * 60 * MIN) was = s.typed } catch {}
     setTyped(was)
   }, [key])
+  // Newer flight times when the app is opened again, and every 5 minutes. What they typed stays.
+  useEffect(() => {
+    const fresh = () => { if (document.visibilityState === 'visible' && navigator.onLine) router.refresh() }
+    document.addEventListener('visibilitychange', fresh)
+    const t = setInterval(fresh, 5 * MIN)
+    return () => { document.removeEventListener('visibilitychange', fresh); clearInterval(t) }
+  }, [router])
   const set = (x: Partial<RestIn>) => {
-    const next = { ...typed, ...x }
+    // undefined = back to the estimate
+    const next = Object.fromEntries(Object.entries({ ...typed, ...x }).filter(e => e[1] !== undefined)) as Partial<RestIn>
     setTyped(next); setMsg(null)
     try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), typed: next })) } catch {}
   }
@@ -39,7 +59,9 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
   const five = (ms: number) => Math.round(ms / (5 * MIN)) * 5 * MIN
   const start: RestIn = { ...DEFAULTS, done: r ? doha(five(r.dep + 160 * MIN)) : '', tod: r ? doha(five(r.land - TOD_TO_LAND * MIN)) : '' }
   const v = { ...start, ...typed }, out = splitRest(v), sum = out && !('error' in out) ? out : null
-  const real = !!typed.tod // the TOD from the captain is in, so these are more than a guess
+  // More than a guess once they changed something, or FlightAware has it in the air.
+  const real = Object.keys(typed).length > 0 || !!r?.off
+  const source = !r ? '' : r.from === 'live' ? 'FlightAware landing' : r.from === 'roster' ? 'roster landing' : 'flying distance, landing about'
 
   async function send(body: Record<string, unknown>, text = '') {
     if (!r) return false
@@ -63,46 +85,53 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
       <header className="tr-head">
         <div>
           <h1 className="ph">Crew rest</h1>
-          <p className="tr-sub">{r ? <>{r.flight} · take-off <b>{doha(r.dep)}</b>, landing about <b>{doha(r.land)}</b></> : 'For any flight. Type the times below.'}</p>
+          <p className="tr-sub">{r ? <>{r.flight} · {dayOf(r.dep)} · take-off <b>{doha(r.dep)}</b>, landing about <b>{doha(r.land)}</b></> : 'For any flight. Type the times below.'}</p>
           <p className="tr-sub">All times are Doha time</p>
         </div>
       </header>
 
-      <section className="tr-card">
-        <h2>Work out the rest</h2>
-        <div className="cr-form">
-          <label>First main service finished<input id="cr-done" type="time" value={v.done} onChange={e => set({ done: e.target.value })} /></label>
-          <label>TOD, from the captain<input id="cr-tod" type="time" value={v.tod} onChange={e => set({ tod: e.target.value })} /></label>
-          <label>Rest A eats and gets ready<select id="cr-ready" value={v.ready} onChange={e => set({ ready: Number(e.target.value) })}>{READY.map(x => <option key={x} value={x}>{x ? spanOf(x) : 'No time'}</option>)}</select></label>
-          <label>Second main service<select id="cr-second" value={v.second} onChange={e => set({ second: Number(e.target.value) })}>{SECOND.map(x => <option key={x} value={x}>{spanOf(x)} before TOD</option>)}</select></label>
-        </div>
-        <p className="cr-label" id="cr-gap">Gap between the rests, for sandwich service or handover</p>
-        <div className="cr-gap" role="group" aria-labelledby="cr-gap">
-          {GAP.map(x => <button type="button" key={x} aria-pressed={v.gap === x} onClick={() => set({ gap: x })}>{x ? `${x} min` : 'No gap'}</button>)}
-        </div>
-        <p className="cr-acts">
-          <button type="button" className="tr-link" onClick={() => set({ done: doha(Date.now()) })}>First service finishes now</button>
-          {Object.keys(typed).length > 0 && <button type="button" className="tr-link" onClick={clear}>Start again</button>}
-        </p>
-      </section>
-
       <section className="tr-card cr-out" aria-live="polite">
         {sum ? (
-          <>
-            <div className="cr-two">
-              <div><span>Rest A</span><strong>{range(sum.a)}</strong><span>{spanOf(sum.half)}</span></div>
-              <div><span>Rest B</span><strong>{range(sum.b)}</strong><span>{spanOf(sum.half)}</span></div>
-            </div>
-            <ul className="cr-steps">
-              {v.gap > 0 && <li><time>{clockOf(sum.a[1])}</time><span>{v.gap >= 15 ? 'Everyone together' : 'Change of crew'}, {v.gap} minutes</span></li>}
-              <li><time>{clockOf(sum.service)}</time><span>Second main service, {spanOf(v.second)} before TOD{sum.spare > 0 && ` (${sum.spare} minutes after Rest B)`}</span></li>
-              <li><time>{clockOf(sum.tod)}</time><span>TOD</span></li>
-              <li><time>{clockOf(sum.land)}</time><span>Touch down, {TOD_TO_LAND} minutes after TOD</span></li>
-            </ul>
-            {!real && <p className="tr-note">This is an estimate from your roster. Put in the captain’s TOD for the real times.</p>}
-          </>
+          <div className="cr-two">
+            <div><span>Rest A</span><strong>{range(sum.a)}</strong><span>{spanOf(sum.half)}</span></div>
+            <div><span>Rest B</span><strong>{range(sum.b)}</strong><span>{spanOf(sum.half)}</span></div>
+          </div>
         ) : <p className="tr-note" style={{ marginTop: 0 }}>{out && 'error' in out ? out.error : 'Put in when the first main service finishes and the TOD, and both rests show here.'}</p>}
       </section>
+
+      <section className="tr-card">
+        <div className="cr-form">
+          <div>
+            <label>First service finished<input id="cr-done" type="time" value={v.done} onChange={e => set({ done: e.target.value })} /></label>
+            {r && <p className="cr-src">{typed.done !== undefined ? <button type="button" className="tr-link" onClick={() => set({ done: undefined })}>Back to estimate, {start.done}</button> : 'Estimate, 2h 40m after take-off'}</p>}
+          </div>
+          <div>
+            <label>TOD<input id="cr-tod" type="time" value={v.tod} onChange={e => set({ tod: e.target.value })} /></label>
+            {r && <p className="cr-src">{typed.tod !== undefined ? <button type="button" className="tr-link" onClick={() => set({ tod: undefined })}>Back to estimate, {start.tod}</button> : `Estimate from ${source} ${doha(r.land)}`}</p>}
+          </div>
+        </div>
+        <button type="button" className="tr-link" onClick={() => set({ done: doha(Date.now()) })}>First service finishes now</button>
+        <Step id="cr-ready" label="Rest A gets ready" value={v.ready} text={v.ready ? spanOf(v.ready) : 'No time'} by={5} min={0} max={60} onChange={x => set({ ready: x })} />
+        <Step id="cr-gap" label="Gap for sandwich service or handover" value={v.gap} text={v.gap ? spanOf(v.gap) : 'No gap'} by={5} min={0} max={90} onChange={x => set({ gap: x })} />
+        <Step id="cr-second" label="Second service before TOD" value={v.second} text={spanOf(v.second)} by={5} min={30} max={240} onChange={x => set({ second: x })} />
+        {Object.keys(typed).length > 0 && <button type="button" className="tr-link" onClick={clear}>Start again</button>}
+      </section>
+
+      {sum && (
+        <section className="tr-card">
+          <h2>The whole flight</h2>
+          <ul className="cr-steps">
+            <li><time>{v.done}</time><span>First main service finished</span></li>
+            <li><time>{clockOf(sum.a[0])}</time><span>Rest A starts</span></li>
+            <li><time>{clockOf(sum.a[1])}</time><span>{v.gap ? `Rest A ends, ${v.gap >= 15 ? 'everyone together' : 'change of crew'} for ${spanOf(v.gap)}` : 'Rest A ends, Rest B starts'}</span></li>
+            {v.gap > 0 && <li><time>{clockOf(sum.b[0])}</time><span>Rest B starts</span></li>}
+            <li><time>{clockOf(sum.b[1])}</time><span>Rest B ends</span></li>
+            <li><time>{clockOf(sum.service)}</time><span>Second main service</span></li>
+            <li><time>{clockOf(sum.tod)}</time><span>TOD</span></li>
+            <li><time>{clockOf(sum.land)}</time><span>Touch down, {TOD_TO_LAND} minutes after TOD</span></li>
+          </ul>
+        </section>
+      )}
 
       {r && canSave && (
         <section className="tr-card cr-mine">
@@ -115,14 +144,14 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
             <>
               {saved ? <p className="tr-note"><b>Your saved rest: {saved}</b> ({spanOf(Math.round((r.actual![1] - r.actual![0]) / MIN))}). Your nap after landing is planned from this.</p>
                 : <p className="tr-note">{r.set ? 'Your naps before pick-up and after landing are planned around it.' : 'Choose one, and your naps before pick-up and after landing are planned around it.'}</p>}
-              {mine && real && range(mine) !== saved && <button type="button" className="btn cr-save" disabled={busy} onClick={() => send({ op: 'restAt', set: r.set, from: clockOf(mine[0]), to: clockOf(mine[1]) }, 'Saved.')}>Save {range(mine)} as my rest</button>}
+              {mine && real && r.soon && range(mine) !== saved && <button type="button" className="btn cr-save" disabled={busy} onClick={() => send({ op: 'restAt', set: r.set, from: clockOf(mine[0]), to: clockOf(mine[1]) }, 'Saved.')}>Save {range(mine)} as my rest</button>}
               {own ? (
                 <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if (await send({ op: 'restAt', from, to }, 'Saved.')) setOwn(false) }}>
                   <label>My rest from<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label>
                   <label>to<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label>
                   <button className="btn" disabled={busy || !from || !to}>Save</button>
                 </form>
-              ) : <p className="cr-acts"><button type="button" className="tr-link" onClick={() => { setFrom(r.actual ? doha(r.actual[0]) : ''); setTo(r.actual ? doha(r.actual[1]) : ''); setOwn(true) }}>{saved ? 'Change my saved rest' : 'The purser gave me my times'}</button></p>}
+              ) : r.soon && <p className="cr-acts"><button type="button" className="tr-link" onClick={() => { setFrom(r.actual ? doha(r.actual[0]) : ''); setTo(r.actual ? doha(r.actual[1]) : ''); setOwn(true) }}>{saved ? 'Change my saved rest' : 'The purser gave me my times'}</button></p>}
             </>
           )}
           {msg && <p className={msg.ok ? 'tr-note' : 'tr-note cr-bad'} role="status">{msg.text}</p>}

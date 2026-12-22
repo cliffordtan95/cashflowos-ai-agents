@@ -540,31 +540,36 @@ function restOn(log: Log, trip: string | undefined, dir: 'out' | 'back'): RestSe
 // Rest times from the flying time: everyone works the first 3h, 30 min together in the middle and
 // from 2h before TOD (30 min before landing); the rest is split in two equal halves, as on the
 // Crew rest page (lib/crew-rest.ts), which works out the real times.
-export type RestCheck = { id: number; tz: string; city: string; wake: number | null; wakeEst: number | null; trip: string; dir: 'out' | 'back'; flight: string; hours: number; sure: boolean; set: RestSet | 'none' | null; derived: boolean; actual: [number, number] | null; dep: number; land: number; win: Record<RestSet, [number, number]> }
-export function restCheck(rows: Rec[], person: string, log: Log, now: number): RestCheck | null {
+export type RestCheck = { id: number; tz: string; city: string; wake: number | null; wakeEst: number | null; trip: string; dir: 'out' | 'back'; flight: string; hours: number; sure: boolean; set: RestSet | 'none' | null; derived: boolean; actual: [number, number] | null; dep: number; land: number; win: Record<RestSet, [number, number]>
+  // soon: from 12h before pick-up (or landing at the layover). off: it has really taken off.
+  // from: where the landing time comes from: FlightAware, the roster, or the flying distance.
+  soon: boolean; off: boolean; from: 'live' | 'roster' | 'distance' }
+// next: also show a long flight that is still days away (the Crew rest page).
+export function restCheck(rows: Rec[], person: string, log: Log, now: number, next = false): RestCheck | null {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && r.status !== 'turnaround')
     .sort((a, b) => String(a.meta.leave_doh ?? a.meta.return_doh).localeCompare(String(b.meta.leave_doh ?? b.meta.return_doh)))
   for (const t of trips) {
     const m = t.meta, live = liveOf(m), est = flightMs(m.lat, m.lon), trip = tripKey(m), city = String(m.city ?? m.iata ?? 'the layover')
-    const legs: { dir: 'out' | 'back'; dep: number; land: number; leave: number; flight: string; from?: number; est?: number; keyed?: boolean }[] = []
+    const legs: { dir: 'out' | 'back'; dep: number; land: number; leave: number; flight: string; from?: number; est?: number; keyed?: boolean; off: boolean; src: RestCheck['from'] }[] = []
     if (isDohaDateTime(m.leave_doh)) {
       const dep = live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh), land = live.out?.on ?? live.out?.eon ?? dep + est
-      legs.push({ dir: 'out', dep, land, leave: leaveHomeOf(m, t.status) ?? dep - 3 * HOUR, flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : `your flight to ${city}` })
+      legs.push({ off: !!live.out?.off, src: live.out?.on ?? live.out?.eon ? 'live' : 'distance', dir: 'out', dep, land, leave: leaveHomeOf(m, t.status) ?? dep - 3 * HOUR, flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : `your flight to ${city}` })
     }
     if (isDohaDateTime(m.return_doh)) {
       const bd = backDuty(m)!, { dep, land } = bd, leave = bd.pickup
       // The card for the flight home shows for the whole layover, so the wake-up call can go in early.
-      legs.push({ dir: 'back', dep, land, leave, from: isDohaDateTime(m.leave_doh) ? (live.out?.on ?? live.out?.eon ?? (live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh)) + est) : leave - 12 * HOUR, est: bd.wake, keyed: bd.keyed, flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : 'your flight home' })
+      legs.push({ off: !!live.back?.off, src: live.back?.on ?? live.back?.eon ? 'live' : 'roster', dir: 'back', dep, land, leave, from: isDohaDateTime(m.leave_doh) ? (live.out?.on ?? live.out?.eon ?? (live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh)) + est) : leave - 12 * HOUR, est: bd.wake, keyed: bd.keyed, flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : 'your flight home' })
     }
     for (const g of legs) {
       const hours = (g.land - g.dep) / HOUR
-      if (hours < 9 || now < Math.min(g.leave - 12 * HOUR, g.from ?? Infinity) || now > g.land) continue
+      const soon = now >= Math.min(g.leave - 12 * HOUR, g.from ?? Infinity)
+      if (hours < 9 || now > g.land || !(soon || next)) continue
       const r = restLog(log, trip), mine = r?.[g.dir], other = flip(r?.[g.dir === 'out' ? 'back' : 'out'])
       // Both rests exactly the same length, on whole 5 minutes.
       const FIVE = 5 * MIN, half = Math.floor((hours - 6) / 2 * HOUR / FIVE) * FIVE, a0 = Math.round((g.dep + 3 * HOUR) / FIVE) * FIVE
       return {
         tz: validTz(m.tz) ? m.tz : DOHA, city, id: t.id, wake: g.dir === 'back' && g.keyed ? g.est ?? null : null, wakeEst: g.est ?? null,
-        trip, dir: g.dir, flight: g.flight, hours, sure: hours >= 10, dep: g.dep, land: g.land,
+        soon, off: g.off, from: g.src, trip, dir: g.dir, flight: g.flight, hours, sure: hours >= 10, dep: g.dep, land: g.land,
         set: mine ?? other ?? null, derived: !mine && !!other, actual: r?.[g.dir === 'out' ? 'outAt' : 'backAt'] ?? null,
         win: { A: [a0, a0 + half], B: [a0 + half + 30 * MIN, a0 + 2 * half + 30 * MIN] },
       }

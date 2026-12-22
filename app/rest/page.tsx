@@ -18,5 +18,5 @@ export default async function Rest() {
   const rows = await getRecords(), people = rosterPeople(rows)
   const me = (role === 'crew' ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null
   const mine = await early.catch(() => null) // the sums work without it
-  return <RestBoard rest={me ? restCheck(rows, me, mine?.log ?? {}, Date.now()) : null} canSave={!!mine?.profile} crew={role === 'crew'} />
+  return <RestBoard rest={me ? restCheck(rows, me, mine?.log ?? {}, Date.now(), true) : null} canSave={!!mine?.profile} crew={role === 'crew'} />
 }
