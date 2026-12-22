@@ -100,11 +100,11 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {fresh && <ReportCard list={board.reports} crew={crew} />}
       <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
       <GoingOut board={board} busy={busy} send={b => send({ ...base, ...b })} />
+      <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
+      {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.rest && <RestCard r={board.rest} busy={busy} />}
       {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
       <CoachCard board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
-      <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
-      {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
       <ResultsCard board={board} days={profile.days} />
       {!fresh && board.reports.length > 0 && <ReportCard list={board.reports} crew={crew} folded />}
@@ -254,7 +254,7 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
           <p className="tr-note">Did anything hurt? Tap it.</p>
           <div className="tr-feel tr-why tr-hurt" role="group" aria-label="What hurt">{w.rows.map(r => <button type="button" key={r.name} disabled={busy} aria-pressed={w.hurt.includes(r.name)} onClick={() => say({ hurt: w.hurt.includes(r.name) ? w.hurt.filter(x => x !== r.name) : [...w.hurt, r.name] })}>{r.name}</button>)}</div>
         </>}
-      </> : <p className="tr-note">After your workout, tap “Workout done” below, then say here how it was.</p>}
+      </> : <p className="tr-note">After your workout, tap “Workout done” above, then say here how it was.</p>}
       <div className="tr-says">
         <h3>{crew ? HER_TRAINER : 'Ginger 🐺'}</h3>
         {c.sleep.length > 0 && <p><b>Sleep</b>{c.sleep.join(' ')}</p>}
