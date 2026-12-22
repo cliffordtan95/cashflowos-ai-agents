@@ -260,6 +260,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
         while (e <= a) e += 24 * H
         if (e - a > 10 * H || a > dep + 20 * H) return { ok: false, message: 'Those times don’t fit this flight. Use Doha time.' }
         rest[field] = [a, e]
+        if (b.set === 'A' || b.set === 'B') rest[b.dir === 'back' ? 'back' : 'out'] = b.set
       }
       d.rest = rest
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL

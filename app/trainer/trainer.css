@@ -222,3 +222,5 @@ body:has(.tr-blue) {
 .tr-outing .tr-outacts { flex: none; display: flex; gap: 16px; }
 .tr-out .tr-outing { margin: 10px 0 0; min-height: 44px; }
 .tr-out form input, .tr-out form select { min-height: 44px; box-sizing: border-box; }
+
+.tr-go { display: inline-flex; align-items: center; text-decoration: none; }

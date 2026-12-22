@@ -18,6 +18,7 @@ export const crewMayOpen = (path: string) =>
   path === '/' || path === '/api/ask' || path === '/trips' || path.startsWith('/trips/') ||
   path === '/us' || path === '/us/wrapped' || path === '/api/us' || path === '/api/us/photo' ||
   path === '/tasks' || path === '/api/tasks' || path === '/brief' || path === '/calendar' || path === '/api/calendar' ||
+  path === '/rest' || // crew rest sums, and her own rest only
   path === '/trainer' || path === '/api/trainer' || // her own trainer page only (lib/trainer.ts)
   path === '/api/roster' || // her own roster upload, filed under her name
   path === '/notifications' || path === '/api/push' || // her own phone notifications

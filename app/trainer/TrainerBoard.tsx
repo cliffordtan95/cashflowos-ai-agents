@@ -4,6 +4,7 @@
 // short setup form. All writes go to /api/trainer, then the page reloads its data.
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import Figure from './Figure'
 import { move } from './moves'
 import type { Coach, OutNote } from '@/lib/trainer-coach'
@@ -99,7 +100,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       {fresh && <ReportCard list={board.reports} crew={crew} />}
       <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
       <GoingOut board={board} busy={busy} send={b => send({ ...base, ...b })} />
-      {board.rest && <RestCard r={board.rest} busy={busy} send={b => send({ ...base, ...b })} />}
+      {board.rest && <RestCard r={board.rest} busy={busy} />}
       {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
       <CoachCard board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
       <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
@@ -140,43 +141,23 @@ function Landing({ check: c, busy, send }: { check: LandCheck; busy: boolean; se
 }
 
 // -------------------------------------------- crew rest on board
-const hm = (ms: number) => { const m = Math.round(ms / 60_000 / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
-function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+// The sums and the choice live on the Crew rest page; here only what the naps are planned from,
+// and the wake-up call for the flight home, which ends the sleep at the layover.
+function RestCard({ r, busy }: { r: RestCheck; busy: boolean }) {
   const doha = (ms: number) => at(ms, 'Asia/Qatar')
-  const opts: [string, string][] = [['A', 'First rest'], ['B', 'Second rest'], ...(r.sure ? [] : [['none', 'No rest'] as [string, string]])]
-  const mine = r.set === 'A' || r.set === 'B' ? r.win[r.set] : null
-  const name = (x: string) => (x === 'A' ? 'first' : 'second')
-  // Empty until they type their real rest: without it the estimate is used.
-  const [from, setFrom] = useState(r.actual ? doha(r.actual[0]) : '')
-  const [to, setTo] = useState(r.actual ? doha(r.actual[1]) : '')
   const router = useRouter()
   const [wakeMsg, setWakeMsg] = useState('')
-  const [edit, setEdit] = useState(false)
   const [wake, setWake] = useState(r.wake ? at(r.wake, r.tz) : '')
   return (
     <section className="tr-card tr-land">
       <h2>Crew rest on {r.flight}</h2>
-      <p className="tr-note" style={{ marginTop: 0 }}>About {hm(r.hours * HOUR)} flying{r.sure ? '' : ', so there is usually a rest'}. Which rest are you?</p>
-      <div className="tr-feel" role="group" aria-label="Your crew rest">
-        {opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={r.set === v} onClick={() => send({ op: 'rest', trip: r.trip, dir: r.dir, set: v })}>{t}</button>)}
-      </div>
-      {r.actual && !edit ? (
-        <p className="tr-note">
-          <b>Your real rest: {doha(r.actual[0])}–{doha(r.actual[1])} Doha time</b> ({hm(r.actual[1] - r.actual[0])}). Your nap after landing is planned from this.{' '}
-          <button type="button" className="tr-link" onClick={() => setEdit(true)}>Change</button>
-        </p>
-      ) : mine ? (
-        <p className="tr-note">
-          <b>Estimate: {doha(mine[0])}–{doha(mine[1])} Doha time</b>, {hm(mine[0] - r.dep)} to {hm(mine[1] - r.dep)} after take-off.
-          {r.derived && ` You had the ${name(r.set === 'A' ? 'B' : 'A')} rest on the way out.`}
-          {r.dir === 'out' && ` Coming back you have the ${name(r.set === 'A' ? 'B' : 'A')} rest.`}
-          {' '}Your nap before pick-up and after landing are planned around it.
-        </p>
-      ) : r.set === 'none' ? (
-        <p className="tr-note">No rest on this flight. Your naps stay as planned.</p>
-      ) : (
-        <p className="tr-note">First rest about {doha(r.win.A[0])}–{doha(r.win.A[1])}, second about {doha(r.win.B[0])}–{doha(r.win.B[1])} Doha time. Worked out from the flying time: everyone works the first 3h, 30 minutes together in the middle and the last 2h.</p>
-      )}
+      <p className="tr-note" style={{ marginTop: 4 }}>
+        {r.set === 'none' ? 'No rest on this flight. Your naps stay as planned.'
+          : r.actual ? <><b>Your rest: {doha(r.actual[0])}–{doha(r.actual[1])} Doha time.</b> Your nap after landing is planned from it.</>
+          : r.set ? <><b>Rest {r.set}, about {doha(r.win[r.set][0])}–{doha(r.win[r.set][1])} Doha time.</b> Your naps are planned around it.</>
+          : 'Say which rest you are, and your naps are planned around it.'}
+      </p>
+      <Link className="tr-link tr-go" href="/rest">Open Crew rest</Link>
       {r.dir === 'back' && r.wakeEst !== null && (
         <>
           <form className="tr-eat tr-rest-at" onSubmit={async e => {
@@ -190,14 +171,6 @@ function RestCard({ r, busy, send }: { r: RestCheck; busy: boolean; send: (b: Re
           <p className="tr-note">{wakeMsg ? `${wakeMsg} ` : ''}{r.wake ? `Your sleep here ends at your wake-up call, ${at(r.wake, r.tz)}; pick-up ${at(r.wake + HOUR, r.tz)}.` : `Estimate: wake-up call ${at(r.wakeEst, r.tz)} (3h before take-off), pick-up ${at(r.wakeEst + HOUR, r.tz)}. Put in your real wake-up call when you get it.`}</p>
         </>
       )}
-      {r.set !== 'none' && (!r.actual || edit) && (
-        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'restAt', trip: r.trip, dir: r.dir, dep: r.dep, from, to })).ok) setEdit(false) }}>
-          <label>Real rest from<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label>
-          <label>to<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label>
-          <button className="btn" disabled={busy || !from || !to}>Save</button>
-        </form>
-      )}
-      {r.set !== 'none' && (!r.actual || edit) && <p className="tr-note">Got your real rest times on board? Put them in, in Doha time. Until then the estimate is used.</p>}
     </section>
   )
 }

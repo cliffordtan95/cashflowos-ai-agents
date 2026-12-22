@@ -521,9 +521,10 @@ function tagged(segs: Seg[], log: Log): Seg[] {
     s.restNext = s.home ? restOn(log, s.nextTrip, 'out') : restOn(log, s.trip, 'back')
     // Their real wake-up call at the layover replaces the estimate (take-off guessed from the landing).
     s.restPrev = s.home ? restOn(log, s.fromTrip, 'back') : restOn(log, s.trip, 'out')
-    // Real rest times beat the estimate: a rest that ended within 3h of landing counts as the second rest.
+    // Real rest times beat the estimate: a rest that ended within 3h 45m of landing counts as Rest B
+    // (it ends up to 3h before TOD, which is 30 min before landing; Rest A always ends earlier than that).
     const real = s.home ? restLog(log, s.fromTrip)?.backAt : restLog(log, s.trip)?.outAt
-    if (real && s.arrived !== null) s.restPrev = s.arrived - real[1] <= 3 * HOUR ? 'B' : 'A'
+    if (real && s.arrived !== null) s.restPrev = s.arrived - real[1] <= 3.75 * HOUR ? 'B' : 'A'
   }
   return segs
 }
@@ -537,7 +538,8 @@ function restOn(log: Log, trip: string | undefined, dir: 'out' | 'back'): RestSe
 }
 // The rest card: for the next flight of 9h or more, from 12h before its pick-up until it lands.
 // Rest times from the flying time: everyone works the first 3h, 30 min together in the middle and
-// the last 2h; the rest is split in two equal halves (first rest, then second rest).
+// from 2h before TOD (30 min before landing); the rest is split in two equal halves, as on the
+// Crew rest page (lib/crew-rest.ts), which works out the real times.
 export type RestCheck = { id: number; tz: string; city: string; wake: number | null; wakeEst: number | null; trip: string; dir: 'out' | 'back'; flight: string; hours: number; sure: boolean; set: RestSet | 'none' | null; derived: boolean; actual: [number, number] | null; dep: number; land: number; win: Record<RestSet, [number, number]> }
 export function restCheck(rows: Rec[], person: string, log: Log, now: number): RestCheck | null {
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && r.status !== 'turnaround')
@@ -559,7 +561,7 @@ export function restCheck(rows: Rec[], person: string, log: Log, now: number): R
       if (hours < 9 || now < Math.min(g.leave - 12 * HOUR, g.from ?? Infinity) || now > g.land) continue
       const r = restLog(log, trip), mine = r?.[g.dir], other = flip(r?.[g.dir === 'out' ? 'back' : 'out'])
       // Both rests exactly the same length, on whole 5 minutes.
-      const FIVE = 5 * MIN, half = Math.floor((hours - 5.5) / 2 * HOUR / FIVE) * FIVE, a0 = Math.round((g.dep + 3 * HOUR) / FIVE) * FIVE
+      const FIVE = 5 * MIN, half = Math.floor((hours - 6) / 2 * HOUR / FIVE) * FIVE, a0 = Math.round((g.dep + 3 * HOUR) / FIVE) * FIVE
       return {
         tz: validTz(m.tz) ? m.tz : DOHA, city, id: t.id, wake: g.dir === 'back' && g.keyed ? g.est ?? null : null, wakeEst: g.est ?? null,
         trip, dir: g.dir, flight: g.flight, hours, sure: hours >= 10, dep: g.dep, land: g.land,

@@ -1,13 +1,13 @@
 // 🐺 Ginger's service worker.
 // 1) Notifications: shows what Ginger sends, and opens the right page on a tap.
 // 2) Offline: keeps the last copy of each page you opened (and Home, Trips,
-//    Trainer, Calendar, Brief, Tasks, Us, saved in the background), so with no
+//    Trainer, Crew rest, Calendar, Brief, Tasks, Us, saved in the background), so with no
 //    internet — on board, in the bunk — the app still shows your last times.
 //    Changes still need internet. Nothing from /api is ever kept.
 // 3) Quick start: those same pages open from the saved copy at once when it is from
 //    today, and the page then updates itself (app/_components/Offline.tsx).
 const PAGES = 'ginger-pages-v1', FILES = 'ginger-files-v1'
-const WARM = ['/', '/trips', '/trainer', '/calendar', '/brief', '/tasks', '/us']
+const WARM = ['/', '/trips', '/trainer', '/calendar', '/brief', '/tasks', '/us', '/rest']
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil((async () => {

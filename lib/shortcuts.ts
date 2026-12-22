@@ -8,6 +8,7 @@ export const SECTIONS = [
   { href: '/calendar', label: 'Calendar', ico: 'calendar' },
   { href: '/tasks', label: 'Tasks', ico: 'tasks' },
   { href: '/trips', label: 'Trips', ico: 'trips' },
+  { href: '/rest', label: 'Crew rest', ico: 'rest' },
   { href: '/trainer', label: 'Trainer', ico: 'trainer' },
   { href: '/cash-in', label: 'Cash In', ico: 'cashIn' },
   { href: '/cash-out', label: 'Cash Out', ico: 'cashOut' },
@@ -17,7 +18,7 @@ export const SECTIONS = [
 
 // The crew login's sections: no money pages. She keeps four on the bar, as before.
 export const CREW_SECTIONS = [
-  ...SECTIONS.filter(s => ['/brief', '/us', '/calendar', '/tasks', '/trips', '/trainer'].includes(s.href)),
+  ...SECTIONS.filter(s => ['/brief', '/us', '/calendar', '/tasks', '/trips', '/rest', '/trainer'].includes(s.href)),
   { href: '/notifications', label: 'Settings', ico: 'settings' },
 ] as typeof SECTIONS
 

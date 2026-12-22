@@ -15,6 +15,7 @@ const PATHS: Record<string, React.ReactNode> = {
   tasks: <><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" /><path d="m8 12 3 3 5-6" /></>,
   calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="3.5" /><path d="M3.5 10h17M8 2.8V7M16 2.8V7" /></>,
   trips: <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />,
+  rest: <path d="M3 6v13M3 16h18v3M21 16v-3a4 4 0 0 0-4-4h-6v7M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z" />,
   trainer: <path d="M7 7v10M4 9.5v5M17 7v10M20 9.5v5M7 12h10M2 12h2M20 12h2" />,
   employees: <><rect x="4" y="8" width="16" height="12" rx="3.5" /><path d="M12 4v4M9.5 13v1.5M14.5 13v1.5M2 13.5v2M22 13.5v2" /><circle cx="12" cy="3.5" r=".9" fill="currentColor" /></>,
   settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></>,

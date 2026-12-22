@@ -19,6 +19,7 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   ] },
   { label: 'Flying', tabs: [
     { href: '/trips', label: 'Trips' },
+    { href: '/rest', label: 'Crew rest' },
     { href: '/trainer', label: 'Trainer' },
   ] },
   { label: 'Us', tabs: [
@@ -42,7 +43,7 @@ export const TABS = NAV_GROUPS.flatMap(g => g.tabs)
 // already knows the number) to show the clay 🙋 badge on Approvals. We never
 // fetch here — a client nav must stay free of its own server round-trips.
 // A crew login (e.g. a spouse) only ever sees this.
-const CREW_GROUPS = [{ label: 'Our rosters', tabs: [{ href: '/', label: 'Home' }, { href: '/brief', label: "Today's brief" }, { href: '/calendar', label: 'Calendar' }, { href: '/us', label: 'Us ❤️' }, { href: '/trips', label: 'Trips' }, { href: '/tasks', label: 'Tasks' }, { href: '/trainer', label: 'Trainer' }, { href: '/notifications', label: 'Face ID & alerts' }] }]
+const CREW_GROUPS = [{ label: 'Our rosters', tabs: [{ href: '/', label: 'Home' }, { href: '/brief', label: "Today's brief" }, { href: '/calendar', label: 'Calendar' }, { href: '/us', label: 'Us ❤️' }, { href: '/trips', label: 'Trips' }, { href: '/tasks', label: 'Tasks' }, { href: '/rest', label: 'Crew rest' }, { href: '/trainer', label: 'Trainer' }, { href: '/notifications', label: 'Face ID & alerts' }] }]
 
 export default function Nav({ pendingCount, crew, openTasks = 0 }: { pendingCount?: number; crew?: boolean; openTasks?: number }) {
   const path = usePathname()
