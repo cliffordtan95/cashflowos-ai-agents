@@ -22,3 +22,7 @@
 .tr .cr-save { width: 100%; margin-top: 14px; }
 .tr .cr-bad { color: var(--rust); }
 .cr-steps li:first-child { border-top: 0; }
+
+/* The layover's own time, next to Doha's */
+.cr-two .cr-local { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cr-steps time small { font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,7 @@ import type { RestCheck, RestSet } from '@/lib/trainer-plan'
 
 const MIN = 60_000
 const doha = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Qatar' })
+const minsOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Qatar' })
 
 // One number they can change with a tap; the rests follow at once.
@@ -75,6 +76,12 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
     if (a.ok) router.refresh()
     return a.ok
   }
+  // The same minute on the clock at the layover, when that is not Doha's.
+  const there = (ms: number) => (r && !Number.isNaN(ms) ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: r.tz }) : '')
+  const ahead = r ? minsOf(there(r.land)) - minsOf(doha(r.land)) : 0, two = !!ahead
+  const local = (m: number) => clockOf(m + ahead)
+  const under = (hhmm: string) => (two && /^\d\d:\d\d$/.test(hhmm) ? <p className="cr-src">{local(minsOf(hhmm))} {r!.city} time</p> : null)
+  const both = (m: number) => <time>{clockOf(m)}{two && <small>{local(m)}</small>}</time>
   const mine = sum && (r?.set === 'A' ? sum.a : r?.set === 'B' ? sum.b : null)
   const range = (x: [number, number]) => `${clockOf(x[0])}–${clockOf(x[1])}`
   const saved = r?.actual ? `${doha(r.actual[0])}–${doha(r.actual[1])}` : ''
@@ -85,16 +92,16 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
       <header className="tr-head">
         <div>
           <h1 className="ph">Crew rest</h1>
-          <p className="tr-sub">{r ? <>{r.flight} · {dayOf(r.dep)} · take-off <b>{doha(r.dep)}</b>, landing about <b>{doha(r.land)}</b></> : 'For any flight. Type the times below.'}</p>
-          <p className="tr-sub">All times are Doha time</p>
+          <p className="tr-sub">{r ? <>{r.flight} · {dayOf(r.dep)} · take-off <b>{doha(r.dep)}</b>, landing about <b>{doha(r.land)}</b>{two && ` (${there(r.dep)} and ${there(r.land)} ${r.city} time)`}</> : 'For any flight. Type the times below.'}</p>
+          <p className="tr-sub">{two ? `Doha time first, ${r!.city} time under it.` : 'All times are Doha time'}</p>
         </div>
       </header>
 
       <section className="tr-card cr-out" aria-live="polite">
         {sum ? (
           <div className="cr-two">
-            <div><span>Rest A</span><strong>{range(sum.a)}</strong><span>{spanOf(sum.half)}</span></div>
-            <div><span>Rest B</span><strong>{range(sum.b)}</strong><span>{spanOf(sum.half)}</span></div>
+            <div><span>Rest A</span><strong>{range(sum.a)}</strong>{two && <span className="cr-local">{local(sum.a[0])}–{local(sum.a[1])} {r!.city}</span>}<span>{spanOf(sum.half)}</span></div>
+            <div><span>Rest B</span><strong>{range(sum.b)}</strong>{two && <span className="cr-local">{local(sum.b[0])}–{local(sum.b[1])} {r!.city}</span>}<span>{spanOf(sum.half)}</span></div>
           </div>
         ) : <p className="tr-note" style={{ marginTop: 0 }}>{out && 'error' in out ? out.error : 'Put in when the first main service finishes and the TOD, and both rests show here.'}</p>}
       </section>
@@ -103,10 +110,12 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
         <div className="cr-form">
           <div>
             <label>First service finished<input id="cr-done" type="time" value={v.done} onChange={e => set({ done: e.target.value })} /></label>
+            {under(v.done)}
             {r && <p className="cr-src">{typed.done !== undefined ? <button type="button" className="tr-link" onClick={() => set({ done: undefined })}>Back to estimate, {start.done}</button> : 'Estimate, 2h 40m after take-off'}</p>}
           </div>
           <div>
             <label>TOD<input id="cr-tod" type="time" value={v.tod} onChange={e => set({ tod: e.target.value })} /></label>
+            {under(v.tod)}
             {r && <p className="cr-src">{typed.tod !== undefined ? <button type="button" className="tr-link" onClick={() => set({ tod: undefined })}>Back to estimate, {start.tod}</button> : `Estimate from ${source} ${doha(r.land)}`}</p>}
           </div>
         </div>
@@ -121,14 +130,14 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
         <section className="tr-card">
           <h2>The whole flight</h2>
           <ul className="cr-steps">
-            <li><time>{v.done}</time><span>First main service finished</span></li>
-            <li><time>{clockOf(sum.a[0])}</time><span>Rest A starts</span></li>
-            <li><time>{clockOf(sum.a[1])}</time><span>{v.gap ? `Rest A ends, ${v.gap >= 15 ? 'everyone together' : 'change of crew'} for ${spanOf(v.gap)}` : 'Rest A ends, Rest B starts'}</span></li>
-            {v.gap > 0 && <li><time>{clockOf(sum.b[0])}</time><span>Rest B starts</span></li>}
-            <li><time>{clockOf(sum.b[1])}</time><span>Rest B ends</span></li>
-            <li><time>{clockOf(sum.service)}</time><span>Second main service</span></li>
-            <li><time>{clockOf(sum.tod)}</time><span>TOD</span></li>
-            <li><time>{clockOf(sum.land)}</time><span>Touch down, {TOD_TO_LAND} minutes after TOD</span></li>
+            <li>{both(minsOf(v.done))}<span>First main service finished</span></li>
+            <li>{both(sum.a[0])}<span>Rest A starts</span></li>
+            <li>{both(sum.a[1])}<span>{v.gap ? `Rest A ends, ${v.gap >= 15 ? 'everyone together' : 'change of crew'} for ${spanOf(v.gap)}` : 'Rest A ends, Rest B starts'}</span></li>
+            {v.gap > 0 && <li>{both(sum.b[0])}<span>Rest B starts</span></li>}
+            <li>{both(sum.b[1])}<span>Rest B ends</span></li>
+            <li>{both(sum.service)}<span>Second main service</span></li>
+            <li>{both(sum.tod)}<span>TOD</span></li>
+            <li>{both(sum.land)}<span>Touch down, {TOD_TO_LAND} minutes after TOD</span></li>
           </ul>
         </section>
       )}
@@ -142,12 +151,12 @@ export default function RestBoard({ rest: r, canSave, crew }: { rest: RestCheck 
           {r.derived && <p className="tr-note">You had {r.set === 'A' ? 'Rest B' : 'Rest A'} on the way out, so this way it is {r.set === 'A' ? 'Rest A' : 'Rest B'}. Tap to change it.</p>}
           {r.set === 'none' ? <p className="tr-note">No rest on this flight. Your naps stay as planned.</p> : (
             <>
-              {saved ? <p className="tr-note"><b>Your saved rest: {saved}</b> ({spanOf(Math.round((r.actual![1] - r.actual![0]) / MIN))}). Your nap after landing is planned from this.</p>
+              {saved ? <p className="tr-note"><b>Your saved rest: {saved}</b>{two && `, ${there(r.actual![0])}–${there(r.actual![1])} ${r.city} time`} ({spanOf(Math.round((r.actual![1] - r.actual![0]) / MIN))}). Your nap after landing is planned from this.</p>
                 : <p className="tr-note">{r.set ? 'Your naps before pick-up and after landing are planned around it.' : 'Choose one, and your naps before pick-up and after landing are planned around it.'}</p>}
               {mine && real && r.soon && range(mine) !== saved && <button type="button" className="btn cr-save" disabled={busy} onClick={() => send({ op: 'restAt', set: r.set, from: clockOf(mine[0]), to: clockOf(mine[1]) }, 'Saved.')}>Save {range(mine)} as my rest</button>}
               {own ? (
                 <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if (await send({ op: 'restAt', from, to }, 'Saved.')) setOwn(false) }}>
-                  <label>My rest from<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label>
+                  <label>My rest from (Doha time)<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label>
                   <label>to<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label>
                   <button className="btn" disabled={busy || !from || !to}>Save</button>
                 </form>

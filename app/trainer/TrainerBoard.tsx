@@ -23,7 +23,7 @@ export type Board = {
   day: DayPlan
   session: Result
   past: (Result & { date: string })[]
-  instead: Result[]; onTop: Result[]; more: (Result & { extra: number })[]; go: number | null; cups: FlightCups | null
+  library: Row[]; instead: Result[]; onTop: Result[]; more: (Result & { extra: number })[]; go: number | null; cups: FlightCups | null
   partner: string | null
   review: Results
   reports: Report[]; nextReport: string
@@ -42,6 +42,11 @@ type Reply = { ok: boolean; message?: string; [k: string]: any }
 
 const HOUR = 3_600_000
 const at = (ms: number, tz: string) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+const DOHA = 'Asia/Qatar'
+// The same time on the other clock, or '' when both clocks show the same. b = the end of a stretch.
+const stretch = (tz: string, a: number, b?: number) => at(a, tz) + (b === undefined ? '' : `–${at(b, tz)}`)
+const other = (tz: string, a: number, b?: number) => (stretch(tz, a, b) === stretch(DOHA, a, b) ? '' : stretch(tz, a, b))
+const inDoha = (tz: string, a: number, b?: number) => (other(tz, a, b) ? `${stretch(DOHA, a, b)} Doha` : '')
 const day = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const PLACE: Record<Place, string> = { gym: 'Gym', dumbbells: 'Dumbbells', body: 'Body weight' }
 
@@ -88,7 +93,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
           <h1 className="ph">{d.headline}</h1>
           <p className="tr-sub">
             {day(d.date)}
-            {d.event && <> · {d.event.label} {d.event.about ? 'about ' : ''}<b>{at(d.event.at, d.tz)}</b></>}
+            {d.event && <> · {d.event.label} {d.event.about ? 'about ' : ''}<b>{at(d.event.at, d.tz)}</b>{inDoha(d.tz, d.event.at) && ` (${inDoha(d.tz, d.event.at)})`}</>}
             {d.standby && <> · {d.standby}</>}
             <> · {d.home ? 'Doha' : d.city} time</>
           </p>
@@ -145,7 +150,9 @@ function Landing({ check: c, busy, send }: { check: LandCheck; busy: boolean; se
 // and the wake-up call for the flight home, which ends the sleep at the layover.
 function RestCard({ r, busy }: { r: RestCheck; busy: boolean }) {
   const doha = (ms: number) => at(ms, 'Asia/Qatar')
+  const there = (a: number, b: number) => (other(r.tz, a, b) ? `, ${other(r.tz, a, b)} ${r.city} time` : '')
   const router = useRouter()
+  const twice = (ms: number) => at(ms, r.tz) + (inDoha(r.tz, ms) && ` (${inDoha(r.tz, ms)})`)
   const [wakeMsg, setWakeMsg] = useState('')
   const [wake, setWake] = useState(r.wake ? at(r.wake, r.tz) : '')
   return (
@@ -153,8 +160,8 @@ function RestCard({ r, busy }: { r: RestCheck; busy: boolean }) {
       <h2>Crew rest on {r.flight}</h2>
       <p className="tr-note" style={{ marginTop: 4 }}>
         {r.set === 'none' ? 'No rest on this flight. Your naps stay as planned.'
-          : r.actual ? <><b>Your rest: {doha(r.actual[0])}–{doha(r.actual[1])} Doha time.</b> Your nap after landing is planned from it.</>
-          : r.set ? <><b>Rest {r.set}, about {doha(r.win[r.set][0])}–{doha(r.win[r.set][1])} Doha time.</b> Your naps are planned around it.</>
+          : r.actual ? <><b>Your rest: {doha(r.actual[0])}–{doha(r.actual[1])} Doha time{there(...r.actual)}.</b> Your nap after landing is planned from it.</>
+          : r.set ? <><b>Rest {r.set}, about {doha(r.win[r.set][0])}–{doha(r.win[r.set][1])} Doha time{there(...r.win[r.set])}.</b> Your naps are planned around it.</>
           : 'Say which rest you are, and your naps are planned around it.'}
       </p>
       <Link className="tr-link tr-go" href="/rest">Open Crew rest</Link>
@@ -168,7 +175,7 @@ function RestCard({ r, busy }: { r: RestCheck; busy: boolean }) {
             <label>Wake-up call, {r.city} time<input type="time" value={wake} onChange={e => setWake(e.target.value)} /></label>
             <button className="btn" disabled={busy || !wake || (!!r.wake && wake === at(r.wake, r.tz))}>Save</button>
           </form>
-          <p className="tr-note">{wakeMsg ? `${wakeMsg} ` : ''}{r.wake ? `Your sleep here ends at your wake-up call, ${at(r.wake, r.tz)}; pick-up ${at(r.wake + HOUR, r.tz)}.` : `Estimate: wake-up call ${at(r.wakeEst, r.tz)} (3h before take-off), pick-up ${at(r.wakeEst + HOUR, r.tz)}. Put in your real wake-up call when you get it.`}</p>
+          <p className="tr-note">{wakeMsg ? `${wakeMsg} ` : ''}{r.wake ? `Your sleep here ends at your wake-up call, ${twice(r.wake)}; pick-up ${twice(r.wake + HOUR)}.` : `Estimate: wake-up call ${twice(r.wakeEst)}, 3h before take-off, pick-up ${twice(r.wakeEst + HOUR)}. Put in your real wake-up call when you get it.`}</p>
         </>
       )}
     </section>
@@ -311,7 +318,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
   const label = (b: DayPlan['sleeps'][number]) => (b.real && b.start <= now ? 'Asleep since' : b.real ? 'You slept' : b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
-  const coffee = d.coffee === null || board.cups ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null
+  const coffee = d.coffee === null || board.cups ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}${inDoha(d.tz, d.coffee) && ` (${inDoha(d.tz, d.coffee)})`}` : next && next.start > now ? 'No more coffee before sleep' : null
   return (
     <section className="tr-card tr-today">
       <div className="tr-times">
@@ -319,11 +326,13 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
           <p><i className="gym" />{board.done ? 'Workout done' : 'Gym'}</p>
           <strong>{d.gym ? at(d.gym, d.tz) : 'Rest'}</strong>
           <span>{d.gym ? board.session.name : 'Recovery today'}</span>
+          {d.gym && inDoha(d.tz, d.gym) && <em>{inDoha(d.tz, d.gym)}</em>}
         </div>
         <div>
           <p><i className={next?.kind === 'early' ? 'early' : 'sleep'} />{next ? `${label(next)}${today ? '' : ` ${weekday(next)}`}` : 'Sleep'}</p>
           <strong>{next ? at(next.start, next.tz) : '—'}</strong>
           <span>{next ? `to ${at(next.end, next.tz)}${next.tz !== d.tz ? `, ${next.city} time` : ''}` : 'See tomorrow'}</span>
+          {next && inDoha(next.tz, next.start) && <em>{inDoha(next.tz, next.start, next.end)}</em>}
         </div>
       </div>
       <div className="tr-bar" role="img" aria-label="Your day from midnight to midnight, with sleep, gym and duty">
@@ -345,7 +354,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
           {later && <>{today ? 'Then' : 'First a'} {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
         </p>
       )}
-      {board.cups && <Coffee c={board.cups} now={now} here={d.tz} />}
+      {board.cups && <Coffee c={board.cups} now={now} />}
       {/* The sleep they really take: tap when going to sleep and when up, or type it in after. */}
       <div className={called ? 'tr-sleep called' : 'tr-sleep'} ref={bed}>
         {board.asleep
@@ -364,9 +373,14 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
   )
 }
 // ☕ Coffee around the next flight: before the sleep that comes first, the crew rest and the sleep after landing.
-function Coffee({ c, now, here }: { c: FlightCups; now: number; here: string }) {
-  const place = (tz: string) => (tz === here ? '' : ` ${tz === 'Asia/Qatar' ? 'Doha' : tz.split('/').pop()!.replace(/_/g, ' ')} time`)
-  const span = (x: Cup) => `${at(x.start, x.tz2)}–${at(x.end, x.tz2)}${place(x.tz2)}`
+function Coffee({ c, now }: { c: FlightCups; now: number }) {
+  // Both clocks, the one they live by at that moment first. A sleep at home needs only Doha.
+  const two = (x: Cup, tz: string, a: number, b?: number) => {
+    const f = (z: string) => stretch(z, a, b)
+    if (f(c.away.tz) === f(DOHA) || ((x.what === 'sleep' || x.what === 'nap') && x.tz2 === DOHA)) return [f(tz), '']
+    const doha = `${f(DOHA)} Doha`, there = `${f(c.away.tz)} ${c.away.city}`
+    return tz === DOHA ? [doha, there] : [there, doha]
+  }
   const what = (x: Cup) => (x.what === 'rest' ? (x.set ? `Rest ${x.set}` : 'your crew rest') : x.what === 'landed' ? `your ${x.end - x.start < 4 * HOUR ? 'nap' : 'sleep'} after landing` : `your ${x.what}`)
   const live = c.cups.filter(x => x.start > now)
   if (!live.length) return null
@@ -375,8 +389,9 @@ function Coffee({ c, now, here }: { c: FlightCups; now: number; here: string }) 
       <h3>☕ Coffee for your flight{c.to && ` to ${c.to}`}</h3>
       <ul>{live.map(x => (
         <li key={`${x.what}${x.set ?? ''}${x.start}`}>
-          <b>{x.none ? 'No coffee' : now >= x.at ? 'No more coffee' : `Last coffee ${at(x.at, x.tz)}${place(x.tz)}`}</b>
-          <span>{x.set ? `If you are ${what(x)}, ` : `Before ${what(x)}, `}{span(x)}{x.one && !x.none && now < x.at && '. Just one, after you wake up'}</span>
+          <b>{x.none ? 'No coffee' : now >= x.at ? 'No more coffee' : `Last coffee ${two(x, x.tz, x.at)[0]}`}</b>
+          {!x.none && now < x.at && two(x, x.tz, x.at)[1] && <em>{two(x, x.tz, x.at)[1]}</em>}
+          <span>{x.set ? `If you are ${what(x)}, ` : `Before ${what(x)}, `}{two(x, x.tz2, x.start, x.end).filter(Boolean).map((t, i) => <i key={t}>{i ? ` (${t})` : t}</i>)}{x.one && !x.none && now < x.at && '. Just one, after you wake up'}</span>
         </li>
       ))}</ul>
       <p className="tr-note">{c.rest === 'ask' ? <>Say which rest you are in <Link href="/rest">Crew rest</Link> and this shows only yours.</>
@@ -419,7 +434,7 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
       )}
       {board.easier && !board.tired && !board.done && <p className="tr-note">Your last 3 workouts felt hard, so this one has one set less.</p>}
       {!review && s.strength && !board.done && <p className="tr-note">Fits your gym time, with a 5 minute warm-up and the rests between sets.</p>}
-      {review ? <Review key={`${board.day.date}${review.s.id}${review.extra ?? ''}`} s={review.s} go={review.extra === undefined ? board.go : null} extra={review.extra !== undefined} busy={busy} onCancel={() => setReview(null)} onSave={async b => { if ((await send({ ...b, session: review.s.id, place: review.s.place, ...(review.extra !== undefined ? { extra: review.extra } : {}) })).ok) { setReview(null); setList(null) } }} /> : <>
+      {review ? <Review key={`${board.day.date}${review.s.id}${review.extra ?? ''}`} s={review.s} go={review.extra === undefined ? board.go : null} library={review.s.id === 'M' ? board.library : undefined} extra={review.extra !== undefined} busy={busy} onCancel={() => setReview(null)} onSave={async b => { if ((await send({ ...b, session: review.s.id, place: review.s.place, ...(review.extra !== undefined ? { extra: review.extra } : {}) })).ok) { setReview(null); setList(null) } }} /> : <>
       {s.time && <p className="tr-note">You trained <b>{at(s.time[0], s.tz)}–{at(s.time[1], s.tz)}</b>, {mins(s.time)}.</p>}
       {s.id !== 'X' && <ul className="tr-ex">
         {s.rows.map(r => r.fixed
@@ -494,8 +509,11 @@ type Line = { kg: string; reps: string }
 // One form for the whole workout. If sets were saved along the way it starts from those;
 // if none were, it starts from the plan, so a workout done as planned is one tap.
 const DID = ['Swimming', 'Running', 'Cycling', 'Yoga', 'Pilates', 'Football', 'Gym class', 'Long walk']
-function Review({ s, go, extra, busy, onSave, onCancel }: { s: Result; go?: number | null; extra?: boolean; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
-  const lifts = s.rows.filter(r => !r.fixed), others = s.rows.filter(r => r.fixed)
+const AREA: [string, (n: string) => boolean][] = [['Core and cardio', n => /plank|leg raise|lower back|superman|walk$/i.test(n)], ['Legs', n => /squat|deadlift|leg press|leg curl|calf|thrust|bridge/i.test(n)], ['Upper body', () => true]]
+function Review({ s, library, go, extra, busy, onSave, onCancel }: { s: Result; library?: Row[]; go?: number | null; extra?: boolean; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
+  const mix = !!library
+  const [rows, setRows] = useState(s.rows) // only their own mix can change this
+  const lifts = rows.filter(r => !r.fixed), others = rows.filter(r => r.fixed)
   const any = lifts.some(r => r.logged.length)
   const planned = (r: Row): Line => ({ kg: r.kg === null ? '' : String(r.kg), reps: String(r.reps) })
   const [sets, setSets] = useState<Record<string, Line[]>>(() => Object.fromEntries(lifts.map(r => [r.name, any ? r.logged.map(x => ({ kg: String(x[0]), reps: String(x[1]) })) : Array.from({ length: r.sets }, () => planned(r))])))
@@ -510,13 +528,33 @@ function Review({ s, go, extra, busy, onSave, onCancel }: { s: Result; go?: numb
   const [to, setTo] = useState(() => (s.time ? at(s.time[1], s.tz) : go && Date.now() - go >= 5 * 60_000 ? at(Date.now(), s.tz) : ''))
   const own = s.id === 'X'
   const put = (n: string, list: Line[]) => setSets(x => ({ ...x, [n]: list }))
-  const missing = lifts.find(r => sets[r.name].some(l => !Number(l.reps) || (r.weighted && l.kg === '')))
+  // Tap an exercise in or out of the mix. A name of their own takes kg too, but does not need it.
+  const [mine, setMine] = useState('')
+  const flip = (r: Row) => {
+    if (rows.some(x => x.name === r.name)) { setRows(x => x.filter(y => y.name !== r.name)); setHurt(x => x.filter(y => y !== r.name)); return }
+    setRows(x => [...x, r])
+    if (r.fixed) { setDid(x => ({ ...x, [r.name]: r.fixed! })); setSkip(x => ({ ...x, [r.name]: false })) } else put(r.name, Array.from({ length: r.sets }, () => planned(r)))
+    setEffort(x => ({ ...x, [r.name]: 'ok' }))
+  }
+  const addMine = () => {
+    const name = mine.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40), known = library!.find(x => x.name.toLowerCase() === name.toLowerCase())
+    if (name && !rows.some(x => x.name.toLowerCase() === name.toLowerCase())) flip(known ?? { rest: 0, hurt: false, nextFixed: null, name, sets: 3, reps: 10, kg: null, weighted: true, step: 0, each: false, logged: [], last: null, next: null, effort: null, did: null })
+    setMine('')
+  }
+  const areas = AREA.map(([t], i) => [t, (library ?? []).filter(r => AREA.findIndex(a => a[1](r.name)) === i)] as const).reverse()
+  const missing = lifts.find(r => sets[r.name].some(l => !Number(l.reps) || (r.weighted && r.step > 0 && l.kg === '')))
   return (
     <form className="tr-review" onSubmit={e => {
       e.preventDefault()
       onSave({ op: 'finish', from, to, tz: s.tz, size, time, hurt, sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, did: Object.fromEntries(others.map(r => [r.name, skip[r.name] ? '' : did[r.name].trim() || r.fixed])) })
     }}>
-      {!own && <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>}
+      {mix && <fieldset>
+        <legend>What did you do?</legend>
+        <p className="tr-fine">Tap each exercise, then change the sets below.</p>
+        {areas.map(([t, list]) => <div key={t}><p className="tr-fine">{t}</p><div className="tr-feel tr-why" role="group" aria-label={t}>{list.map(r => <button type="button" key={r.name} aria-pressed={rows.some(x => x.name === r.name)} onClick={() => flip(r)}>{r.name}</button>)}</div></div>)}
+        <div className="tr-inputs"><label>Not in the list?<input value={mine} maxLength={40} placeholder="Name of the exercise" onChange={e => setMine(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addMine() } }} /></label><button type="button" className="btn ghost" disabled={!mine.trim()} onClick={addMine}>Add</button></div>
+      </fieldset>}
+      {!own && !mix && <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>}
       {own && <fieldset>
         <legend>What did you do?</legend>
         <div className="tr-did"><input maxLength={40} required aria-label="What you did" placeholder="Swimming, a class…" value={did.Activity} onChange={e => setDid({ Activity: e.target.value })} /></div>
@@ -543,8 +581,8 @@ function Review({ s, go, extra, busy, onSave, onCancel }: { s: Result; go?: numb
             ))}
             <div className="tr-more">
               {list.length < 8 && <button type="button" className="tr-link" onClick={() => put(r.name, [...list, list[list.length - 1] ?? planned(r)])}>Add a set</button>}
-              {list.length > 0 && <button type="button" className="tr-link" onClick={() => put(r.name, list.slice(0, -1))}>Remove last</button>}
-              {list.length > 1 && <button type="button" className="tr-link" onClick={() => put(r.name, [])}>Skipped it</button>}
+              {list.length > (mix ? 1 : 0) && <button type="button" className="tr-link" onClick={() => put(r.name, list.slice(0, -1))}>Remove last</button>}
+              {list.length > 1 && <button type="button" className="tr-link" onClick={() => (mix ? flip(r) : put(r.name, []))}>{mix ? 'Take it out' : 'Skipped it'}</button>}
             </div>
             {list.length > 0 && <Feel label={`How ${r.name} felt`} value={effort[r.name]} set={v => setEffort(x => ({ ...x, [r.name]: v }))} />}
           </fieldset>
@@ -556,20 +594,20 @@ function Review({ s, go, extra, busy, onSave, onCancel }: { s: Result; go?: numb
           {!skip[r.name]
             ? <div className="tr-did"><input maxLength={40} aria-label={`${r.name}, what you did`} value={did[r.name]} onChange={e => setDid(x => ({ ...x, [r.name]: e.target.value }))} /></div>
             : <p className="tr-fine">Skipped</p>}
-          <div className="tr-more"><button type="button" className="tr-link" onClick={() => setSkip(x => ({ ...x, [r.name]: !x[r.name] }))}>{skip[r.name] ? 'I did it' : 'Skipped it'}</button></div>
+          <div className="tr-more"><button type="button" className="tr-link" onClick={() => (mix ? flip(r) : setSkip(x => ({ ...x, [r.name]: !x[r.name] })))}>{mix ? 'Take it out' : skip[r.name] ? 'I did it' : 'Skipped it'}</button></div>
           {!skip[r.name] && <Feel label={`How ${r.name} felt`} value={effort[r.name]} set={v => setEffort(x => ({ ...x, [r.name]: v }))} />}
         </fieldset>
       ))}
-      {!own && <fieldset>
+      {!own && rows.length > 0 && <fieldset>
         <legend>The whole workout<span>Optional</span></legend>
         {s.strength && !extra && <><p className="tr-fine">Length</p><div className="tr-feel" role="group" aria-label="Length of the workout">{LENGTH.map(([v, t]) => <button type="button" key={v} aria-pressed={size === v} onClick={() => setSize(size === v ? '' : v)}>{t}</button>)}</div></>}
         {!extra && <><p className="tr-fine">Time of day</p><div className="tr-feel" role="group" aria-label="Time of day">{TIME.map(([v, t]) => <button type="button" key={v} aria-pressed={time === v} onClick={() => setTime(time === v ? '' : v)}>{t}</button>)}</div></>}
-        <p className="tr-fine">Did anything hurt? Tap it.</p><div className="tr-feel tr-why" role="group" aria-label="What hurt">{s.rows.map(r => <button type="button" key={r.name} aria-pressed={hurt.includes(r.name)} onClick={() => setHurt(x => (x.includes(r.name) ? x.filter(y => y !== r.name) : [...x, r.name]))}>{r.name}</button>)}</div>
+        <p className="tr-fine">Did anything hurt? Tap it.</p><div className="tr-feel tr-why" role="group" aria-label="What hurt">{rows.map(r => <button type="button" key={r.name} aria-pressed={hurt.includes(r.name)} onClick={() => setHurt(x => (x.includes(r.name) ? x.filter(y => y !== r.name) : [...x, r.name]))}>{r.name}</button>)}</div>
       </fieldset>}
       {!!from !== !!to && <p className="tr-next down">Enter both times, or leave both empty.</p>}
       {missing && <p className="tr-next down">{missing.name} still needs {missing.weighted ? 'kg and reps' : 'reps'}, or mark it as skipped.</p>}
       <div className="tr-actions">
-        <button className="btn" disabled={busy || !!missing || !!from !== !!to || (own && !did.Activity?.trim())}>{busy ? 'Saving…' : 'Save workout'}</button>
+        <button className="btn" disabled={busy || !!missing || !!from !== !!to || (own && !did.Activity?.trim()) || (mix && !rows.length)}>{busy ? 'Saving…' : 'Save workout'}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
       </div>
     </form>
@@ -798,7 +836,7 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
       <p className="tr-fine">Times are local to where you are. “~” means estimated. Add your pick-up on the Trips page and your sleep moves with it.{board.rosterEnd && board.week.some(d => d.date > board.rosterEnd!) && ' Grey days are after your saved roster.'}</p>
       {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}${x.feel ? ` (${x.feel})` : ''}`).join(' · ')}</p>}
       {!past && board.past.map(x => <button key={x.date} className="tr-link tr-fix" onClick={() => setFix(x.date)}>Edit {day(x.date)}, {x.name}{x.time && `, ${at(x.time[0], x.tz)}–${at(x.time[1], x.tz)}`}</button>)}
-      {past && <><div className="tr-title tr-fix"><h2>{past.name}</h2><span>{day(past.date)}</span></div><Review key={past.date} s={past} busy={busy} onCancel={() => setFix(null)} onSave={async b => { if ((await send({ ...b, date: past.date, place: past.place, session: past.id })).ok) setFix(null) }} /></>}
+      {past && <><div className="tr-title tr-fix"><h2>{past.name}</h2><span>{day(past.date)}</span></div><Review key={past.date} s={past} library={past.id === 'M' ? board.library : undefined} busy={busy} onCancel={() => setFix(null)} onSave={async b => { if ((await send({ ...b, date: past.date, place: past.place, session: past.id })).ok) setFix(null) }} /></>}
     </section>
   )
 }

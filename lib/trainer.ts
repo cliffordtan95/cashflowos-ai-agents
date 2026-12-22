@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -124,12 +124,12 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   const p = t.profile, startOf = t.start
   const day: DayLog = { ...(t.log[b.date] ?? {}) }
   const place: Place = b.place === 'gym' || b.place === 'dumbbells' ? b.place : 'body'
-  const id = /^[A-DWRGX]$/.test(String(b.session)) ? String(b.session) : null
+  const id = /^[A-DWRGXM]$/.test(String(b.session)) ? String(b.session) : null
   const put = async (): Promise<Result> => ((await save(role, t, { profile: p, log: { ...t.log, [b.date]: day } })) ? { ok: true } : FAIL)
 
   switch (b.op) {
     case 'set': { // one set: kg + reps
-      if (!id || !isStrength(id)) return { ok: false, message: 'Unknown workout.' }
+      if (!id || !(isStrength(id) || id === 'M')) return { ok: false, message: 'Unknown workout.' }
       const row = sessionRows(p, id, place, t.log, b.date, t.start).find(r => r.name === b.exercise)
       if (!row || row.fixed) return { ok: false, message: 'Unknown exercise.' }
       const sets = row.logged
@@ -194,6 +194,23 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       function fill(day: DayLog, log: Log): string | null {
       const t = { log, start: startOf }
       const effort = (v: unknown): Effort | undefined => (v === 'easy' || v === 'hard' ? v : undefined)
+      if (id === 'M') { // their own mix: whatever they picked, by name
+        const clean = (v: unknown) => String(v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40), known = libraryOf(p, place, log)
+        const sets: Record<string, SetLog[]> = {}, did: Record<string, string> = {}, felt: Record<string, Effort> = {}
+        for (const [k, v] of Object.entries(b.sets ?? {}).slice(0, 15)) {
+          const name = clean(k), list = (Array.isArray(v) ? v.slice(0, 8) : []).map((s: any): SetLog => [Math.round(num(s?.[0], 0, 400) * 100) / 100, Math.round(num(s?.[1], 0, 100))]).filter(s => s[1] > 0)
+          if (name && !name.startsWith('_') && list.length && !known.find(x => x.name === name)?.fixed) sets[name] = list
+        }
+        for (const x of known) if (x.fixed && b.did?.[x.name]) did[x.name] = clean(b.did[x.name])
+        const names = [...Object.keys(sets), ...Object.keys(did)]
+        if (!names.length) return 'Tap at least one exercise you did.'
+        for (const n of names) { const e = effort(b.effort?.[n]); if (e) felt[n] = e }
+        const hurt = Array.isArray(b.hurt) ? names.filter(n => b.hurt.includes(n)) : []
+        Object.assign(day, { sets, did, effort: felt })
+        if (hurt.length) day.hurt = hurt; else delete day.hurt
+        if (when && typeof when !== 'string') { day.time = when.time; day.tz = when.tz } else { delete day.time; delete day.tz }
+        return null
+      }
       const all = sessionRows(p, id!, place, t.log, b.date, t.start), rows = all.filter(r => !r.fixed)
       const sets = { ...day.sets }, felt: Record<string, Effort> = {}
       for (const r of rows) {

@@ -1,7 +1,7 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { choicesOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
@@ -42,7 +42,7 @@ export default async function Trainer() {
     const place = d.home ? p.home : p.away
     const day = log[d.date] ?? {}
     const where = placeAt(rows, me ?? '', now, 18)
-    const result = (w: string, at: typeof place, date: string, log = mine!.log) => { const rows = sessionRows(p, w, at, log, date, mine!.start), x = log[date]; return { id: w, name: workoutName(p, w, x), place: at, strength: isStrength(w), rows, tz: x?.tz ?? (date === d.date ? d.tz : where(Date.parse(date + 'T12:00:00Z')).tz), time: x?.done ? x.time ?? null : null, est: w === 'X' ? null : workoutMins(p, w, at, log, date, rows), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null, hurt: log[date]?.hurt ?? [], wk: log[date]?.wk ?? null, felt: log[date]?.wk?.felt ?? (log[date]?.effort || log[date]?.feel ? feelOf(log[date]) ?? 'ok' as const : null) } }
+    const result = (w: string, at: typeof place, date: string, log = mine!.log) => { const rows = sessionRows(p, w, at, log, date, mine!.start), x = log[date]; return { id: w, name: workoutName(p, w, x), place: at, strength: isStrength(w), rows, tz: x?.tz ?? (date === d.date ? d.tz : where(Date.parse(date + 'T12:00:00Z')).tz), time: x?.done ? x.time ?? null : null, est: w === 'X' || w === 'M' ? null : workoutMins(p, w, at, log, date, rows), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null, hurt: log[date]?.hurt ?? [], wk: log[date]?.wk ?? null, felt: log[date]?.wk?.felt ?? (log[date]?.effort || log[date]?.feel ? feelOf(log[date]) ?? 'ok' as const : null) } }
     // Workouts on top of the day's own one, each with its own sets.
     const more = (day.more ?? []).map(x => ({ ...result(x.w!, x.place ?? place, d.date, { ...log, [d.date]: { ...x, tired: day.tired } as DayLog }), extra: x.id }))
     const recent = Object.keys(log).filter(x => log[x].done).sort().reverse().slice(0, 5)
@@ -65,7 +65,10 @@ export default async function Trainer() {
     const duties = me ? dutyItems(rows, me, now - 86_400_000, now + 16 * 86_400_000) : []
     const outs = outsOf(log).filter(x => x.end > now).map(x => ({ ...x, tz: where(x.start).tz, clash: dutyClash(x, duties) }))
     const hit = (date: string) => s.days.find(x => x.date === date)?.outs.some(o => outs.some(x => x.start === o.start && x.clash))
+    // Everything they can tap for their own mix, with the last weights filled in.
+    const library = sessionRows(p, 'M', day.done ? day.place ?? place : place, bare, d.date, mine!.start, libraryOf(p, day.done ? day.place ?? place : place, log))
     board = {
+      library,
       zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now),
       ask: s.last && landing?.ask !== 'slept' ? { at: s.last.start, night: s.last.night, how: rate?.how ?? null, why: rate?.why ?? null } : null,
       now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),

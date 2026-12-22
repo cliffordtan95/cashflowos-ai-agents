@@ -239,3 +239,8 @@ body:has(.tr-blue) {
 .tr-ideas { margin: 10px 0 4px; }
 .tr-when { margin-top: 4px; }
 .tr-when input { -webkit-appearance: none; appearance: none; box-sizing: border-box; min-width: 0; }
+
+/* The same time in Doha, on a layover */
+.tr-times em { display: block; font-style: normal; font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; }
+.tr-cups em { display: block; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr-cups li i { font-style: normal; display: inline-block; white-space: pre; }
