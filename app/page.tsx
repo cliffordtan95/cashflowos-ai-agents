@@ -4,7 +4,7 @@ import { globeData } from '@/lib/globe'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getRole } from '@/lib/role'
 import { memories, buckets } from '@/lib/couple'
-import { openTaskCount } from '@/lib/tasks'
+import { openTasks as countTasks } from '@/lib/tasks'
 import TaskTick from '@/app/_components/TaskTick'
 import { nextDuty } from '@/lib/next-duty'
 
@@ -14,11 +14,10 @@ export const dynamic = 'force-dynamic'
 // partner) only gets Trips, and nothing about money is loaded for her.
 export default async function Home() {
   const crew = (await getRole()) === 'crew'
-  const rows = await getRecords()
+  const [rows, openTasks] = await Promise.all([getRecords(), countTasks(crew ? 'crew' : 'owner')])
   const people = rosterPeople(rows)
   // Greet the person looking: the owner is the roster without a role, the partner the one with one.
   const me = (crew ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? ''
-  const openTasks = await openTaskCount(crew ? 'crew' : 'owner')
   const tick = <TaskTick open={openTasks} />
 
   const moons: Moon[] = crew

@@ -317,3 +317,6 @@ code {
 .i-dot{position:absolute;top:-1px;right:-3px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
 .i-dot.warn{background:var(--honey)}
 .i-dot.ok{background:var(--sage)}
+
+/* Small sign while a page opened from the phone's saved copy gets its newest times. */
+.updating { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(43,42,51,.88); color: #FBEFE3; font-size: 13px; padding: 5px 12px; border-radius: 999px; pointer-events: none; }

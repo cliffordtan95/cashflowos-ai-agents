@@ -12,9 +12,10 @@ export default function Login() {
   const [face, setFace] = useState(false)
   useEffect(() => { setFace(!!window.PublicKeyCredential) }, [])
 
-  function enter(home: unknown) {
+  async function enter(home: unknown) {
     // Just signed in: don't lock straight away, and refresh the offline copies for this login.
     try { localStorage.setItem('ginger-active', String(Date.now())); localStorage.removeItem('ginger-saved-at') } catch {}
+    try { await caches.delete('ginger-pages-v1') } catch {} // saved pages may belong to the other login
     window.location.href = typeof home === 'string' && home.startsWith('/') ? home : '/'
   }
 

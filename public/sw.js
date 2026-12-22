@@ -4,6 +4,8 @@
 //    Trainer, Calendar, Brief, Tasks, Us, saved in the background), so with no
 //    internet — on board, in the bunk — the app still shows your last times.
 //    Changes still need internet. Nothing from /api is ever kept.
+// 3) Quick start: those same pages open from the saved copy at once when it is from
+//    today, and the page then updates itself (app/_components/Offline.tsx).
 const PAGES = 'ginger-pages-v1', FILES = 'ginger-files-v1'
 const WARM = ['/', '/trips', '/trainer', '/calendar', '/brief', '/tasks', '/us']
 
@@ -23,6 +25,20 @@ async function keepFiles(html) {
   const keys = await c.keys()
   for (const k of keys.slice(0, Math.max(0, keys.length - 400))) await c.delete(k) // keep it small
 }
+
+// A saved copy may be shown straight away if it is from today (Doha), under 12 hours old, and
+// all its files are saved too (after an update of the app, old files may be gone).
+// It is marked, so the page knows it must update itself.
+const dohaDay = ms => new Date(ms + 3 * 3600000).toISOString().slice(0, 10)
+async function ready(hit) {
+  const at = Date.parse(hit.headers.get('date') || ''), now = Date.now()
+  if (!at || now - at > 12 * 3600000 || dohaDay(at) !== dohaDay(now)) return null
+  const c = await caches.open(FILES), html = await hit.clone().text()
+  const files = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])]
+  if (!html.includes('<html ') || !(await Promise.all(files.map(f => c.match(f)))).every(Boolean)) return null
+  return new Response(html.replace('<html ', '<html data-saved="1" '), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+}
+const shown = {} // when each page was last shown from its copy: asked again right after = wants the real one
 
 async function warm() {
   const c = await caches.open(PAGES)
@@ -59,11 +75,23 @@ self.addEventListener('fetch', e => {
   if (req.mode !== 'navigate') return // page data requests: network only; if offline the app reloads the page, which comes from here
   e.respondWith((async () => {
     const c = await caches.open(PAGES), key = url.pathname
-    try {
+    const load = async () => {
       const r = await fetch(req)
-      if (okPage(r)) c.put(key, r.clone())
-      if (url.pathname === '/login' || new URL(r.url).pathname === '/login') { caches.delete(PAGES); caches.delete(FILES) } // logged out: forget saved pages
+      if (okPage(r) && !url.search) { const copy = r.clone(); e.waitUntil(c.put(key, copy).catch(() => {})) }
+      // One of the saved pages now sends you elsewhere: this login has ended.
+      if ((r.type === 'opaqueredirect' && WARM.includes(key)) || url.pathname === '/login' || new URL(r.url).pathname === '/login') { await Promise.all([caches.delete(PAGES), caches.delete(FILES)]) } // logged out: forget saved pages
       return r
+    }
+    if (WARM.includes(key) && !url.search && !['reload', 'no-cache', 'no-store'].includes(req.cache) && Date.now() - (shown[key] || 0) > 20000) {
+      const hit = await c.match(key), copy = hit && await ready(hit)
+      if (copy) {
+        shown[key] = Date.now()
+        e.waitUntil(load().catch(() => {}))
+        return copy
+      }
+    }
+    try {
+      return await load()
     } catch {
       return (await c.match(key)) || new Response(OFFLINE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
     }

@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
@@ -82,6 +83,9 @@ export async function openTaskCount(role: Role): Promise<number> {
     return w === 'both' || w === (role === 'crew' ? 'partner' : 'owner')
   }).length
 }
+
+// For pages: the menu and Home both need it, so ask the database once per page.
+export const openTasks = cache(openTaskCount)
 
 async function own(id: unknown, role: Role): Promise<Rec | null> {
   const r = (await getRecords()).find(x => x.id === Number(id) && x.category === 'task')

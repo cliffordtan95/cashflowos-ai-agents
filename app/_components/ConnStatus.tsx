@@ -26,7 +26,7 @@ export default async function ConnStatus() {
     )
   }
   // 3) Connected, but the query itself fails (usually schema not run yet).
-  const { error } = await supabase.from('records').select('id').limit(1)
+  const [{ error }, noVault] = await Promise.all([supabase.from('records').select('id').limit(1), vaultBucketMissing()])
   if (error) {
     return (
       <div className="banner">
@@ -38,7 +38,7 @@ export default async function ConnStatus() {
   }
   // 4) Everything reads fine, but the private `vault` Storage bucket is missing —
   //    the Photo/Vault agent needs it. Calm amber warning (the app still works).
-  if (await vaultBucketMissing()) {
+  if (noVault) {
     return (
       <div className="banner warn">
         📸 The <code>vault</code> storage bucket isn&apos;t there yet — the Vault tab &amp; photo-filing need it.

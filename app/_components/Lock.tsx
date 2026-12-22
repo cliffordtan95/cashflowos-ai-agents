@@ -39,7 +39,7 @@ document.addEventListener('submit',function(e){
   e.preventDefault();e.stopPropagation();
   var p=el('glock-pass');say('Checking…');
   fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({passcode:p.value})})
-    .then(function(r){return r.json().then(function(b){p.value='';if(r.ok&&b.ok){set(A,String(Date.now()));try{localStorage.removeItem('ginger-saved-at')}catch(e){}location.reload()}else say("That code didn't match. Try again.")})})
+    .then(function(r){return r.json().then(function(b){p.value='';if(r.ok&&b.ok){set(A,String(Date.now()));try{localStorage.removeItem('ginger-saved-at')}catch(e){}var go=function(){location.reload()};if(window.caches)caches.delete('ginger-pages-v1').then(go,go);else go()}else say("That code didn't match. Try again.")})})
     .catch(function(){say('The passcode needs internet. Use Face ID.')});
 },true);
 tick();

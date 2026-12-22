@@ -3,7 +3,7 @@ import { getRole } from '@/lib/role'
 import { rosterPeople } from '@/lib/layover-weather'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
 import { addDays, asleepSince, landingCheck, restCheck, schedule, sessionIds, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, type Log, review, trendOf, weighIns } from '@/lib/trainer-plan'
-import { busyFor } from '@/lib/calendar'
+import { busyFor, warmCalendar } from '@/lib/calendar'
 import { coach, outNotes, rateOf } from '@/lib/trainer-coach'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
@@ -15,13 +15,16 @@ export const dynamic = 'force-dynamic'
 // around your roster and pick-ups. Each login sees only its own page.
 export default async function Trainer() {
   const role = (await getRole()) === 'crew' ? 'crew' : 'owner'
+  const early = getTrainer(role) // asked together with the roster; checked below
+  early.catch(() => {})
+  warmCalendar(role)
   const rows = await getRecords()
   const people = rosterPeople(rows)
   const me = (role === 'crew' ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null
   const other = (role === 'crew' ? people.find(p => !p.role) : people.find(p => p.role))?.person ?? null
   let mine: Awaited<ReturnType<typeof getTrainer>> = null
   try {
-    mine = await getTrainer(role)
+    mine = await early
   } catch {
     return <><h1 className="ph">Trainer</h1><div className="banner">Your trainer page could not be loaded. Please try again in a minute.</div></>
   }

@@ -39,6 +39,21 @@ function cleanLink(v: unknown): string | null {
     return good && u.protocol === 'https:' && !u.port && !u.username && u.href.length < 600 ? u.href : null
   } catch { return null }
 }
+// The last read is kept in the server's memory for 5 minutes (never saved), so opening
+// a few pages in a row doesn't wait for the phone calendar each time.
+const recent = new Map<string, { at: number; text: Promise<string | null> }>()
+function readRecent(url: string): Promise<string | null> {
+  const old = recent.get(url)
+  if (old && Date.now() - old.at < 5 * 60_000) return old.text
+  const text = read(url)
+  if (recent.size > 20) recent.clear()
+  recent.set(url, { at: Date.now(), text })
+  text.then(t => { if (!t) recent.delete(url) }, () => recent.delete(url))
+  return text
+}
+// Start reading before the rest of the page is ready.
+export function warmCalendar(role: Role) { getCal(role).then(c => c.links?.forEach(l => void readRecent(l.url))).catch(() => {}) }
+
 async function read(url: string): Promise<string | null> {
   try {
     for (let i = 0; i < 3; i++) {
@@ -113,7 +128,7 @@ export async function agenda(role: Role, rows: Rec[], days: number, now = Date.n
   const tzOf = (date: string) => where(Date.parse(date + 'T09:00:00Z')).tz
   const from = now - 3 * DAY, to = now + (days + 1) * DAY
   const phone = await Promise.all((cal.links ?? []).map(async l => {
-    const text = await read(l.url)
+    const text = await readRecent(l.url)
     try { return { name: l.name, ok: !!text, items: text ? readIcs(text, from, to, tz).items.map(x => { // shown on the clock of where they are then
       if (x.start === undefined) return x
       const z = where(x.start).tz
