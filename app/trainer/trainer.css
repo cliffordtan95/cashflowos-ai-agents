@@ -218,3 +218,7 @@ body:has(.tr-blue) {
 .tr-coach > h3 { font-size: 15px; margin: 18px 0 0; }
 .tr-coach > h3 + .tr-note { margin-top: 2px !important; }
 .tr-coach .tr-hurt button { flex: 0 1 auto; padding: 8px 14px; }
+.tr-clash { margin: 6px 0 10px; padding: 9px 12px; border-radius: 12px; background: rgba(169,83,63,.10); color: #7C3A2B; font-size: 14px; line-height: 1.45; }
+.tr-outing .tr-outacts { flex: none; display: flex; gap: 16px; }
+.tr-out .tr-outing { margin: 10px 0 0; min-height: 44px; }
+.tr-out form input, .tr-out form select { min-height: 44px; box-sizing: border-box; }

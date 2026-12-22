@@ -14,7 +14,8 @@ import type { Report } from '@/lib/trainer-report'
 type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null; felt: Effort | 'ok' | null }
 export type Board = {
-  outs: Out[]; notes: OutNote[]; coach: Coach
+  zones: Record<string, string[]> // the time zone they are in, for each hour on a day with a flight
+  outs: (Out & { tz: string; clash: string | null })[]; notes: OutNote[]; coach: Coach
   ask: { at: number; night: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
   now: number
   ahead: DayPlan['sleeps']; eats: Eat[]
@@ -211,25 +212,31 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [what, setWhat] = useState('')
-  const tz = days.find(x => x.date === on)?.tz ?? d.tz
-  const start = () => { const n = quarter(Date.now()); setOn(d.date); setFrom(at(n, d.tz)); setTo(at(n + 3 * HOUR, d.tz)); setWhat(''); setOpen(true) }
+  // The outing being changed. It can be a day further ahead than this page shows.
+  const [was, setWas] = useState<{ start: number; day: string; tz: string } | null>(null)
+  const far = was && !days.some(x => x.date === was.day) ? was.day : null
+  const zones = board.zones[on]
+  const tz = zones ? zones[zones.length > 1 ? Number(from.slice(0, 2)) || 0 : 0] : was?.tz ?? d.tz
+  const edit = (o: Board['outs'][number]) => { const on = dateIn(o.start, o.tz); setWas({ start: o.start, day: on, tz: o.tz }); setOn(on); setFrom(at(o.start, o.tz)); setTo(at(o.end, o.tz)); setWhat(o.what); setOpen(true) }
+  const start = () => { setWas(null); const n = quarter(Date.now()); setOn(d.date); setFrom(at(n, d.tz)); setTo(at(n + 3 * HOUR, d.tz)); setWhat(''); setOpen(true) }
   const cal = d.outs.filter(x => x.cal && x.end > board.now)
   return (
     <section className="tr-card tr-out">
-      <div className="tr-title"><h2>Going out?</h2>{open && <button type="button" className="tr-link" onClick={() => setOpen(false)}>Cancel</button>}</div>
+      <div className="tr-title"><h2>{open && was ? 'Change this plan' : 'Going out?'}</h2>{open && <button type="button" className="tr-link" onClick={() => setOpen(false)}>Cancel</button>}</div>
       {board.outs.map(o => {
-        const z = days.find(x => x.date === dateIn(o.start, x.tz))?.tz ?? d.tz
-        return <p key={o.start} className="tr-outing"><span><b>{o.what || 'Going out'}</b>{day(dateIn(o.start, z))}, {at(o.start, z)}–{at(o.end, z)}</span><button type="button" className="tr-link" disabled={busy} aria-label={`Remove ${o.what || 'going out'}`} onClick={() => send({ op: 'out', act: 'remove', start: o.start })}>Remove</button></p>
+        const z = o.tz
+        return <div key={o.start}><p className="tr-outing"><span><b>{o.what || 'Going out'}</b>{day(dateIn(o.start, z))}, {at(o.start, z)}–{at(o.end, z)}</span><span className="tr-outacts"><button type="button" className="tr-link" disabled={busy} aria-label={`Edit ${o.what || 'going out'}`} onClick={() => edit(o)}>Edit</button><button type="button" className="tr-link" disabled={busy} aria-label={`Remove ${o.what || 'going out'}`} onClick={() => { if (was?.start === o.start) { setOpen(false); setWas(null) } send({ op: 'out', act: 'remove', start: o.start }) }}>Remove</button></span></p>{o.clash && <p className="tr-clash" role="alert">⚠️ {o.clash}</p>}</div>
       })}
       {cal.length > 0 && <p className="tr-note">From your calendar today: {cal.map(o => `${o.what} ${at(o.start, d.tz)}–${at(o.end, d.tz)}`).join(', ')}.</p>}
       {board.notes.length > 0 && <ul className="tr-moves">{board.notes.map(n => <li key={n.date}><b>{n.date === d.date ? 'Today' : day(n.date)}</b>{n.lines.map(l => <span key={l}>{l}</span>)}</li>)}</ul>}
       {open ? (
-        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'out', day: on, from, to, tz, what })).ok) setOpen(false) }}>
-          <label className="full">Day<select value={on} onChange={e => setOn(e.target.value)}>{days.map((x, i) => <option key={x.date} value={x.date}>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day(x.date)}</option>)}</select></label>
+        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'out', day: on, from, to, tz, what, ...(was ? { was: was.start } : {}) })).ok) setOpen(false) }}>
+          <label className="full">Day<select value={on} onChange={e => setOn(e.target.value)}>{far && <option value={far}>{day(far)}</option>}{days.map((x, i) => <option key={x.date} value={x.date}>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day(x.date)}</option>)}</select></label>
           <label>I leave at<input type="time" value={from} onChange={e => setFrom(e.target.value)} required /></label>
           <label>I&apos;m back at<input type="time" value={to} onChange={e => setTo(e.target.value)} required /></label>
           <label className="full">What for? (optional)<input value={what} maxLength={40} placeholder="Dinner, city tour…" onChange={e => setWhat(e.target.value)} /></label>
-          <button className="btn" disabled={busy || !from || !to}>{busy ? 'Planning…' : 'Plan around it'}</button>
+          {tz !== 'Asia/Qatar' && <p className="tr-note full">Use {tz.split('/').pop()!.replace(/_/g, ' ')} time.</p>}
+          <button className="btn" disabled={busy || !from || !to}>{busy ? 'Planning…' : was ? 'Save' : 'Plan around it'}</button>
         </form>
       ) : <>
         {!board.outs.length && !cal.length && <p className="tr-note">Tell Ginger when, and your gym and sleep move around it. Flights and pick-ups never move.</p>}

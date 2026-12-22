@@ -1,10 +1,11 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, review, trendOf, weighIns } from '@/lib/trainer-plan'
-import { busyFor, warmCalendar } from '@/lib/calendar'
+import { addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
-import { weekPlan } from '@/lib/week-plan'
+import { dutyClash, weekPlan } from '@/lib/week-plan'
+import { dutyItems } from '@/lib/calendar-plan'
 import { rosterPeople } from '@/lib/layover-weather'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
@@ -54,8 +55,13 @@ export default async function Trainer() {
     const ahead = s.days.slice(1).flatMap(x => x.sleeps).filter((b, i, all) => b.start > now && all.findIndex(y => y.start === b.start) === i && !d.sleeps.some(y => y.start === b.start)).sort((a, b) => a.start - b.start).slice(0, 3)
     const results = review(p, log, d.date, adj), landing = me ? landingCheck(rows, me, log, now) : null
     const rate = s.last ? rateOf(log, s.last.start) : null
+    // Going out while on duty: the same warning as on the Calendar page.
+    const duties = me ? dutyItems(rows, me, now - 86_400_000, now + 16 * 86_400_000) : []
+    const where = placeAt(rows, me ?? '', now, 18)
+    const outs = outsOf(log).filter(x => x.end > now).map(x => ({ ...x, tz: where(x.start).tz, clash: dutyClash(x, duties) }))
+    const hit = (date: string) => s.days.find(x => x.date === date)?.outs.some(o => outs.some(x => x.start === o.start && x.clash))
     board = {
-      outs: outsOf(log).filter(x => x.end > now), notes, coach: coach(p, log, d, s.last, results, now),
+      zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now),
       ask: s.last && landing?.ask !== 'slept' ? { at: s.last.start, night: s.last.night, how: rate?.how ?? null, why: rate?.why ?? null } : null,
       now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, extra, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
