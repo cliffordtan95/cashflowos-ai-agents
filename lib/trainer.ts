@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -41,6 +41,19 @@ async function save(role: Role, t: Trainer | null, next: { profile: Profile | nu
 
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.parse(d) - Date.now()) < 3 * 86_400_000
 const num = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo }
+// When they really trained: HH:MM to HH:MM on that day where they were. null = left empty.
+function trainedAt(b: any): { time: [number, number]; tz: string } | string | null {
+  if (!b.from && !b.to) return null
+  const hour = (v: unknown) => { const m = String(v ?? '').match(/^([01]\d|2[0-3]):([0-5]\d)$/); return m ? +m[1] + +m[2] / 60 : NaN }
+  const f = hour(b.from), e = hour(b.to)
+  if (Number.isNaN(f) || Number.isNaN(e)) return 'Enter when you started and when you finished, or leave both empty.'
+  let tz = 'Asia/Qatar'; try { if (b.tz) { new Intl.DateTimeFormat('en', { timeZone: String(b.tz) }); tz = String(b.tz) } } catch {}
+  const start = atLocal(b.date, f, tz); let end = atLocal(b.date, e, tz)
+  if (end < start) end += 86_400_000
+  if (end - start < 5 * 60_000 || end - start > 5 * 3_600_000) return 'A workout is 5 minutes to 5 hours. Please check the times.'
+  if (end > Date.now() + 10 * 60_000) return 'Those workout times are still ahead. Please check them.'
+  return { time: [start, end], tz }
+}
 const FAIL: Result = { ok: false, message: 'Could not save. Please try again.' }
 
 // 🍗 The day's food list: what was added, how much and when. Quick taps close together
@@ -108,10 +121,10 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   if (!t?.profile) return { ok: false, message: 'Please fill in the setup first.' }
   if (!isDate(b?.date)) return { ok: false, message: 'Please reload the page.' }
 
-  const p = t.profile
+  const p = t.profile, startOf = t.start
   const day: DayLog = { ...(t.log[b.date] ?? {}) }
   const place: Place = b.place === 'gym' || b.place === 'dumbbells' ? b.place : 'body'
-  const id = /^[A-DWRG]$/.test(String(b.session)) ? String(b.session) : null
+  const id = /^[A-DWRGX]$/.test(String(b.session)) ? String(b.session) : null
   const put = async (): Promise<Result> => ((await save(role, t, { profile: p, log: { ...t.log, [b.date]: day } })) ? { ok: true } : FAIL)
 
   switch (b.op) {
@@ -125,6 +138,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       if (reps < 1) return { ok: false, message: 'Enter how many reps you did.' }
       const one: SetLog = [row.weighted ? Math.round(num(b.kg, 0, 400) * 100) / 100 : 0, reps]
       day.sets = { ...day.sets, [row.name]: [...sets, one] }
+      if (!day.done && !(day.go && Date.now() - day.go < 5 * 3_600_000)) day.go = Date.now() - 5 * 60_000 // forgot to tap Start
       day.w = id
       day.place = place
       return put()
@@ -139,12 +153,48 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     }
     case 'done':
       if (b.done) { if (!id) return { ok: false, message: 'Unknown workout.' }; day.done = true; day.w = id; day.place = place }
-      else { delete day.done; if (!Object.keys(day.sets ?? {}).length) delete day.w }
+      else { delete day.done; delete day.time; delete day.tz; delete day.go; if (!Object.keys(day.sets ?? {}).length) delete day.w }
+      return put()
+    case 'go': // started training now, or take that back
+      if (b.on) day.go = Date.now()
+      else delete day.go
+      return put()
+    case 'unextra':
+      day.more = (day.more ?? []).filter(x => x.id !== Number(b.extra))
+      if (!day.more.length) delete day.more
       return put()
     case 'finish': { // the end-of-workout form: everything really done, replacing what was logged
       if (!id) return { ok: false, message: 'Unknown workout.' }
+      const when = trainedAt(b)
+      if (typeof when === 'string') return { ok: false, message: when }
+      if (b.extra !== undefined) { // one more workout on top of the day's own
+        const old = day.more?.find(x => x.id === Number(b.extra)), list = day.more ?? []
+        if (!old && b.extra !== 'new') return { ok: false, message: 'That workout is already gone.' }
+        if (!old && list.length >= 3) return { ok: false, message: 'That is 3 extra workouts today already.' }
+        if (id !== 'X' && list.some(x => x !== old && x.w === id)) return { ok: false, message: 'You already saved that one today.' }
+        const one: DayLog = { ...(old ?? {}) }, bad = fill(one, { ...t.log, [b.date]: { ...one, ...(day.tired ? { tired: true } : {}) } })
+        if (bad) return { ok: false, message: bad }
+        const { sets, did, effort, hurt, time, tz } = one
+        const kept: More = { id: old?.id ?? Date.now(), w: id, done: true, place, sets, did, effort, ...(hurt ? { hurt } : {}), ...(time ? { time, tz } : {}) }
+        day.more = old ? list.map(x => (x === old ? kept : x)) : [...list, kept]
+        return put()
+      }
+      const bad = fill(day, t.log)
+      if (bad) return { ok: false, message: bad }
+      const sizes = ['long', 'short', 'ok'], times = ['early', 'late', 'ok']
+      if (sizes.includes(b.size) || times.includes(b.time)) day.wk = { on: day.wk?.on ?? Date.now(), ...(sizes.includes(b.size) ? { size: b.size } : {}), ...(times.includes(b.time) ? { time: b.time } : {}) }
+      else delete day.wk
+      delete day.feel
+      delete day.mins
+      delete day.go
+      day.done = true; day.w = id; day.place = place
+      return put()
+
+      // What was done, into the day itself or into an extra workout.
+      function fill(day: DayLog, log: Log): string | null {
+      const t = { log, start: startOf }
       const effort = (v: unknown): Effort | undefined => (v === 'easy' || v === 'hard' ? v : undefined)
-      const all = sessionRows(p, id, place, t.log, b.date, t.start), rows = all.filter(r => !r.fixed)
+      const all = sessionRows(p, id!, place, t.log, b.date, t.start), rows = all.filter(r => !r.fixed)
       const sets = { ...day.sets }, felt: Record<string, Effort> = {}
       for (const r of rows) {
         const given = Array.isArray(b.sets?.[r.name]) ? b.sets[r.name].slice(0, 8) : []
@@ -160,19 +210,17 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
         const e = effort(b.effort?.[r.name])
         if (e && did[r.name]) felt[r.name] = e
       }
+      if (id === 'X' && !did.Activity) return 'Say what you did, like “Swimming”.'
       day.sets = sets
       day.did = did
       day.effort = felt
       const names = all.map(r => r.name), hurt = Array.isArray(b.hurt) ? names.filter(n => b.hurt.includes(n)) : []
       if (hurt.length) day.hurt = hurt
       else delete day.hurt
-      const sizes = ['long', 'short', 'ok'], times = ['early', 'late', 'ok']
-      if (sizes.includes(b.size) || times.includes(b.time)) day.wk = { on: day.wk?.on ?? Date.now(), ...(sizes.includes(b.size) ? { size: b.size } : {}), ...(times.includes(b.time) ? { time: b.time } : {}) }
-      else delete day.wk
-      delete day.feel
-      delete day.mins
-      day.done = true; day.w = id; day.place = place
-      return put()
+      if (when && typeof when !== 'string') { day.time = when.time; day.tz = when.tz }
+      else { delete day.time; delete day.tz }
+      return null
+      }
     }
     case 'felt': { // quick feedback on a finished workout; what was logged stays as it is
       if (!day.done || !day.w || day.w === 'R') return { ok: false, message: 'Tap “Workout done” first.' }

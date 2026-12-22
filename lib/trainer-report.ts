@@ -12,6 +12,7 @@ const lastOf = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), N
 const before = (month: string) => addDays(month + '-01', -1).slice(0, 7)
 export const nextReport = (today: string) => lastOf(today.slice(0, 7))
 const r1 = (n: number) => Math.round(n * 10) / 10
+const extras = (log: Log, list: string[]) => list.reduce((n, d) => n + (log[d].more?.length ?? 0), 0)
 const trained = (log: Log, d: string) => !!log[d].done && log[d].w !== 'R'
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
@@ -29,7 +30,7 @@ export function reports(p: Profile, log: Log, today: string, adj = 0): Report[] 
 export function report(p: Profile, log: Log, month: string, adj = 0): Report | null {
   const days = Object.keys(log).filter(d => d.slice(0, 7) === month).sort()
   const end = lastOf(month), all = Object.keys(log).sort()
-  const used = all.filter(d => trained(log, d) || (log[d].food?.p ?? 0) > 0 || log[d].kg)
+  const used = all.filter(d => trained(log, d) || log[d].more?.length || (log[d].food?.p ?? 0) > 0 || log[d].kg)
   if (!days.some(d => used.includes(d))) return null
   // Someone who started mid-month is only measured from that day.
   const start = [month + '-01', used[0]].sort().pop()!
@@ -39,15 +40,15 @@ export function report(p: Profile, log: Log, month: string, adj = 0): Report | n
   // Workouts
   const done = days.filter(d => trained(log, d)), plan = Math.max(1, Math.round((p.days * span) / 7)), share = done.length / plan
   const prev = before(month), last = all.filter(d => d.slice(0, 7) === prev && trained(log, d)).length
-  subjects.push({ name: 'Showing up', grade: share >= 0.8 ? 'A' : share >= 0.5 ? 'B' : 'C', text: `${plural(done.length, 'workout')} of ${plan} planned${last && span > 25 ? `, ${done.length === last ? 'same as' : `${Math.abs(done.length - last)} ${done.length > last ? 'more' : 'fewer'} than`} the month before` : ''}` })
+  subjects.push({ name: 'Showing up', grade: share >= 0.8 ? 'A' : share >= 0.5 ? 'B' : 'C', text: `${plural(done.length, 'workout')} of ${plan} planned${extras(log, days) ? ` and ${extras(log, days)} extra` : ''}${last && span > 25 ? `, ${done.length === last ? 'same as' : `${Math.abs(done.length - last)} ${done.length > last ? 'more' : 'fewer'} than`} the month before` : ''}` })
 
   // Strength: the best set now against the best set from before. Easy days are left out.
   type Best = { score: number; text: string }
   const tries = new Map<string, { name: string; old: Best | null; now: Best[] }>()
   for (const d of all.filter(d => d <= end && d >= addDays(month + '-01', -45) && !log[d].tired))
-    for (const [name, sets] of Object.entries(log[d].sets ?? {})) {
+    for (const [name, sets, at] of [log[d], ...(log[d].more ?? [])].flatMap(x => Object.entries(x.sets ?? {}).map(([n, s]) => [n, s, x.place ?? p.home] as const))) {
       if (!sets.length) continue
-      const key = `${log[d].place ?? p.home}:${name}`, t = tries.get(key) ?? { name, old: null, now: [] }
+      const key = `${at}:${name}`, t = tries.get(key) ?? { name, old: null, now: [] }
       const top = sets.map(([kg, reps]) => ({ score: kg > 0 ? kg * (1 + reps / 30) : reps, text: kg > 0 ? `${kg} kg x ${reps}` : plural(reps, 'rep') })).sort((a, b) => b.score - a.score)[0]
       if (d < month + '-01') t.old = top
       else t.now.push(top)

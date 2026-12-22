@@ -9,7 +9,7 @@ import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
 import { busyFor } from '@/lib/calendar'
 import { getTrainer, importChatFood } from '@/lib/trainer'
-import { addDays, isStrength, localDate, localHour, schedule, sessionIds, sessionName, sessionRows, targets, type Row } from '@/lib/trainer-plan'
+import { addDays, isStrength, localDate, localHour, schedule, sessionIds, sessionName, sessionRows, targets, workoutName, type Row } from '@/lib/trainer-plan'
 
 const obj = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {})
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -72,8 +72,8 @@ async function main() {
     const place = d.home ? p.home : p.away
     const next = s.days.filter(x => x.date > d.date && ids[x.date] !== 'R').slice(0, 2).map(x => `${weekday(x.date)} ${sessionName(p, ids[x.date])}`)
     work[d.date] = {
-      name: sessionName(p, id), lift: isStrength(id), done: !!log[d.date]?.done, tired: !!log[d.date]?.tired,
-      rows: sessionRows(p, id, place, log, d.date, start).map(r => [r.name, dose(r)]), next: next.length ? `Next: ${next.join(', ')}` : '',
+      name: workoutName(p, id, log[d.date]), lift: isStrength(id), done: !!log[d.date]?.done, tired: !!log[d.date]?.tired,
+      rows: id === 'X' ? [] : sessionRows(p, id, place, log, d.date, start).map(r => [r.name, dose(r)]), next: next.length ? `Next: ${next.join(', ')}` : '',
     }
   }
   const eaten: Record<string, object> = {}

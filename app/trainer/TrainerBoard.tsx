@@ -8,12 +8,12 @@ import Link from 'next/link'
 import Figure from './Figure'
 import { move } from './moves'
 import type { Coach, OutNote } from '@/lib/trainer-coach'
-import type { DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
+import type { Cup, FlightCups, DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 
 import type { Report } from '@/lib/trainer-report'
 
 type Food = { p: number; kcal: number; c: number; f: number }
-export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null; felt: Effort | 'ok' | null }
+export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null; felt: Effort | 'ok' | null; tz: string; time: [number, number] | null; est: number | null }
 export type Board = {
   zones: Record<string, string[]> // the time zone they are in, for each hour on a day with a flight
   outs: (Out & { tz: string; clash: string | null })[]; notes: OutNote[]; coach: Coach
@@ -23,7 +23,7 @@ export type Board = {
   day: DayPlan
   session: Result
   past: (Result & { date: string })[]
-  extra: Result[]
+  instead: Result[]; onTop: Result[]; more: (Result & { extra: number })[]; go: number | null; cups: FlightCups | null
   partner: string | null
   review: Results
   reports: Report[]; nextReport: string
@@ -251,8 +251,8 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
         {w.felt && <>
           {w.strength && <><p className="tr-note">Length</p>{pick('Length of the workout', 'size', LENGTH, w.wk?.size)}</>}
           <p className="tr-note">Time of day</p>{pick('Time of day', 'time', TIME, w.wk?.time)}
-          <p className="tr-note">Did anything hurt? Tap it.</p>
-          <div className="tr-feel tr-why tr-hurt" role="group" aria-label="What hurt">{w.rows.map(r => <button type="button" key={r.name} disabled={busy} aria-pressed={w.hurt.includes(r.name)} onClick={() => say({ hurt: w.hurt.includes(r.name) ? w.hurt.filter(x => x !== r.name) : [...w.hurt, r.name] })}>{r.name}</button>)}</div>
+          {w.id !== 'X' && <><p className="tr-note">Did anything hurt? Tap it.</p>
+          <div className="tr-feel tr-why tr-hurt" role="group" aria-label="What hurt">{w.rows.map(r => <button type="button" key={r.name} disabled={busy} aria-pressed={w.hurt.includes(r.name)} onClick={() => say({ hurt: w.hurt.includes(r.name) ? w.hurt.filter(x => x !== r.name) : [...w.hurt, r.name] })}>{r.name}</button>)}</div></>}
         </>}
       </> : <p className="tr-note">After your workout, tap “Workout done” above, then say here how it was.</p>}
       <div className="tr-says">
@@ -311,7 +311,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
   const label = (b: DayPlan['sleeps'][number]) => (b.real && b.start <= now ? 'Asleep since' : b.real ? 'You slept' : b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
-  const coffee = d.coffee === null ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null
+  const coffee = d.coffee === null || board.cups ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}` : next && next.start > now ? 'No more coffee before sleep' : null
   return (
     <section className="tr-card tr-today">
       <div className="tr-times">
@@ -345,6 +345,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
           {later && <>{today ? 'Then' : 'First a'} {label(later).toLowerCase()} {day(dateIn(later.start, later.tz)).split(' ')[0]} {at(later.start, later.tz)}–{at(later.end, later.tz)}{later.tz !== d.tz && `, ${later.city} time`}</>}
         </p>
       )}
+      {board.cups && <Coffee c={board.cups} now={now} here={d.tz} />}
       {/* The sleep they really take: tap when going to sleep and when up, or type it in after. */}
       <div className={called ? 'tr-sleep called' : 'tr-sleep'} ref={bed}>
         {board.asleep
@@ -360,6 +361,28 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
         </form>
       )}
     </section>
+  )
+}
+// ☕ Coffee around the next flight: before the sleep that comes first, the crew rest and the sleep after landing.
+function Coffee({ c, now, here }: { c: FlightCups; now: number; here: string }) {
+  const place = (tz: string) => (tz === here ? '' : ` ${tz === 'Asia/Qatar' ? 'Doha' : tz.split('/').pop()!.replace(/_/g, ' ')} time`)
+  const span = (x: Cup) => `${at(x.start, x.tz2)}–${at(x.end, x.tz2)}${place(x.tz2)}`
+  const what = (x: Cup) => (x.what === 'rest' ? (x.set ? `Rest ${x.set}` : 'your crew rest') : x.what === 'landed' ? `your ${x.end - x.start < 4 * HOUR ? 'nap' : 'sleep'} after landing` : `your ${x.what}`)
+  const live = c.cups.filter(x => x.start > now)
+  if (!live.length) return null
+  return (
+    <div className="tr-cups">
+      <h3>☕ Coffee for your flight{c.to && ` to ${c.to}`}</h3>
+      <ul>{live.map(x => (
+        <li key={`${x.what}${x.set ?? ''}${x.start}`}>
+          <b>{x.none ? 'No coffee' : now >= x.at ? 'No more coffee' : `Last coffee ${at(x.at, x.tz)}${place(x.tz)}`}</b>
+          <span>{x.set ? `If you are ${what(x)}, ` : `Before ${what(x)}, `}{span(x)}{x.one && !x.none && now < x.at && '. Just one, after you wake up'}</span>
+        </li>
+      ))}</ul>
+      <p className="tr-note">{c.rest === 'ask' ? <>Say which rest you are in <Link href="/rest">Crew rest</Link> and this shows only yours.</>
+        : c.rest === 'none' || c.rest === 'short' ? 'No crew rest on this flight, so coffee can go on longer at work.'
+        : 'After your rest you can have coffee again, until the next time here.'} If you feel too sleepy on duty, staying alert comes first.</p>
+    </div>
   )
 }
 const weekday = (b: DayPlan['sleeps'][number]) => new Date(b.start).toLocaleDateString('en-GB', { weekday: 'short', timeZone: b.tz })
@@ -379,12 +402,14 @@ function startOf(d: DayPlan): number {
 function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const s = board.session
   const rest = s.id === 'R'
-  const [review, setReview] = useState<Result | null>(null)
+  const [review, setReview] = useState<{ s: Result; extra?: number | 'new' } | null>(null)
+  const [list, setList] = useState<'instead' | 'onTop' | null>(null)
+  const choices = list ? board[list] : []
   return (
-    <section className="tr-card">
+    <section className="tr-card tr-work">
       <div className="tr-title">
-        <h2>{(review ?? s).name}</h2>
-        <span>{s.strength ? PLACE[s.place] : ''}</span>
+        <h2>{(review?.s ?? s).name}</h2>
+        <span>{[s.strength ? PLACE[s.place] : '', !review && s.est && !rest ? `about ${s.est} min` : ''].filter(Boolean).join(' · ')}</span>
       </div>
       {!rest && !board.done && (
         <label className="tr-check tr-gentle">
@@ -393,23 +418,38 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
         </label>
       )}
       {board.easier && !board.tired && !board.done && <p className="tr-note">Your last 3 workouts felt hard, so this one has one set less.</p>}
-      {review ? <Review key={board.day.date + review.id} s={review} busy={busy} onCancel={() => setReview(null)} onSave={async b => { if ((await send({ ...b, session: review.id, place: review.place })).ok) setReview(null) }} /> : <>
-      <ul className="tr-ex">
+      {!review && s.strength && !board.done && <p className="tr-note">Fits your gym time, with a 5 minute warm-up and the rests between sets.</p>}
+      {review ? <Review key={`${board.day.date}${review.s.id}${review.extra ?? ''}`} s={review.s} go={review.extra === undefined ? board.go : null} extra={review.extra !== undefined} busy={busy} onCancel={() => setReview(null)} onSave={async b => { if ((await send({ ...b, session: review.s.id, place: review.s.place, ...(review.extra !== undefined ? { extra: review.extra } : {}) })).ok) { setReview(null); setList(null) } }} /> : <>
+      {s.time && <p className="tr-note">You trained <b>{at(s.time[0], s.tz)}–{at(s.time[1], s.tz)}</b>, {mins(s.time)}.</p>}
+      {s.id !== 'X' && <ul className="tr-ex">
         {s.rows.map(r => r.fixed
           ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><HowTo name={r.name} place={s.place} /><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}{r.nextFixed && <small>Next time: {r.nextFixed.text}</small>}</span></li>
           : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} place={s.place} busy={busy} send={send} />)}
-      </ul>
+      </ul>}
+      {board.go && <p className="tr-note tr-going">Started at <b>{at(board.go, board.day.tz)}</b>. <button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'go', on: false })}>Undo</button></p>}
       <div className="tr-actions">
-        <button className="btn" disabled={busy} onClick={() => setReview(s)}>{board.done ? 'Edit workout' : rest ? 'Recovery done' : 'Workout done'}</button>
+        {!rest && !board.done && !board.go && <button className="btn ghost" disabled={busy} onClick={() => send({ op: 'go', on: true })}>Start workout</button>}
+        <button className="btn" disabled={busy} onClick={() => setReview({ s })}>{board.done ? 'Edit workout' : rest ? 'Recovery done' : 'Workout done'}</button>
         {board.done && <button className="btn ghost" disabled={busy} onClick={() => send({ op: 'done', done: false })}>Not done yet</button>}
       </div>
-      {board.extra.length > 0 && <div className="tr-more tr-extra"><span>Trained anyway?</span>{board.extra.map(x => <button key={x.id} className="tr-link" disabled={busy} onClick={() => setReview(x)}>I did {x.name}</button>)}</div>}
+      {board.more.map(x => (
+        <p key={x.extra} className="tr-outing tr-plus"><span><b>{x.name}</b>Extra workout{x.time ? `, ${at(x.time[0], x.tz)}–${at(x.time[1], x.tz)}` : ''}</span><span className="tr-outacts"><button type="button" className="tr-link" disabled={busy} aria-label={`Edit ${x.name}`} onClick={() => setReview({ s: x, extra: x.extra })}>Edit</button><button type="button" className="tr-link" disabled={busy} aria-label={`Remove ${x.name}`} onClick={() => send({ op: 'unextra', extra: x.extra })}>Remove</button></span></p>
+      ))}
+      <div className="tr-more tr-extra">
+        {board.instead.length > 0 && list !== 'onTop' && <button type="button" className="tr-link" aria-expanded={list === 'instead'} onClick={() => setList(list === 'instead' ? null : 'instead')}>{rest ? 'I trained anyway' : 'I did another workout instead'}</button>}
+        {board.onTop.length > 0 && list !== 'instead' && !(rest && !board.done) && <button type="button" className="tr-link" aria-expanded={list === 'onTop'} onClick={() => setList(list === 'onTop' ? null : 'onTop')}>＋ Add an extra workout</button>}
+      </div>
+      {list && choices.length > 0 && <div className="tr-feel tr-why tr-choose" role="group" aria-label={list === 'instead' ? 'What you did instead' : 'Your extra workout'}>
+        {choices.map(x => <button type="button" key={x.id} disabled={busy} onClick={() => setReview({ s: x, ...(list === 'onTop' ? { extra: 'new' as const } : {}) })}>{x.id === 'X' ? 'Something else' : x.name}</button>)}
+      </div>}
       <p className="tr-fine">Stop if something hurts. Skipped a day? Do nothing, the workout moves to your next gym day.</p>
       </>}
     </section>
   )
 }
 
+const mins = (t: [number, number]) => { const m = Math.round((t[1] - t[0]) / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
+const restText = (s: number) => (s % 60 && s !== 150 ? `${s} s` : s === 150 ? '2½ min' : `${s / 60} min`)
 const kgText = (kg: number) => `${kg} kg`
 function Exercise({ r, place, busy, send }: { r: Row; place: Place; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const lastSet = r.logged[r.logged.length - 1]
@@ -422,7 +462,7 @@ function Exercise({ r, place, busy, send }: { r: Row; place: Place; busy: boolea
   return (
     <li>
       <div className="tr-line1"><HowTo name={r.name} place={place} /><button className="tr-row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>{r.name}</b>
+        <b>{r.name}{!full && <small>Rest {restText(r.rest)}</small>}</b>
         <span className={full ? 'ok' : ''}>{r.logged.length ? `${r.logged.length} of ${r.sets} sets` : plan}</span>
       </button></div>
       {r.hurt && <p className="tr-next down">This hurt last time. Leave it out until it feels normal.</p>}
@@ -453,25 +493,41 @@ function Feel({ label, value, set }: { label: string; value: Effort | 'ok'; set:
 type Line = { kg: string; reps: string }
 // One form for the whole workout. If sets were saved along the way it starts from those;
 // if none were, it starts from the plan, so a workout done as planned is one tap.
-function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
+const DID = ['Swimming', 'Running', 'Cycling', 'Yoga', 'Pilates', 'Football', 'Gym class', 'Long walk']
+function Review({ s, go, extra, busy, onSave, onCancel }: { s: Result; go?: number | null; extra?: boolean; busy: boolean; onSave: (b: Record<string, unknown>) => void; onCancel: () => void }) {
   const lifts = s.rows.filter(r => !r.fixed), others = s.rows.filter(r => r.fixed)
   const any = lifts.some(r => r.logged.length)
   const planned = (r: Row): Line => ({ kg: r.kg === null ? '' : String(r.kg), reps: String(r.reps) })
   const [sets, setSets] = useState<Record<string, Line[]>>(() => Object.fromEntries(lifts.map(r => [r.name, any ? r.logged.map(x => ({ kg: String(x[0]), reps: String(x[1]) })) : Array.from({ length: r.sets }, () => planned(r))])))
   const [effort, setEffort] = useState<Record<string, Effort | 'ok'>>(() => Object.fromEntries(s.rows.map((r, i) => [r.name, r.effort ?? (i === 0 ? s.feel : null) ?? 'ok'])))
-  const [did, setDid] = useState<Record<string, string>>(() => Object.fromEntries(others.map((r, i) => [r.name, r.did || (i === 0 && !lifts.length && s.mins ? `${s.mins} min` : r.fixed!)])))
+  const [did, setDid] = useState<Record<string, string>>(() => Object.fromEntries(others.map((r, i) => [r.name, r.did || (s.id === 'X' ? '' : i === 0 && !lifts.length && s.mins ? `${s.mins} min` : r.fixed!)])))
   const [skip, setSkip] = useState<Record<string, boolean>>(() => Object.fromEntries(others.map(r => [r.name, r.did === ''])))
   const [size, setSize] = useState<string>(s.wk?.size ?? '')
   const [time, setTime] = useState<string>(s.wk?.time ?? '')
   const [hurt, setHurt] = useState<string[]>(s.hurt)
+  // When they really trained. From the Start button if they tapped it; never a guess.
+  const [from, setFrom] = useState(() => (s.time ? at(s.time[0], s.tz) : go ? at(go, s.tz) : ''))
+  const [to, setTo] = useState(() => (s.time ? at(s.time[1], s.tz) : go && Date.now() - go >= 5 * 60_000 ? at(Date.now(), s.tz) : ''))
+  const own = s.id === 'X'
   const put = (n: string, list: Line[]) => setSets(x => ({ ...x, [n]: list }))
   const missing = lifts.find(r => sets[r.name].some(l => !Number(l.reps) || (r.weighted && l.kg === '')))
   return (
     <form className="tr-review" onSubmit={e => {
       e.preventDefault()
-      onSave({ op: 'finish', size, time, hurt, sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, did: Object.fromEntries(others.map(r => [r.name, skip[r.name] ? '' : did[r.name].trim() || r.fixed])) })
+      onSave({ op: 'finish', from, to, tz: s.tz, size, time, hurt, sets: Object.fromEntries(lifts.map(r => [r.name, sets[r.name].map(l => [Number(l.kg) || 0, Number(l.reps)])])), effort, did: Object.fromEntries(others.map(r => [r.name, skip[r.name] ? '' : did[r.name].trim() || r.fixed])) })
     }}>
-      <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>
+      {!own && <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>}
+      {own && <fieldset>
+        <legend>What did you do?</legend>
+        <div className="tr-did"><input maxLength={40} required aria-label="What you did" placeholder="Swimming, a class…" value={did.Activity} onChange={e => setDid({ Activity: e.target.value })} /></div>
+        <div className="tr-feel tr-why tr-ideas" role="group" aria-label="Ideas">{DID.map(x => <button type="button" key={x} aria-pressed={did.Activity === x} onClick={() => setDid({ Activity: x })}>{x}</button>)}</div>
+        <p className="tr-fine">How did it feel?</p><Feel label="How it felt" value={effort.Activity} set={v => setEffort({ Activity: v })} />
+      </fieldset>}
+      <fieldset>
+        <legend>When did you train?<span>Optional</span></legend>
+        <div className="tr-inputs tr-when"><label>Started<input type="time" value={from} onChange={e => setFrom(e.target.value)} /></label><label>Finished<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label></div>
+        <p className="tr-fine">Ginger learns from this how long your workouts take and when you like to train.</p>
+      </fieldset>
       {lifts.map(r => {
         const list = sets[r.name]
         return (
@@ -494,7 +550,7 @@ function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSav
           </fieldset>
         )
       })}
-      {others.map(r => (
+      {!own && others.map(r => (
         <fieldset key={r.name}>
           <legend>{r.name}<span>Plan: {r.fixed}</span></legend>
           {!skip[r.name]
@@ -504,15 +560,16 @@ function Review({ s, busy, onSave, onCancel }: { s: Result; busy: boolean; onSav
           {!skip[r.name] && <Feel label={`How ${r.name} felt`} value={effort[r.name]} set={v => setEffort(x => ({ ...x, [r.name]: v }))} />}
         </fieldset>
       ))}
-      <fieldset>
+      {!own && <fieldset>
         <legend>The whole workout<span>Optional</span></legend>
-        {s.strength && <><p className="tr-fine">Length</p><div className="tr-feel" role="group" aria-label="Length of the workout">{LENGTH.map(([v, t]) => <button type="button" key={v} aria-pressed={size === v} onClick={() => setSize(size === v ? '' : v)}>{t}</button>)}</div></>}
-        <p className="tr-fine">Time of day</p><div className="tr-feel" role="group" aria-label="Time of day">{TIME.map(([v, t]) => <button type="button" key={v} aria-pressed={time === v} onClick={() => setTime(time === v ? '' : v)}>{t}</button>)}</div>
+        {s.strength && !extra && <><p className="tr-fine">Length</p><div className="tr-feel" role="group" aria-label="Length of the workout">{LENGTH.map(([v, t]) => <button type="button" key={v} aria-pressed={size === v} onClick={() => setSize(size === v ? '' : v)}>{t}</button>)}</div></>}
+        {!extra && <><p className="tr-fine">Time of day</p><div className="tr-feel" role="group" aria-label="Time of day">{TIME.map(([v, t]) => <button type="button" key={v} aria-pressed={time === v} onClick={() => setTime(time === v ? '' : v)}>{t}</button>)}</div></>}
         <p className="tr-fine">Did anything hurt? Tap it.</p><div className="tr-feel tr-why" role="group" aria-label="What hurt">{s.rows.map(r => <button type="button" key={r.name} aria-pressed={hurt.includes(r.name)} onClick={() => setHurt(x => (x.includes(r.name) ? x.filter(y => y !== r.name) : [...x, r.name]))}>{r.name}</button>)}</div>
-      </fieldset>
+      </fieldset>}
+      {!!from !== !!to && <p className="tr-next down">Enter both times, or leave both empty.</p>}
       {missing && <p className="tr-next down">{missing.name} still needs {missing.weighted ? 'kg and reps' : 'reps'}, or mark it as skipped.</p>}
       <div className="tr-actions">
-        <button className="btn" disabled={busy || !!missing}>{busy ? 'Saving…' : 'Save workout'}</button>
+        <button className="btn" disabled={busy || !!missing || !!from !== !!to || (own && !did.Activity?.trim())}>{busy ? 'Saving…' : 'Save workout'}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
       </div>
     </form>
@@ -696,7 +753,7 @@ function ResultsCard({ board, days }: { board: Board; days: number }) {
     <section className="tr-card">
       <div className="tr-title"><h2>Your results</h2><span>Last 7 days</span></div>
       <p className="tr-note">
-        {r.workouts} of {days} workouts done{r.hard > 0 && `, ${r.hard} felt hard`}{r.easy > 0 && `, ${r.easy} felt easy`}.
+        {r.workouts} of {days} workouts done{r.extra > 0 && `, plus ${r.extra} extra`}{r.avg !== null && `, ${r.avg} min on average`}{r.hard > 0 && `, ${r.hard} felt hard`}{r.easy > 0 && `, ${r.easy} felt easy`}.
         {r.protein && ` Protein on target ${r.protein.hit} of ${r.protein.of} ${r.protein.of === 1 ? 'day' : 'days'}.`}
         {r.easier && ' Your last 3 workouts felt hard, so your next lifting day has one set less.'}
       </p>
@@ -740,7 +797,7 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
       </ul>
       <p className="tr-fine">Times are local to where you are. “~” means estimated. Add your pick-up on the Trips page and your sleep moves with it.{board.rosterEnd && board.week.some(d => d.date > board.rosterEnd!) && ' Grey days are after your saved roster.'}</p>
       {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}${x.feel ? ` (${x.feel})` : ''}`).join(' · ')}</p>}
-      {!past && board.past.map(x => <button key={x.date} className="tr-link tr-fix" onClick={() => setFix(x.date)}>Edit {day(x.date)}, {x.name}</button>)}
+      {!past && board.past.map(x => <button key={x.date} className="tr-link tr-fix" onClick={() => setFix(x.date)}>Edit {day(x.date)}, {x.name}{x.time && `, ${at(x.time[0], x.tz)}–${at(x.time[1], x.tz)}`}</button>)}
       {past && <><div className="tr-title tr-fix"><h2>{past.name}</h2><span>{day(past.date)}</span></div><Review key={past.date} s={past} busy={busy} onCancel={() => setFix(null)} onSave={async b => { if ((await send({ ...b, date: past.date, place: past.place, session: past.id })).ok) setFix(null) }} /></>}
     </section>
   )

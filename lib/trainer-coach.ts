@@ -1,6 +1,6 @@
 // 💬 Ginger's side of the feedback, and what a plan to go out changes. Pure rules over one
 // person's own log and plan: no AI, no cost, nothing stored.
-import { addDays, clock, feelOf, learnHabits, realSleeps, sessionName, type DayPlan, type LastSleep, type Log, type Profile, type Rate, type Review } from '@/lib/trainer-plan'
+import { workoutName, gymBase, learnPace, addDays, clock, feelOf, learnHabits, realSleeps, type DayPlan, type LastSleep, type Log, type Profile, type Rate, type Review } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN
 const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
@@ -29,7 +29,8 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
   const done = Object.keys(log).filter(d => log[d].done && log[d].w !== 'R' && d <= day.date && d >= addDays(day.date, -4)).sort().pop()
   if (done) {
     const l = log[done], items = results.items.filter(x => x.date === done), up = items.filter(x => x.word === 'Up'), down = items.filter(x => x.word === 'Down'), felt = feelOf(l)
-    gym.push(`${done === day.date ? 'Today' : 'Last time'} you finished ${sessionName(p, l.w!)}${felt ? ` and most of it felt ${felt}` : ''}. ${up.length ? `${up.slice(0, 2).map(x => x.name).join(' and ')} ${up.length > 2 ? `and ${plural(up.length - 2, 'more')} go` : up.length > 1 ? 'go' : 'goes'} up next time.` : items.length ? 'Same targets next time until every set is complete.' : 'Well done.'}`)
+    gym.push(`${done === day.date ? 'Today' : 'Last time'} you finished ${workoutName(p, l.w!, l)}${felt ? ` and most of it felt ${felt}` : ''}. ${up.length ? `${up.slice(0, 2).map(x => x.name).join(' and ')} ${up.length > 2 ? `and ${plural(up.length - 2, 'more')} go` : up.length > 1 ? 'go' : 'goes'} up next time.` : items.length ? 'Same targets next time until every set is complete.' : 'Well done.'}`)
+    if (l.time) gym.push(`You trained ${clock(l.time[0], l.tz ?? day.tz)} to ${clock(l.time[1], l.tz ?? day.tz)}, ${span(l.time[1] - l.time[0])}.`)
     if (down.length) gym.push(`${down.map(x => x.name).slice(0, 2).join(' and ')}: lighter next time, to build back up with good form.`)
     // What they said about the whole workout. When it has just changed the plan, "Changed for you" says so.
     const was = learnHabits(log, done), again = 'Say it again after your next workout and Ginger will'
@@ -40,13 +41,18 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
     if (l.wk?.time === 'late' && was.gymShift === h.gymShift) gym.push(`Too late in the day? ${again} move your gym time earlier.`)
     if (l.hurt?.length) gym.push(`${l.hurt.join(', ')} hurt. Leave it out until it feels normal, and see a doctor or physio if it stays.`)
   }
+  const pace = learnPace(p, log, addDays(day.date, 1))
+  if (pace > 1.1) gym.push(`Your real workouts take about ${Math.round((pace - 1) * 20) * 5}% longer than planned, so yours are made shorter to fit your gym time.`)
+  if (pace < 0.9) gym.push('You train faster than planned, so a little more fits in your gym time.')
   const left = p.days - results.workouts
-  gym.push(results.workouts ? `${plural(results.workouts, 'workout')} in the last 7 days. ${left > 0 ? `Your aim is ${p.days}, so ${left} more to go.` : 'That is your full week, so rest counts now.'}` : 'No workouts in the last 7 days. Start with the first two exercises. Short still counts.')
+  gym.push(results.workouts ? `${plural(results.workouts, 'workout')} in the last 7 days${results.extra ? `, plus ${plural(results.extra, 'extra one')}` : ''}. ${left > 0 ? `Your aim is ${p.days}, so ${left} more to go.` : 'That is your full week, so rest counts now.'}` : 'No workouts in the last 7 days. Start with the first two exercises. Short still counts.')
   const poor = (len !== null && len < 5.5 * HOUR) || rate?.how === 'bad'
   const easy = poor && !log[day.date]?.done && !log[day.date]?.tired && day.gym !== null
   const learnt: Coach['learnt'] = []
   if (h.sleepWhy) learnt.push({ what: 'sleep', text: h.sleepWhy })
-  if (h.gymWhy) learnt.push({ what: 'gym', text: h.gymWhy })
+  const usual = h.usual !== null && Math.abs(h.usual - gymBase(p)) >= 1 ? `At home you usually start training around ${String(Math.floor(h.usual)).padStart(2, '0')}:${String(Math.round((h.usual % 1) * 60)).padStart(2, '0')}, so your gym time aims for that where your day allows.` : ''
+  const why = [h.gymWhy, usual, h.timeWhy].filter(Boolean).join(' ')
+  if (why) learnt.push({ what: 'gym', text: why })
   return { sleep, gym, learnt, easy }
 }
 
