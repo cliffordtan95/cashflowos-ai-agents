@@ -848,7 +848,18 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const over = plan0.find(p => p.start < (b || now) && p.end > a)
     return [{ kind: 'sleep' as const, start: a, end: b || Math.max(now + 5 * MIN, over?.end ?? 0), seg, real: true }]
   })
-  const sleeps: SegSleep[] = [...plan0.filter(p => !real.some(r => p.start < r.end && p.end > r.start)), ...real].sort((x, y) => x.start - y.start)
+  // A nap that started well before a planned night and only ran into it does not replace it:
+  // the night starts later, 1½ hours after the nap at the earliest, and never before their usual bedtime.
+  const kept = plan0.flatMap(p => {
+    const hit = real.filter(r => p.start < r.end && p.end > r.start)
+    if (!hit.length) return [p]
+    const nap = hit.length === 1 && hit[0].end <= now && hit[0].end - hit[0].start < 4 * HOUR && hit[0].start < p.start - 30 * MIN && p.end - p.start >= 4 * HOUR ? hit[0] : null
+    if (!nap || nap.end > (p.start + p.end) / 2) return []
+    const day = localDate(p.start, p.seg.tz), usual = localHour(p.start, p.seg.tz) >= 18 ? atLocal(day, Math.min(24, own.bed), p.seg.tz) : p.start
+    const start = Math.ceil(Math.max(p.start, nap.end + 1.5 * HOUR, usual) / (15 * MIN)) * 15 * MIN, end = p.hard ? p.end : Math.min(p.end + 3 * HOUR, start + (p.end - p.start))
+    return end - start >= 3 * HOUR ? [{ ...p, start, end }] : [{ ...p, start: Math.ceil(nap.end / (15 * MIN)) * 15 * MIN }]
+  })
+  const sleeps: SegSleep[] = [...kept, ...real].sort((x, y) => x.start - y.start)
   const here = segs.find(s => s.start <= now && s.end > now) ?? segs.find(s => s.start > now) ?? segs[segs.length - 1]
   const tz = here?.tz ?? DOHA
   const today = localDate(now, tz)

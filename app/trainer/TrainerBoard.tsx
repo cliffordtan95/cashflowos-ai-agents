@@ -254,6 +254,7 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
         {soon && <button type="button" className="tr-link" onClick={() => { location.href = alarmLink(w.at) }}>⏰ Set alarm {at(w.at, w.tz)}</button>}
         {tz && ends.map(e => <button type="button" className="tr-link" key={e} onClick={() => { location.href = alarmLink(e) }}>⏰ Set alarm {at(e, tz)}</button>)}
       </p>
+      {!soon && !ends.length && <p>No wake-up to set in the next 23 hours. “Set alarm” shows here when there is one.</p>}
       <details>
         <summary>Set up alarms on this iPhone</summary>
         <h3>1. The alarm shortcut</h3>
