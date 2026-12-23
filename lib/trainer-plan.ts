@@ -12,7 +12,7 @@
 //    just moves along. Weights follow the logged sets (nextOf).
 // 3) FOOD: targets from the setup form. Hidden in "careful" mode.
 import type { Rec } from '@/lib/records'
-import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, USUAL_NIGHT } from '@/lib/duty'
+import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, standbyRest, USUAL_NIGHT } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { fitted, isWalk, minsOf, restSec, LIMIT, LONG_LIMIT } from '@/lib/workout-time'
 
@@ -368,7 +368,7 @@ const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('
 type Seg = { restHow?: Rate['how']; start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number; land?: Land | null; doha?: boolean; napAdj?: number
   trip?: string; nextTrip?: string; fromTrip?: string; nextH?: number; restNext?: RestSet; restPrev?: RestSet; overnight?: boolean } // overnight: home from a turnaround that took the whole night
 // hard: this sleep has to end then (a wake-up call, a pick-up or an early standby).
-export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym' | 'out'; start: number; end: number; real?: boolean; hard?: boolean }
+export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym' | 'out'; start: number; end: number; real?: boolean; hard?: boolean; call?: boolean } // call: a nap before standby
 export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
@@ -493,6 +493,7 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     // An afternoon pick-up: a nap only for a long flight, or when they have been up for hours.
     else if (h >= 14 && ((s.nextH ?? 0) >= 9 || h - 2 - own.up >= 5)) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
   }
+  const naps: Block[] = []
   // Ordinary nights, 02:00–10:00 or their own usual times; earlier before an early standby.
   for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, Math.min(23, own.bed), s.tz) < s.end; d = addDays(d, 1)) {
     const sb = s.home ? standby.get(addDays(d, 1)) : undefined
@@ -501,11 +502,14 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
       add('sleep', a, a + 8 * HOUR, 3)
       continue
     }
-    const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb ?? Infinity)
+    const usual = atLocal(addDays(d, 1), own.up, s.tz), rest = sb === undefined ? null : standbyRest(sb, usual), up = rest?.until ?? usual
+    if (rest?.nap && rest.nap[0] > s.start && rest.nap[1] <= limit) naps.push({ kind: 'early', start: rest.nap[0], end: rest.nap[1], hard: true, call: true })
     // They already sleep through this night (home late, an early night after a flight, an early pick-up).
-    if (out.some(x => x.end - x.start >= 4 * HOUR && x.end > atLocal(d, own.bed, s.tz) && x.start < up)) continue
+    const same = out.find(x => x.end - x.start >= 4 * HOUR && x.end > atLocal(d, own.bed, s.tz) && x.start < up)
+    if (same) { if (up > usual) same.end = Math.max(same.end, Math.min(up, same.start + 10 * HOUR)); continue }
     add('sleep', Math.min(atLocal(d, own.bed, s.tz), up - Math.min(7.5, own.up + 24 - own.bed) * HOUR), up, 3, up < usual)
   }
+  for (const n of naps) if (!out.some(x => n.start < x.end + 2 * HOUR && n.end > x.start)) out.push(n)
   return out.sort((a, b) => a.start - b.start)
 }
 
@@ -727,7 +731,7 @@ export function landingCheck(rows: Rec[], person: string, log: Log, now: number)
 // Other missed naps are dropped.
 function napNow(b: SegSleep, now: number): SegSleep | null {
   const s = b.seg, h = localHour(b.start, s.tz)
-  if (b.real) return b
+  if (b.real || (b.call && b.end - now >= 45 * MIN)) return b
   if (b.end - b.start >= 4 * HOUR || b.start >= now - 15 * MIN || h < 6 || h >= 20) return b
   // Once they said how they feel, the nap was planned from that tap: it stays put.
   if (s.land?.feel && b.end > now) return b
@@ -750,7 +754,7 @@ function gymWindow(seg: Seg, sleeps: SegSleep[], date: string, slept = false, aw
   const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
   const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
   const lo = Math.max(d0 + 7 * HOUR, wakeUp + awake * HOUR, ready, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
-  const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
+  const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.call ? 2 : nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
   return hi >= lo ? [lo, hi] : null
 }
 // The slot itself: 10:30 if it fits, else as close as the window allows.

@@ -29,7 +29,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, USUAL_NIGHT, type StandbyDay } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, standbyRest, USUAL_NIGHT, type StandbyDay } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -457,6 +457,10 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     .filter(x => x.t.start === null ? dohaMs(`${x.sb.date}T23:59`) > w.start && dohaMs(`${x.sb.date}T00:00`) < w.end : (x.t.end ?? x.t.start + 12 * HOUR) > w.start && x.t.start < w.end)
     .map(({ sb, who, t }) => {
       const to = t.start === null ? null : (t.end ?? t.start + 12 * HOUR) + (t.airport ? HOUR : 0), from = t.leave ?? t.start
+      // Rest before standby: sleep in, or a nap that ends when they get up for it.
+      const up = dohaMs(`${sb.date}T00:00`) + USUAL_NIGHT.up * HOUR, night = sleep.find(b => b.start < up && b.end >= up - HOUR), rest = t.wake !== null && t.wake > up ? standbyRest(t.wake, up) : null
+      if (rest?.nap) add(rest.nap[0], rest.nap[1], `Nap before ${who}'s standby`, 1)
+      else if (rest && night) night.end = Math.max(night.end, Math.min(rest.until, wake))
       return { date: sb.date, away: t.airport, from, to, text: `${who} ${t.airport ? 'airport' : 'home'} standby${sb.start ? ` ${sb.start}${sb.end ? `–${sb.end}` : ''}` : ''}` }
     })
   sleep.sort((a, b) => a.start - b.start)

@@ -106,7 +106,7 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
                   <li>
                     <span className="tg-ico">🌙</span>
                     <span>{nights === 1 ? 'One night' : `${nights} nights`} of sleep</span>
-                    <em>02:00–10:00</em>
+                    <em>Usually 02:00–10:00</em>
                   </li>
                 )}
               </ul>
@@ -118,7 +118,7 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
         <summary>How these times are worked out</summary>
         <p>
           Door to door: together from when the one landing gets home (landing + 1h30) until the pick-up of the one
-          leaving (about 1h before report until a pick-up is keyed in). Sleep plan: nights 02:00–10:00, a 4h nap before
+          leaving (about 1h before report until a pick-up is keyed in). Sleep plan: nights 02:00–10:00, extra sleep or a nap before standby, a 4h nap before
           a night flight, a 5h recovery sleep after a night landing. A full day = 10+ waking hours at home between 08:00
           and 22:00 with no standby. Airport standby is taken off your hours together. Rules of thumb, not company rules.
         </p>
