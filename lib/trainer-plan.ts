@@ -12,7 +12,7 @@
 //    just moves along. Weights follow the logged sets (nextOf).
 // 3) FOOD: targets from the setup form. Hidden in "careful" mode.
 import type { Rec } from '@/lib/records'
-import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, standbyRest, USUAL_NIGHT } from '@/lib/duty'
+import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, standbyRest, lateNight, USUAL_NIGHT } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { fitted, isWalk, minsOf, restSec, LIMIT, LONG_LIMIT } from '@/lib/workout-time'
 
@@ -491,7 +491,7 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     if (h < Math.max(8, own.up) && h >= 1) add('sleep', s.wake - 7.5 * HOUR, s.wake, 3)
     else if (h >= 18 || h < 1) add('early', s.wake - Math.max(1.5, 3.5 + long + more + mine) * HOUR, s.wake, 1.5)
     // An afternoon pick-up: a nap only for a long flight, or when they have been up for hours.
-    else if (h >= 14 && ((s.nextH ?? 0) >= 9 || h - 2 - own.up >= 5)) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
+    else if (h >= 14 && !(s.home && h < own.up + 8) && ((s.nextH ?? 0) >= 9 || h - 2 - own.up >= 5)) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
   }
   const naps: Block[] = []
   // Ordinary nights, 02:00–10:00 or their own usual times; earlier before an early standby.
@@ -504,6 +504,8 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     }
     const usual = atLocal(addDays(d, 1), own.up, s.tz), rest = sb === undefined ? null : standbyRest(sb, usual), up = rest?.until ?? usual
     if (rest?.nap && rest.nap[0] > s.start && rest.nap[1] <= limit) naps.push({ kind: 'early', start: rest.nap[0], end: rest.nap[1], hard: true, call: true })
+    const late = s.home && s.wake !== null && localDate(s.wake, s.tz) === addDays(d, 1) && !rest ? lateNight(s.wake, atLocal(d, own.bed, s.tz), usual) : null
+    if (late && !out.some(x => x.end - x.start >= 4 * HOUR && x.end > atLocal(d, own.bed, s.tz) && x.start < late[1])) { add('sleep', late[0], late[1], 3, true); continue }
     // They already sleep through this night (home late, an early night after a flight, an early pick-up).
     const same = out.find(x => x.end - x.start >= 4 * HOUR && x.end > atLocal(d, own.bed, s.tz) && x.start < up)
     if (same) { if (up > usual) same.end = Math.max(same.end, Math.min(up, same.start + 10 * HOUR)); continue }
@@ -925,9 +927,9 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     const inDay = touching.includes(seg)
     const mine = sleeps.filter(b => b.end > d0 && b.start < d1 + 6 * HOUR)
     // The day's sleeps to show: those that end later than its start and begin before 05:00 next day.
-    const list = mine.filter(b => b.start < d1 + 5 * HOUR && !(i > 0 && b.end <= d0 + 13 * HOUR && b.start < d0 + 5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
+    const list = mine.filter(b => b.start < d1 + 5.5 * HOUR && !(i > 0 && b.end <= d0 + 13 * HOUR && b.start < d0 + 5.5 * HOUR && b.kind === 'sleep' && b.start < d0) && !(i === 0 && b.end <= now) && b.seg.start >= seg.start)
       // A night that starts after midnight belongs to the evening before, where it is already shown.
-      .filter(b => !(i > 0 && b.kind === 'sleep' && b.start >= d0 && b.start < d0 + 5 * HOUR && b.start - b.seg.start > 3 * HOUR && out[i - 1]?.sleeps.some(x => x.start === b.start)))
+      .filter(b => !(i > 0 && b.kind === 'sleep' && b.start >= d0 && b.start < d0 + 5.5 * HOUR && b.start - b.seg.start > 3 * HOUR && out[i - 1]?.sleeps.some(x => x.start === b.start)))
       .flatMap(b => { const x = napNow(b, now); return x ? [x] : [] })
       .flatMap(b => { const x = b.real || b.end - b.start >= 4 * HOUR ? undefined : busy.find(x => x.start < b.end + 45 * MIN && x.end > b.start); return !x ? [b] : x.start - 45 * MIN - b.start >= HOUR ? [{ ...b, end: x.start - 45 * MIN }] : [] })
 

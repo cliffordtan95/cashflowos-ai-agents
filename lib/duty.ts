@@ -91,6 +91,14 @@ export type StandbyTimes = { airport: boolean; start: number | null; end: number
 export const isAirportStandby = (code: unknown) => /^(PAS?B|ASBY?|ASB|APS|AIRPORT)/i.test(String(code ?? '').replace(/[^A-Za-z]/g, ''))
 // Their usual night on a free day, as hours (26 = 02:00). "My details" in the Trainer can change it per person.
 export const USUAL_NIGHT = { bed: 26, up: 10 }
+// Before a flight with a pick-up in the afternoon or early evening, crew stay up late and sleep until it
+// is nearly time to get ready: to bed up to 3h later than usual, up to 9h of sleep. null: no need to shift.
+// wake: when they must be up; bed, up: their usual night.
+export function lateNight(wake: number, bed: number, up: number): [number, number] | null {
+  if (wake <= up || wake >= up + 8 * HOUR) return null
+  const start = Math.max(bed, Math.min(bed + 3 * HOUR, wake - 8 * HOUR))
+  return [start, Math.min(wake, start + 9 * HOUR)]
+}
 // Standby can turn into a 10 to 18 hour duty, called at any minute, so start it rested.
 // wake: when they get up for it. up: their usual time to get up that day. Late enough → normal night,
 // a meal, then a 2h nap that ends at the wake-up. Too close for a nap → sleep in, up to 2h more.

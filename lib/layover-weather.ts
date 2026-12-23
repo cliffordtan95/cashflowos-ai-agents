@@ -29,7 +29,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, standbyRest, USUAL_NIGHT, type StandbyDay } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, standbyRest, lateNight, USUAL_NIGHT, type StandbyDay } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -441,6 +441,9 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     let s = dohaMs(`${d}T00:00`) + USUAL_NIGHT.bed * HOUR
     let e = dohaMs(`${addDays(d, 1)}T00:00`) + USUAL_NIGHT.up * HOUR
     let label = 'Sleep'
+    // An afternoon pick-up: the one flying sleeps late, so they are awake together later too.
+    const late = dep && dohaDate(wake) === addDays(d, 1) ? lateNight(wake, s, e) : null
+    if (late) e = late[1]
     // Home in the middle of the night: a full sleep from then, not only until their usual time.
     if (ready > s && ready < e - 2 * HOUR) e = ready + 8.5 * HOUR
     if (morningFlight && e > wake && wake > s - 4 * HOUR) {
