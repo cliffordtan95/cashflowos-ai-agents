@@ -269,3 +269,92 @@ body:has(.tr-blue) {
 .tr-q .tr-feel { margin-top: 4px; }
 .tr-q .tr-feel + .tr-feel { margin-top: 10px; }
 details.tr-says summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+
+/* ---------------- Today / My data, the readiness ring and the charts ---------------- */
+.tr { --lv-green: #1F8F6B; --lv-amber: #B97A10; --lv-red: #CF4B45; --lv-none: transparent; --c-sleep: #2F7FCB; --c-nap: #7D67D0; --c-train: #E0703F; --c-work: #7D67D0; --c-food: #1F8F6B; --c-pulse: #CF4B45; }
+.tr:not(.tr-blue) .dt-hero, .tr:not(.tr-blue) .dt-chart { --lv-green: #2BA579; --lv-amber: #C98A1B; --lv-red: #E0605A; --c-sleep: #4A8FE7; --c-nap: #9A7BE0; --c-train: #C98A1B; --c-work: #9A7BE0; --c-food: #2BA579; --c-pulse: #E0605A;
+  --ink: #fff; --ink-soft: rgba(255,255,255,.78); --dim: rgba(255,255,255,.7); --line: rgba(255,255,255,.14); background: #10233F; border-color: #10233F; color: #fff; }
+.tr-blue .dt-hero, .tr-blue .dt-chart { background: #fff; }
+.dt-tabs, .dt-range { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--clay-tint); margin-bottom: 14px; }
+.dt-tabs button, .dt-range button { position: relative; flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
+.dt-tabs button[aria-selected=true], .dt-range button[aria-pressed=true] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(20,30,60,.14); }
+.dt-tabs button i { position: absolute; width: 8px; height: 8px; margin: 2px 0 0 5px; border-radius: 50%; background: var(--lv-red); }
+.dt-range { width: 200px; margin-left: auto; }
+.dt-range button { min-height: 36px; font-size: 14px; }
+
+.dt-hero { padding: 20px 18px 16px; }
+.dt-top { display: flex; align-items: center; gap: 18px; }
+.dt-ring { position: relative; flex: none; width: 146px; height: 146px; }
+.dt-ring svg, .dt-dw svg { display: block; width: 100%; height: 100%; }
+.dt svg text { font-size: 10.5px; fill: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.dt-hero .tk { stroke: var(--line); }
+.dt-hero .fill { transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .dt-hero .fill { transition: none; } }
+.dt-ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dt-ring strong { font-size: 50px; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.dt-ring span { font-size: 13px; color: var(--ink-soft); margin-top: 4px; }
+.dt-say { min-width: 0; }
+.tr .dt-say h2 { font-size: 22px; line-height: 1.15; letter-spacing: -.02em; }
+.tr .dt-say p { margin-top: 6px; font-size: 15px; line-height: 1.45; color: var(--ink-soft); }
+.dt-ask { margin-top: 16px; }
+.dt-ask p { font-size: 14px; font-weight: 600; margin-bottom: 6px !important; }
+.tr:not(.tr-blue) .dt-hero .tr-feel button { background: rgba(255,255,255,.1); border-color: transparent; color: #fff; }
+.dt-ease { width: 100%; margin-top: 14px; }
+.tr:not(.tr-blue) .dt-hero .dt-ease { background: #fff; color: #10233F; }
+.dt-dials { display: flex; justify-content: space-around; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.dt-dial { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.dt-dw { position: relative; width: 72px; height: 72px; }
+.dt-dw b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.dt-dn { font-size: 14px; font-weight: 600; margin-top: 6px; }
+.dt-dial small { font-size: 12.5px; color: var(--ink-soft); }
+.dt-why { margin-top: 14px; font-size: 14px; }
+.dt-why summary { cursor: pointer; min-height: 32px; line-height: 32px; color: var(--ink-soft); }
+.dt-why li { display: flex; gap: 8px; padding: 4px 0; line-height: 1.4; }
+.dt-why li i { flex: none; width: 14px; font-style: normal; font-weight: 700; }
+.tr .dt-why p { font-size: 13px; color: var(--ink-soft); margin-top: 6px; }
+
+.dt-chart header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.dt-chart header span { font-size: 13px; color: var(--ink-soft); }
+.tr .dt-val { font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.dt-val { display: flex; flex-wrap: wrap; align-items: baseline; }
+.tr:not(.tr-blue) .tr-today .tr-alarm .tr-link { color: #fff; }
+.dt-val small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--ink-soft); margin-left: 8px; }
+.dt-val em { font-style: normal; font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--ink-soft); }
+.dt-plot { touch-action: pan-y; cursor: pointer; border-radius: 8px; }
+.dt-plot svg { display: block; width: 100%; height: auto; }
+.dt-plot .gl { stroke: var(--line); stroke-width: 1; }
+.dt-plot .gap { stroke: var(--ink-soft); stroke-width: 2; stroke-linecap: round; opacity: .45; }
+.dt-plot .goal { stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.dt-plot .sel { fill: var(--ink); opacity: .07; }
+.dt-plot .dot { stroke: var(--card); stroke-width: 2; }
+.tr:not(.tr-blue) .dt-plot .dot { stroke: #10233F; }
+.dt .dt-plot text.on { fill: var(--ink); font-weight: 700; }
+.dt-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-soft); margin-top: 8px !important; }
+.dt-key i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.dt-key i.dash { width: 14px; height: 0; border-top: 2px dashed var(--ink-soft); border-radius: 0; vertical-align: middle; }
+.dt-table summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.dt-table div { overflow-x: auto; }
+.dt-table table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.dt-table th, .dt-table td { padding: 8px 6px 8px 0; text-align: right; border-top: 1px solid var(--line); white-space: nowrap; font-weight: 500; }
+.dt-table th:first-child { text-align: left; }
+
+.dt-week dl { display: flex; gap: 8px; margin: 12px 0 0; }
+.dt-week dl div { flex: 1; min-width: 0; }
+.dt-week dt { font-size: 13px; color: var(--ink-soft); }
+.dt-week dd { margin: 2px 0 0; font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.dt-week h3 { font-size: 14px; margin: 16px 0 4px; }
+.dt-week li { font-size: 15px; line-height: 1.5; }
+.dt-change { margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--clay-tint); }
+.tr-blue .dt-change { background: var(--peach-soft); }
+.dt-change h3 { margin: 0 0 2px; font-weight: 500; }
+.dt-change b { font-size: 17px; }
+.tr .dt-change p { font-size: 14px; line-height: 1.5; margin-top: 4px; }
+
+.dt-fold { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-20); margin-bottom: 10px; overflow: hidden; }
+.dt-fold > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 18px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.dt-fold > button b { flex: none; font-size: 16px; font-weight: 600; }
+.dt-fold > button span { flex: 1; min-width: 0; text-align: right; font-size: 14px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-fold > button i { flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft); transform: rotate(45deg) translate(-2px,-2px); }
+.dt-fold.on > button i { transform: rotate(-135deg) translate(-2px,-2px); }
+.dt-fold > .tr-card { border: 0; border-radius: 0; margin: 0; padding-top: 2px; }
+.dt-fold > .tr-card > h2:first-child, .dt-fold > .tr-card > .tr-title:first-child > h2 { display: none; }

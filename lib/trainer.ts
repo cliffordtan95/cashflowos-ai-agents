@@ -296,7 +296,11 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       const drop = (start: number) => { for (const [k, d] of Object.entries(log)) if (d.slept?.some(x => x[0] === start)) log[k] = { ...d, slept: d.slept.filter(x => x[0] !== start) } }
       const add = (a: number, e: number) => { const k = localDate(a, 'Asia/Qatar'); log[k] = { ...(log[k] ?? {}), slept: [...(log[k]?.slept ?? []), [a, e]] } }
       const open = realSleeps(t.log).find(([a, e]) => !e && now - a < 20 * H)
-      if (b.act === 'start') { if (!open) add(now, 0) }
+      if (b.act === 'start') {
+        // The phone's Sleep Focus went off for a moment in the night: carry on with the same sleep.
+        const back = b.phone && !open ? realSleeps(log).filter(([a, e]) => e && e <= now && now - e < 45 * MIN && now - a < 16 * H).pop() : null
+        if (back) { drop(back[0]); add(back[0], 0) } else if (!open) add(now, 0)
+      }
       else if (b.act === 'end') {
         if (!open) return { ok: false, message: 'No sleep was started.' }
         drop(open[0]); if (now - open[0] >= 10 * MIN) add(open[0], now)
@@ -332,6 +336,13 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       }
       d.rest = rest
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
+    }
+    case 'pulse': { // resting pulse, counted by hand for 30 seconds; undo takes today's away
+      if (b.undo) { delete day.hr; return put() }
+      const beats = Math.round(Number(b.beats))
+      if (!Number.isFinite(beats) || beats < 15 || beats > 75) return { ok: false, message: 'Enter the beats you counted in 30 seconds, 15 to 75.' }
+      day.hr = beats * 2
+      return put()
     }
     case 'tired':
       if (b.on) day.tired = true

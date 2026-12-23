@@ -140,7 +140,8 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
 export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
-export type DayLog = { eats?: Eat[]; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][]; outs?: Out[]; rate?: Rate[]; wk?: Wk; hurt?: string[]; undo?: { what: 'sleep' | 'gym' | 'nap'; on: number }[]; go?: number; time?: [number, number]; tz?: string; more?: More[] }
+// hr: resting pulse, beats a minute.
+export type DayLog = { eats?: Eat[]; hr?: number; kg?: number; was?: number; effort?: Record<string, Effort>; did?: Record<string, string>; feel?: Effort; mins?: number; place?: Place; w?: string; done?: boolean; tired?: boolean; sets?: Record<string, SetLog[]>; food?: { p: number; kcal: number; c: number; f: number }; ai?: number; chat?: Food; land?: Land; rest?: RestLog; slept?: [number, number][]; outs?: Out[]; rate?: Rate[]; wk?: Wk; hurt?: string[]; undo?: { what: 'sleep' | 'gym' | 'nap'; on: number }[]; go?: number; time?: [number, number]; tz?: string; more?: More[] }
 // time: when they really trained, from and to, in tz. go: they tapped Start and are not done yet.
 // more: workouts on top of the day's own one. Each has its own sets, so they never mix.
 export type More = Pick<DayLog, 'w' | 'done' | 'place' | 'sets' | 'did' | 'effort' | 'hurt' | 'time' | 'tz'> & { id: number }

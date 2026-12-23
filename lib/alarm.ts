@@ -41,12 +41,17 @@ export async function alarmInfo(role: Role, rows: Rec[], person: string | null, 
   return { token: (cal as Record<string, { token?: string }> | undefined)?.[key(role)]?.token ?? null, next: next && { ...next, sent: (sent as Sent | undefined)?.[key(role)] === next.at } }
 }
 
-// What the phone gets: "03:45", or "none". null: the secret is unknown.
-export async function alarmFor(token: string, now = Date.now()): Promise<string | null> {
+// Whose secret this is. null: unknown.
+export async function roleOfToken(token: string): Promise<Role | null> {
   if (!/^[0-9a-f]{48}$/.test(token)) return null
   const cal = (await getSetting('cal')) as Record<string, { token?: string }> | undefined
   const same = (a?: string) => !!a && a.length === token.length && timingSafeEqual(Buffer.from(a), Buffer.from(token))
-  const role: Role | null = same(cal?.owner?.token) ? 'owner' : same(cal?.crew?.token) ? 'crew' : null
+  return same(cal?.owner?.token) ? 'owner' : same(cal?.crew?.token) ? 'crew' : null
+}
+
+// What the phone gets: "03:45", or "none". null: the secret is unknown.
+export async function alarmFor(token: string, now = Date.now()): Promise<string | null> {
+  const role = await roleOfToken(token)
   if (!role) return null
   const rows = await getRecords(), person = personOf(rows, role), w = person ? nextWake(rows, person, now) : null
   // An alarm is only a time of day, so give it within 23 hours, and only once the phone's clock is on that time.

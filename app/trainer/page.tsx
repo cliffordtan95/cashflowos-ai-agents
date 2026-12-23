@@ -7,6 +7,7 @@ import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
 import { alarmInfo } from '@/lib/alarm'
 import { dutyItems } from '@/lib/calendar-plan'
+import { flightsOf, history, readiness, weekReview } from '@/lib/trainer-score'
 import { rosterPeople } from '@/lib/layover-weather'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
@@ -63,13 +64,16 @@ export default async function Trainer() {
     const results = review(p, log, d.date, adj), landing = me ? landingCheck(rows, me, log, now) : null
     const rate = s.last ? rateOf(log, s.last.start) : null, napRate = s.nap ? rateOf(log, s.nap.start, 'nap') : null, aboard = me ? lastRest(rows, me, log, now) : null, restRate = aboard ? rateOf(log, aboard.at, 'rest') : null
     // Going out while on duty: the same warning as on the Calendar page.
-    const duties = me ? dutyItems(rows, me, now - 86_400_000, now + 16 * 86_400_000) : []
+    const duties = me ? dutyItems(rows, me, now - 32 * 86_400_000, now + 16 * 86_400_000) : []
+    const flights = flightsOf(duties), far = placeAt(rows, me ?? '', now - 32 * 86_400_000, 48), said = rate?.how ?? landing?.slept ?? null
+    const ready = readiness(p, log, d, sessionName(p, id), s.last, said === 'none' ? null : said, flights, now)
     const outs = outsOf(log).filter(x => x.end > now).map(x => ({ ...x, tz: where(x.start).tz, clash: dutyClash(x, duties) }))
     const hit = (date: string) => s.days.find(x => x.date === date)?.outs.some(o => outs.some(x => x.start === o.start && x.clash))
     // Everything they can tap for their own mix, with the last weights filled in.
     const library = sessionRows(p, 'M', day.done ? day.place ?? place : place, bare, d.date, mine!.start, libraryOf(p, day.done ? day.place ?? place : place, log))
     const alarm = await alarmInfo(role, rows, me, now)
     board = {
+      ready, points: history(log, d.date, 28, flights, ms => far(ms).tz, now, ready.score), weekly: weekReview(p, log, d.date, adj),
       alarm,
       library,
       zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now, s.nap, aboard),

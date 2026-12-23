@@ -13,11 +13,15 @@ import type { Cup, FlightCups, DayPlan, Eat, Effort, LandCheck, Out, Place, Rate
 import { drinkWords } from '@/lib/trainer-plan'
 import { USUAL_NIGHT } from '@/lib/duty'
 
+import { Dial, hm, Ring } from './Charts'
+import Trends from './Charts'
+import type { Point, Ready, WeekReview } from '@/lib/trainer-score'
 import type { Report } from '@/lib/trainer-report'
 
 type Food = { p: number; kcal: number; c: number; f: number }
 export type Result = { id: string; name: string; place: Place; strength: boolean; rows: Row[]; feel: Effort | null; mins: number | null; hurt: string[]; wk: Wk | null; felt: Effort | 'ok' | null; tz: string; time: [number, number] | null; est: number | null }
 export type Board = {
+  ready: Ready; points: Point[]; weekly: WeekReview | null
   alarm: AlarmInfo
   zones: Record<string, string[]> // the time zone they are in, for each hour on a day with a flight
   outs: (Out & { tz: string; clash: string | null })[]; notes: OutNote[]; coach: Coach
@@ -61,6 +65,8 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState(false)
+  const [tab, setTab] = useState<'today' | 'data'>('today')
+  useEffect(() => { if (location.hash === '#data') setTab('data') }, [])
 
   // Fresh times when the app is opened again, and every 5 minutes while it is open.
   useEffect(() => {
@@ -90,6 +96,10 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
   const d = board.day
   // On top from the last day of the month and for a week after, then further down.
   const fresh = board.reports[0]?.month === d.date.slice(0, 7) || (Number(d.date.slice(8)) <= 7 && board.reports[0]?.month === monthBefore(d.date))
+  const news = fresh || !!board.weekly?.fresh
+  const last = board.done && board.session.id !== 'R' ? board.session : board.past[0]
+  const asks = [board.ask, board.askRest, board.askNap].filter(x => x && !x.how).length + (last && !last.felt ? 1 : 0)
+  const show = () => { setTab('data'); scrollTo(0, 0) }
   const base = { date: d.date, place: board.session.place, session: board.session.id }
   return (
     <div className={crew ? 'tr tr-blue' : 'tr'}>
@@ -108,19 +118,110 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       </header>
       {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
       {error && <div className="banner" role="alert">{error}</div>}
-      {fresh && <ReportCard list={board.reports} crew={crew} />}
-      <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
-      <GoingOut board={board} busy={busy} send={b => send({ ...base, ...b })} />
-      <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
-      {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
-      {board.rest && <RestCard r={board.rest} busy={busy} />}
-      {board.landing && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
-      <CoachCard board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
-      {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
-      <ResultsCard board={board} days={profile.days} />
-      {!fresh && board.reports.length > 0 && <ReportCard list={board.reports} crew={crew} folded />}
-      <Week board={board} busy={busy} send={send} />
+      <div className="dt-tabs" role="tablist" aria-label="Trainer">
+        {([['today', 'Today'], ['data', 'My data']] as const).map(([v, t]) => <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{t}{v === 'data' && news && <i aria-label="New" />}</button>)}
+      </div>
+      {tab === 'today' ? <>
+        <ReadyCard board={board} busy={busy} send={b => send({ ...base, ...b })} open={show} />
+        {board.landing?.ask && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
+        <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
+        <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
+        {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+        <Fold id="out" title="Going out" info={board.outs.length ? `${board.outs.length} planned` : 'Plan around it'} force={board.outs.some(o => o.clash)}><GoingOut board={board} busy={busy} send={b => send({ ...base, ...b })} /></Fold>
+        <Fold id="how" title="How was it?" info={asks ? `${asks} to rate` : 'Sleep and workout'}><CoachCard board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} /></Fold>
+        {board.rest && <Fold id="rest" title={board.rest.dir === 'back' && board.rest.wakeEst !== null ? 'Crew rest and wake-up call' : 'Crew rest'} info={board.rest.flight}><RestCard r={board.rest} busy={busy} /></Fold>}
+        {board.landing && !board.landing.ask && (board.landing.doha || board.landing.why.length > 0) && <Fold id="land" title="Your layover sleep" info="What Ginger learned"><Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} /></Fold>}
+        <Fold id="week" title="Next days" info={board.week[0] ? `Tomorrow: ${board.week[0].gym ? board.week[0].session : 'rest'}` : ''}><Week board={board} busy={busy} send={send} /></Fold>
+      </> : <>
+        {board.weekly ? <WeekCard w={board.weekly} /> : <section className="tr-card"><h2>Weekly review</h2><p className="tr-note">Log two days of sleep, food or training, and your first review shows here.</p></section>}
+        {fresh && <ReportCard list={board.reports} crew={crew} />}
+        <Trends points={board.points} protein={board.targets?.protein ?? null}><Pulse board={board} busy={busy} send={b => send({ ...base, ...b })} /></Trends>
+        {board.weight && <WeightCard key={board.weight.list.map(x => x.date + x.kg).join()} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+        <ResultsCard board={board} days={profile.days} />
+        {!fresh && board.reports.length > 0 && <ReportCard list={board.reports} crew={crew} folded />}
+        <p className="tr-fine">Only your login shows this page. It uses what you log and your roster, not a medical device.</p>
+      </>}
     </div>
+  )
+}
+
+// ------------------------------------------------------- readiness
+const READY_SLEPT: [string, string][] = [['good', 'Well'], ['ok', 'Okay'], ['bad', 'Badly']]
+function ReadyCard({ board, busy, send, open }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply>; open: () => void }) {
+  const r = board.ready, p = board.points[board.points.length - 1], slept = r.slept ?? (p.night ?? 0) + p.nap, a = board.ask
+  if (board.asleep) return null
+  return (
+    <section className="tr-card dt-hero">
+      <div className="dt-top">
+        <Ring score={r.score} level={r.level} />
+        <div className="dt-say"><h2>{r.title}</h2><p>{r.text}</p></div>
+      </div>
+      {a && !a.how && <div className="dt-ask"><p>How did you sleep?</p><div className="tr-feel" role="group" aria-label="How did you sleep">{READY_SLEPT.map(([v, t]) => <button type="button" key={v} disabled={busy} onClick={() => send({ op: 'rate', at: a.at, how: v, why: null, night: a.night })}>{t}</button>)}</div></div>}
+      {r.ease && <button type="button" className="btn dt-ease" disabled={busy} onClick={() => send({ op: 'tired', on: true })}>Make it easier</button>}
+      <div className="dt-dials">
+        <Dial name="Sleep" value={slept ? hm(slept).replace(/ (\d\d)m$/, ':$1').replace('h', '') : '–'} of={slept ? 'of 7:30 h' : 'not logged'} share={slept / 7.5} color="var(--c-sleep)" onClick={open} />
+        <Dial name="Effort" value={String(p.train + p.work)} of="of 100" share={(p.train + p.work) / 100} color="var(--c-train)" onClick={open} />
+        {board.targets && <Dial name="Protein" value={String(Math.round(board.food.p))} of={`of ${board.targets.protein} g`} share={board.food.p / board.targets.protein} color="var(--c-food)" onClick={open} />}
+      </div>
+      {r.why.length > 0 && <details className="dt-why"><summary>Why this score</summary>
+        <ul>{r.why.map(w => <li key={w.text}><i aria-label={w.good ? 'Helps' : 'Lowers it'}>{w.good ? '↑' : '↓'}</i>{w.text}</li>)}</ul>
+        <p>A guide from what you log, not a medical check. How you feel comes first.</p>
+      </details>}
+    </section>
+  )
+}
+
+// One line that opens a card. It stays as they left it on this phone.
+function Fold({ id, title, info, force, children }: { id: string; title: string; info: string; force?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => { try { if (localStorage.getItem(`tr-fold-${id}`) === '1') setOpen(true) } catch {} }, [id])
+  const on = open || !!force
+  return (
+    <section className={`dt-fold${on ? ' on' : ''}`}>
+      <button type="button" aria-expanded={on} onClick={() => { setOpen(!on); try { localStorage.setItem(`tr-fold-${id}`, on ? '0' : '1') } catch {} }}><b>{title}</b><span>{info}</span><i aria-hidden="true" /></button>
+      {on && children}
+    </section>
+  )
+}
+
+// ---------------------------------------------------- weekly review
+function WeekCard({ w }: { w: WeekReview }) {
+  return (
+    <section className="tr-card dt-week">
+      <div className="tr-title"><h2>{w.soFar ? 'This week so far' : 'Weekly review'}</h2><span>{day(w.from).replace(/^\w+,? /, '')} – {day(w.to).replace(/^\w+,? /, '')}</span></div>
+      <dl>{w.facts.map(f => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl>
+      <h3>What worked</h3>
+      <ul>{w.worked.map(x => <li key={x}>{x}</li>)}</ul>
+      <div className="dt-change"><h3>Change one thing</h3><b>{w.change.title}</b><p>{w.change.text}</p></div>
+    </section>
+  )
+}
+
+// ------------------------------------------------------ resting pulse
+// No watch needed: a 30-second timer, and they type how many beats they counted.
+function Pulse({ board, busy, send }: { board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+  const [end, setEnd] = useState(0)
+  const [left, setLeft] = useState(0)
+  const [beats, setBeats] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  const today = board.ready.pulse.today
+  useEffect(() => {
+    if (!end) return
+    const t = setInterval(() => { const s = Math.ceil((end - Date.now()) / 1000); setLeft(Math.max(0, s)); if (s <= 0) { setEnd(0); navigator.vibrate?.(200); box.current?.focus() } }, 200)
+    return () => clearInterval(t)
+  }, [end])
+  return (
+    <section className="tr-card">
+      <h2>Count my pulse</h2>
+      <p className="tr-note">Right after you wake up, still lying down. Put two fingers on your wrist, tap Start and count the beats for 30 seconds.</p>
+      <form className="tr-inputs dt-pulse" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'pulse', beats })).ok) setBeats('') }}>
+        <button type="button" className="btn ghost" aria-live="polite" onClick={() => { setLeft(30); setEnd(end ? 0 : Date.now() + 30_000) }}>{end ? `${left} s` : 'Start 30 s'}</button>
+        <label>Beats counted<input ref={box} inputMode="numeric" value={beats} onChange={e => setBeats(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>
+        <button className="btn" disabled={busy || !beats}>Save</button>
+      </form>
+      {today !== null && <p className="tr-note">Today: <b>{today} beats a minute</b>. {today > 100 ? 'If it stays over 100 while you rest, talk to a doctor. ' : ''}<button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'pulse', undo: true })}>Remove</button></p>}
+      {board.ready.pulse.usual === null && <p className="tr-fine">After four mornings, your pulse counts in your readiness score.</p>}
+    </section>
   )
 }
 
@@ -244,6 +345,7 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
   const ends = [...new Set(list.map(b => b.end))].filter(e => !w || Math.abs(e - w.at) > 20 * 60_000).sort((x, y) => x - y).slice(0, soon ? 1 : 2)
   const link = info.token ? `/api/feed/${info.token}/alarm` : null
   const copy = async () => { try { await navigator.clipboard.writeText(location.origin + link); setNote('Copied. Keep this link private.') } catch { setNote('Could not copy. Please try again.') } }
+  const copySleep = async (act: 'on' | 'off') => { try { await navigator.clipboard.writeText(`${location.origin}/api/feed/${info.token}/sleep/${act}`); setNote(`Copied the “${act === 'on' ? 'asleep' : 'awake'}” link. Keep it private.`) } catch { setNote('Could not copy. Please try again.') } }
   const make = async () => {
     const r = await fetch('/api/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'feed' }) }).then(x => x.json()).catch(() => null)
     if (r?.ok) router.refresh(); else setNote('Could not make the link. Please try again.')
@@ -275,6 +377,18 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
           <li>Add <b>Run Shortcut</b>, choose <b>Ginger alarm</b>, and set its input to <b>Contents of URL</b>.</li>
         </ol>
         <p>Each time you plug in to charge, your iPhone gets the next wake-up for work within 23 hours. It needs your real pick-up in Trips, or at a layover the wake-up call. If a time changes, plug in again for the new alarm and delete the old one. Always check the Clock app before you sleep.</p>
+      </details>
+      <details>
+        <summary>Log my sleep by itself</summary>
+        <p>Your iPhone tells Ginger when you turn Sleep Focus on and off. You turn it on when you go to bed, so it works for naps and layovers too.</p>
+        <p>{link ? <><button type="button" className="tr-link" onClick={() => copySleep('on')}>Copy “asleep” link</button> <button type="button" className="tr-link" onClick={() => copySleep('off')}>Copy “awake” link</button></> : <button type="button" className="tr-link" onClick={make}>Make my links</button>} {note && <span role="status">{note}</span>}</p>
+        <ol>
+          <li>In Shortcuts, tap <b>Automation</b>, then <b>+</b>. Scroll down to the <b>Focus</b> modes and choose <b>Sleep</b>. (Not the other “Sleep” with bedtime and waking up.)</li>
+          <li>Tick <b>When Turning On</b> only, choose <b>Run Immediately</b>, then <b>Next</b> and <b>Create New Shortcut</b>.</li>
+          <li>Add <b>Get Contents of URL</b> and paste the <b>“asleep” link</b>. Tap <b>Done</b>.</li>
+          <li>Make a second one the same way with <b>When Turning Off</b> only and the <b>“awake” link</b>.</li>
+        </ol>
+        <p>No Sleep Focus on your iPhone? Do Not Disturb works too, if you only use it for sleep. Off for less than 45 minutes counts as the same sleep. If a time is wrong, add the right one with “Add a sleep you took”.</p>
       </details>
     </div>
   )
@@ -335,8 +449,7 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
         </div>
       ))}
       {!asks.length && <p className="tr-note">After your next sleep or workout, rate it here in one tap.</p>}
-      {(c.easy || c.learnt.length > 0) && <div className="tr-says">
-        {c.easy && <p><b>Today</b>You slept badly or not long, so an easier workout is a good idea. <button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'tired', on: true })}>Make it easier</button></p>}
+      {c.learnt.length > 0 && <div className="tr-says">
         {c.learnt.map(l => <p key={l.what}><b>Changed for you</b>{l.text} <button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'undo', what: l.what })}>Change it back</button></p>)}
       </div>}
       {(c.sleep.length > 0 || c.gym.length > 0) && <details className="tr-says">
