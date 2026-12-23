@@ -373,7 +373,7 @@ export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
   sleeps: (Block & { tz: string; city: string })[]; gym: number | null; together: boolean; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
-  blocks: Block[]; standby: string | null; outs: Busy[]; sbOpen?: boolean // sbOpen: on standby, but its times are not known
+  blocks: Block[]; standby: string | null; outs: Busy[]; fresh?: boolean; sbOpen?: boolean // sbOpen: on standby, but its times are not known
 }
 
 // Great-circle distance from Doha → a rough flight time, when nothing better is known.
@@ -501,6 +501,11 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb ?? Infinity)
     add('sleep', Math.min(atLocal(d, own.bed, s.tz), up - Math.min(7.5, own.up + 24 - own.bed) * HOUR), up, 3, up < usual)
   }
+  // A short nap before an afternoon or evening standby, unless they only woke up a few hours before.
+  if (s.home) for (const w of standby.values()) {
+    const a = w - 1.5 * HOUR
+    if (a > s.start && w <= limit && localHour(w, s.tz) >= 14 && !out.some(x => x.end > a - 5 * HOUR && x.start < w)) add('early', a, w, 1, true)
+  }
   return out.sort((a, b) => a.start - b.start)
 }
 
@@ -522,6 +527,15 @@ function standbyBlocks(rosters: Rec[]): (Busy & { open: boolean; from: number; t
     const to = t.end ?? t.start + 12 * HOUR, from = t.leave ?? t.start
     return { start: t.airport ? from - 1.5 * HOUR : from, end: t.airport ? to + HOUR : to, from, to, what: 'Standby', open: false }
   })
+}
+
+// She keeps her hair fresh for work: no sweating in the 16 hours before a duty (the same waking day).
+// Only for the roster with a role (the wife's); worked out from the rosters, so both pages agree.
+const FRESH_MS = 16 * HOUR
+function freshBefore(segs: Seg[], rosters: Rec[]): Busy[] {
+  if (!rosters.some(r => r.meta?.role)) return []
+  return [...segs.flatMap(s => (s.leave === null ? [] : [s.leave])), ...standbyBlocks(rosters).filter(b => !b.open).map(b => b.from)]
+    .map(t => ({ start: t - FRESH_MS, end: t, what: 'Duty' }))
 }
 
 type SegSleep = Block & { seg: Seg }
@@ -869,9 +883,9 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
   const theirs = partner ? rows.filter(r => r.category === 'roster' && r.meta?.person === partner) : []
   const theirSegs = theirs.length ? tagged(segments(rows, partner!, from, to), {}) : []
   const theirStandby = standbyOf(theirs).starts
-  const onCall = standbyBlocks(rosters), anyCall = [...onCall, ...standbyBlocks(theirs)]
+  const onCall = standbyBlocks(rosters), fresh = freshBefore(segs, rosters), anyCall = [...onCall, ...standbyBlocks(theirs), ...fresh, ...freshBefore(theirSegs, theirs)]
   // After drinks: no gym for the 12 hours after they are back.
-  const noGym: Busy[] = [...busy.map(x => (hasDrinks(x) ? { ...x, end: x.end + 12 * HOUR } : x)), ...onCall]
+  const noGym: Busy[] = [...busy.map(x => (hasDrinks(x) ? { ...x, end: x.end + 12 * HOUR } : x)), ...onCall, ...fresh]
   const theirSleeps: SegSleep[] = theirSegs.flatMap(s => sleepsOf(s, theirStandby).map(b => ({ ...b, seg: s })))
   const covered = (list: Rec[], d: string) => list.some(r => String(r.meta.start ?? '') <= d && String(r.meta.end ?? '') >= d)
   const homeWindows = (list: Seg[], naps: SegSleep[], d: string) =>
@@ -980,7 +994,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     for (const s of onCall) if (!s.open) duty.push({ kind: 'duty', start: s.from, end: s.to })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: really?.[1] ?? gym + gymLen }] : []), ...busy.filter(x => !x.cal).map(x => ({ kind: 'out' as const, start: x.start, end: x.end }))].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, ...(kind === 'rest' && fresh.some(x => clashes(d0 + 10.5 * HOUR, [x])) ? { fresh: true } : {}), standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
   }
   // The long sleep that just ended, to ask how it was.
   // The nap before an afternoon, evening or night pick-up is asked about on its own.

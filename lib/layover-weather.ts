@@ -29,7 +29,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, type StandbyDay } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, type StandbyDay } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -411,6 +411,7 @@ export type Plan = {
   fullDays: string[]
   sleep: SleepBlock[]
   awakeHours: number
+  days: { date: string; hours: number; duty: string[] }[] // awake at home together, day by day
 }
 const HOUR = 3_600_000
 const hourDoha = (ms: number) => new Date(ms + 3 * HOUR).getUTCHours()
@@ -440,6 +441,8 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     let s = dohaMs(`${d}T23:00`)
     let e = dohaMs(`${addDays(d, 1)}T07:00`)
     let label = 'Sleep'
+    // Home in the middle of the night: a full sleep from then, not only until 07:00.
+    if (ready > s && ready < e - 2 * HOUR) e = ready + 8.5 * HOUR
     if (morningFlight && e > wake && wake > s - 4 * HOUR) {
       e = wake
       s = Math.min(s, wake - 7 * HOUR)
@@ -449,17 +452,36 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
   }
   if (arr && (hourDoha(w.start) >= 21 || hourDoha(w.start) < 9)) add(ready, ready + 5 * HOUR, `Recovery sleep (${arr.meta.person} just landed)`, 2)
   if (nightFlight) add(wake - 4 * HOUR, wake, `Nap before ${dep!.meta.person}'s ${fmtTime(depMs!)} flight`, 2)
+  // Standby in this time. At the airport they are not home; at home they are, but it is not a free day.
+  const duties = rows.filter(r => r.category === 'roster' && r.meta?.person).flatMap(r => standbyList(r.meta).map(sb => ({ sb, who: String(r.meta.person), t: standbyTimes(sb, r.meta) })))
+    .filter(x => x.t.start === null ? dohaMs(`${x.sb.date}T23:59`) > w.start && dohaMs(`${x.sb.date}T00:00`) < w.end : (x.t.end ?? x.t.start + 12 * HOUR) > w.start && x.t.start < w.end)
+    .map(({ sb, who, t }) => {
+      const to = t.start === null ? null : (t.end ?? t.start + 12 * HOUR) + (t.airport ? HOUR : 0), from = t.leave ?? t.start
+      const nap = t.wake !== null && hourDoha(t.wake) >= 14 && !sleep.some(b => b.end > t.wake! - 6.5 * HOUR && b.start < t.wake!) ? t.wake : null
+      if (nap !== null) add(nap - 1.5 * HOUR, nap, `Nap before ${who}'s standby`, 1)
+      return { date: sb.date, away: t.airport, from, to, text: `${who} ${t.airport ? 'airport' : 'home'} standby${sb.start ? ` ${sb.start}${sb.end ? `–${sb.end}` : ''}` : ''}` }
+    })
   sleep.sort((a, b) => a.start - b.start)
+  // Awake at home together between two times; free = home standby does not count either.
+  const awake = (a: number, b: number, free = false) => {
+    let left: Span[] = b > a ? [[a, b]] : []
+    left = subtract(left, sleep.map(x => [x.start, x.end] as Span))
+    left = subtract(left, duties.flatMap(x => (x.from !== null && x.to !== null && (free || x.away) ? [[x.from, x.to] as Span] : [])))
+    return left.reduce((n, [x, y]) => n + y - x, 0) / HOUR
+  }
 
   const fullDays: string[] = []
   for (let d = dohaDate(w.start); d <= dohaDate(w.end); d = addDays(d, 1)) {
     const s = Math.max(dohaMs(`${d}T08:00`), ready)
     const e = Math.min(dohaMs(`${d}T22:00`), wake)
     if (e <= s) continue
-    const asleep = sleep.reduce((n, b) => n + Math.max(0, Math.min(e, b.end) - Math.max(s, b.start)), 0)
-    if (e - s - asleep >= 10 * HOUR) fullDays.push(d)
+    if (awake(s, e, true) >= 10 && !duties.some(x => x.date === d && x.from === null)) fullDays.push(d)
   }
-  const slept = sleep.reduce((n, b) => n + (b.end - b.start), 0)
+  const days: Plan['days'] = []
+  for (let d = dohaDate(w.start); d <= dohaDate(w.end - 1); d = addDays(d, 1)) {
+    const hours = awake(Math.max(dohaMs(`${d}T00:00`), ready), Math.min(dohaMs(`${addDays(d, 1)}T00:00`), wake, w.end)), duty = duties.filter(x => x.date === d).map(x => x.text)
+    if (hours >= 0.5 || duty.length) days.push({ date: d, hours: Math.round(hours * 2) / 2, duty })
+  }
   return {
     arrivedBy: arr ? String(arr.meta.person) : null,
     leavesBy: dep ? String(dep.meta.person) : null,
@@ -470,7 +492,8 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     wakeUp: dep ? wakeOf(dep.meta) : null,
     fullDays,
     sleep,
-    awakeHours: Math.max(0, (Math.min(wake, w.end) - ready - slept) / HOUR),
+    awakeHours: awake(ready, Math.min(wake, w.end)),
+    days,
   }
 }
 
@@ -833,7 +856,7 @@ export async function runWeatherTool(name: string, input: any): Promise<string> 
             both_home_until: w.rosterEnd ? 'end of saved rosters (' + fmtWhen(w.end) + '), may be longer' : fmtWhen(w.end) + (p.leavesBy ? ` (${p.leavesBy} ${p.pickup ? 'is picked up' : 'leaves home (estimate, no pick-up set)'}; reports ${p.signOn ? fmtTime(p.signOn) : '?'}${p.signOnEstimated ? ' est.' : ''}; flight departs ${p.departs ? fmtTime(p.departs) : '?'})` : ''),
             wake_up: p.wakeUp ? fmtWhen(p.wakeUp) : null,
             hours_together_at_home: fmtHours(w.hours) + (w.rosterEnd ? '+' : ''),
-            awake_together_at_home: fmtHours(p.awakeHours),
+            awake_together_per_day: p.days.map(d => `${fmtDay(d.date)}: ${fmtHours(d.hours)}${d.duty.length ? ` (${d.duty.join(', ')})` : ''}`),
             full_days_together: p.fullDays.map(fmtDay),
             sign_on: p.signOn ? fmtWhen(p.signOn) + (p.signOnEstimated ? ' (estimated)' : '') : null,
             suggested_sleep: p.sleep.map(b => `${fmtSleep(b)} ${b.label}`),

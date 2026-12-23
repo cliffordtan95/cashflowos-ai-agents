@@ -36,7 +36,7 @@ export type Board = {
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
-  week: (Pick<DayPlan, 'date' | 'headline' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
+  week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
   landing: LandCheck | null
@@ -389,7 +389,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
   // Nothing left today (like after the sleep before a flight): the next long sleep, as on the widget.
   const next = today ?? board.ahead.find(b => b.end - b.start >= 3 * HOUR) ?? board.ahead[0]
   const later = (today ? d.sleeps : board.ahead).filter(b => b !== next && b.end > now && (today || b.start < next!.start))[0]
-  const label = (b: DayPlan['sleeps'][number]) => (b.real && b.start <= now ? 'Asleep since' : b.real ? 'You slept' : b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before flight' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
+  const label = (b: DayPlan['sleeps'][number]) => (b.real && b.start <= now ? 'Asleep since' : b.real ? 'You slept' : b.start <= now ? 'Sleep now' : b.kind === 'early' ? 'Sleep before duty' : b.end - b.start < 2 * HOUR ? 'Short nap' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep')
   const d0 = d.blocks.length ? startOf(d) : 0
   const x = (ms: number) => `${Math.min(100, Math.max(0, ((ms - d0) / (24 * HOUR)) * 100))}%`
   const coffee = d.coffee === null || board.cups ? null : now < d.coffee ? `Last coffee ${at(d.coffee, d.tz)}${inDoha(d.tz, d.coffee) && ` (${inDoha(d.tz, d.coffee)})`}` : next && next.start > now ? 'No more coffee before sleep' : null
@@ -416,12 +416,13 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
       <div className="tr-scale" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
       <p className="tr-key">
         <span><i className="sleep" />Sleep</span>
-        {d.blocks.some(b => b.kind === 'early') && <span><i className="early" />Before flight</span>}
+        {d.blocks.some(b => b.kind === 'early') && <span><i className="early" />Before duty</span>}
         {d.gym && <span><i className="gym" />Gym</span>}
         {d.blocks.some(b => b.kind === 'duty') && <span><i className="duty" />Duty</span>}
         {d.blocks.some(b => b.kind === 'out') && <span><i className="out" />Out</span>}
       </p>
       {d.together && d.gym && !board.done && <p className="tr-note"><b>{board.partner} is free at {at(d.gym, d.tz)} too.</b> It’s the best time to train together, from both rosters.</p>}
+      {d.fresh && !d.sbOpen && !board.done && <p className="tr-note"><b>No gym before duty,</b> so you keep your hair fresh for work.</p>}
       {d.sbOpen && !board.done && <p className="tr-note"><b>No gym today: you’re on standby.</b> Add your standby times in <Link className="tr-link" href="/trips#standby">Trips</Link> and Ginger plans the gym around them.</p>}
       {(coffee || later) && (
         <p className="tr-note">
@@ -903,7 +904,7 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
           return (
             <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
               <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}{d.tz !== 'Asia/Qatar' && ' · local time'}</span></div>
-              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : 'Rest'}{d.together && ', both free'}</span></div>
+              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : d.fresh ? 'No sweat before duty' : 'Rest'}{d.together && ', both free'}</span></div>
               <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} />{at(b.start, b.tz)}–{at(b.end, b.tz)}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
             </li>
           )

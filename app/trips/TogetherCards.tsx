@@ -10,23 +10,14 @@ const isoDay = (iso: string) =>
 const short = (iso: string) =>
   new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
 
-// "Chiung-Yi PASB Thu 24 Dec" → { Chiung-Yi: ['Thu 24 Dec', …] }
-function groupStandby(list: string[]): [string, string[]][] {
-  const m = new Map<string, string[]>()
-  for (const s of list) {
-    const x = s.match(/^(.*?) [A-Z0-9]{2,6} (.+)$/)
-    const who = x ? x[1] : 'Standby'
-    m.set(who, [...(m.get(who) ?? []), x ? x[2] : s])
-  }
-  return [...m.entries()]
-}
-
 export default function TogetherCards({ windows, plans }: { windows: Window[]; plans: Plan[] }) {
+  const today = dohaDate(new Date().getTime())
   return (
     <div className="tg">
       <style>{CSS}</style>
       {windows.map((w, i) => {
         const p = plans[i]
+        const days = p.days.filter(d => d.date >= today)
         const sameDay = dohaDate(w.start) === dohaDate(w.end - 1)
         const nights = p.sleep.filter(b => b.label === 'Sleep').length
         const extras = p.sleep.filter(b => b.label !== 'Sleep')
@@ -41,14 +32,13 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
                   <span>{w.rosterEnd ? 'end of roster' : fmtTime(w.end)}</span>
                 </p>
                 <div className="tg-chips">
-                  <span className="tg-chip">Awake together {fmtHours(p.awakeHours)}</span>
                   {p.fullDays.length > 0 && (
                     <span className="tg-chip love">❤️ {p.fullDays.length === 1 ? 'Full day' : `${p.fullDays.length} full days`} · {p.fullDays.map(short).join(', ')}</span>
                   )}
                   {w.standby.length > 0 && <span className="tg-chip warn">Standby</span>}
                 </div>
               </div>
-              <p className="tg-total">{fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}<small>together</small></p>
+              <p className="tg-total">{fmtHours(w.hours)}{w.rosterEnd ? '+' : ''}<small>both home</small></p>
             </header>
 
             <div className="tg-legs">
@@ -88,7 +78,22 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
               </div>
             </div>
 
-            {(p.sleep.length > 0 || w.standby.length > 0) && (
+            {days.length > 0 && (
+              <>
+                <p className="tg-k tg-days">Awake together each day</p>
+                <ul className="tg-list">
+                  {days.slice(0, 7).map(d => (
+                    <li key={d.date} className="day">
+                      <span>{isoDay(d.date)}{d.duty.length > 0 && <small>{d.duty.join(', ')}</small>}</span>
+                      <b>{d.hours > 0 ? fmtHours(d.hours) : '—'}</b>
+                    </li>
+                  ))}
+                  {days.length > 7 && <li className="day"><span>And {days.length - 7} more days at home</span></li>}
+                </ul>
+              </>
+            )}
+
+            {p.sleep.length > 0 && (
               <ul className="tg-list">
                 {extras.map(b => (
                   <li key={b.start}>
@@ -104,13 +109,6 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
                     <em>23:00–07:00</em>
                   </li>
                 )}
-                {groupStandby(w.standby).map(([who, days]) => (
-                  <li key={who} className="warn">
-                    <span className="tg-ico">⚠️</span>
-                    <span>{who} on standby</span>
-                    <em>{days.join(', ')}</em>
-                  </li>
-                ))}
               </ul>
             )}
           </article>
@@ -122,7 +120,7 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
           Door to door: together from when the one landing gets home (landing + 1h30) until the pick-up of the one
           leaving (about 1h before report until a pick-up is keyed in). Sleep plan: nights 23:00–07:00, a 4h nap before
           a night flight, a 5h recovery sleep after a night landing. A full day = 10+ waking hours at home between 08:00
-          and 22:00. Rules of thumb, not company rules.
+          and 22:00 with no standby. Airport standby is taken off your hours together. Rules of thumb, not company rules.
         </p>
       </details>
     </div>
@@ -150,7 +148,11 @@ const CSS = `
 .tg-list{list-style:none;margin:12px 0 0;padding:0}
 .tg-list li{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}
 .tg-list li em{font-style:normal;color:var(--ink-faint);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
-.tg-list li.warn em{color:#8A6206}
+.tg-list li.day{grid-template-columns:1fr auto}
+.tg-list li.day small{display:block;font-size:12px;color:#8A6206}
+.tg-list li.day b{font-variant-numeric:tabular-nums}
+.tg-days{margin-top:14px}
+.tg-days+.tg-list{margin-top:4px}
 .tg-ico{font-size:13px}
 .tg-how{font-size:12.5px;color:var(--ink-faint)}
 .tg-how summary{cursor:pointer;list-style:none;padding:2px 2px}

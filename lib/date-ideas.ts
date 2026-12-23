@@ -27,7 +27,7 @@ export async function dateIdeas(windowStart: unknown): Promise<{ ok: boolean; me
   const p = planWindow(w, rows)
   const { owner, partner } = couple(rows)
   const facts = [
-    `Both home from ${fmtWhen(w.start)} until ${w.rosterEnd ? 'at least ' : ''}${fmtWhen(w.end)} (Doha time), ${fmtHours(w.hours)} in total, about ${fmtHours(p.awakeHours)} awake.`,
+    `Both home from ${fmtWhen(w.start)} until ${w.rosterEnd ? 'at least ' : ''}${fmtWhen(w.end)} (Doha time), awake at home together: ${p.days.map(d => `${fmtDay(d.date)} ${fmtHours(d.hours)}${d.duty.length ? ` (${d.duty.join(', ')})` : ''}`).join('; ')}.`,
     p.arrivedBy ? `${p.arrivedBy} has just flown in, so may be tired at the start.` : '',
     p.leavesBy ? `${p.leavesBy} flies out at the end, so the last evening should be calm and early.` : '',
     p.fullDays.length ? `Full free days together: ${p.fullDays.map(fmtDay).join(', ')}.` : 'No full free day: plan around short awake stretches.',

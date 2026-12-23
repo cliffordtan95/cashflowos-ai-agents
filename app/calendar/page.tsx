@@ -33,7 +33,7 @@ export default async function Calendar() {
     const sleeps = d.sleeps.filter(b => !told.has(b.start) && !!told.add(b.start)).map(b => ({
       date: [localDate(b.start, b.tz), a.today].sort()[1],
       id: `sleep-${b.start}`, kind: 'plan' as const, at: b.start, time: clock(b.start, b.tz), away: false, task: null, edit: null, out: null,
-      title: `😴 ${b.end - b.start < 4 * HOUR && b.kind !== 'early' ? 'Nap' : 'Sleep'} until ${clock(b.end, b.tz)}${b.kind === 'early' ? ', before your flight' : ''}`,
+      title: `😴 ${b.end - b.start < 4 * HOUR && b.kind !== 'early' ? 'Nap' : 'Sleep'} until ${clock(b.end, b.tz)}${b.kind === 'early' ? ', before duty' : ''}`,
       note: [tag(b.tz), b === night ? `Last coffee ${clock(d.coffee!, d.tz)}` : ''].filter(Boolean).join('. ') || null,
     }))
     const gone = !!mine!.log[d.date]?.done

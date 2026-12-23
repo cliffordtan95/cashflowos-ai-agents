@@ -90,7 +90,7 @@ export function outNotes(plan: DayPlan[], without: DayPlan[]): OutNote[] {
     else if (w.gym !== null && d.gym !== null && Math.abs(w.gym - d.gym) >= 10 * MIN) lines.push(`Gym ${clock(d.gym, d.tz)} instead of ${clock(w.gym, d.tz)}.`)
     for (const s of old) {
       if (s.real) continue
-      const n = fresh.find(x => x.start < s.end + 3 * HOUR && x.end > s.start - 2 * HOUR), what = s.kind === 'early' ? 'sleep before your flight' : s.end - s.start < 4 * HOUR ? 'nap' : 'sleep'
+      const n = fresh.find(x => x.start < s.end + 3 * HOUR && x.end > s.start - 2 * HOUR), what = s.kind === 'early' ? 'sleep before duty' : s.end - s.start < 4 * HOUR ? 'nap' : 'sleep'
       const home = `Be back by ${clock(s.start - 45 * MIN, s.tz)} to keep it.`
       if (!n) { lines.push(`No time left for your ${what}. ${home}`); continue }
       if (Math.abs(n.start - s.start) < 10 * MIN && Math.abs(n.end - s.end) < 10 * MIN) continue
