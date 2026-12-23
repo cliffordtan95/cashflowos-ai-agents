@@ -29,7 +29,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, type StandbyDay } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -110,9 +110,11 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
       system:
         `You read airline crew rosters. Home base is ${HOME_BASE} (Doha, UTC+3). ` +
         `Give: crew_name = the crew member's usual first name as printed (for "Mr. Guan Yu Clifford Tan" use ` +
-        `"Clifford"); period_start and period_end = the roster's date range; standby = every standby duty day ` +
-        `(codes such as PASB, PSBY) with its date, code, and its start and end times as "HH:MM" (the standby's ` +
-        `RPT/report time is its start). ` +
+        `"Clifford"); period_start and period_end = the roster's date range; standby = every standby duty day, ` +
+        `with its date, its code exactly as printed, and its start and end times as "HH:MM". Codes: PASB, PABY, ASBY = airport ` +
+        `standby; PSBY, SBY = home standby. A standby has no flight number, but its times ARE printed with it, in the same ` +
+        `day's cell or row (start = RPT/report or the first time, end = the last time; an end earlier than the start is the next ` +
+        `day). Look again at each standby day for its two times before you answer, and give "" only if none is printed: never guess one. ` +
         `trips = every trip away from ${HOME_BASE}, INCLUDING same-day turnarounds. For each trip: the outstation ` +
         `IATA code, the city it serves (NRT → Tokyo, GRU → São Paulo, HEL → Helsinki), ISO-2 country code, ` +
         `arrive_date = LOCAL date the outbound flight lands at the outstation, depart_date = LOCAL date the ` +
@@ -150,7 +152,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
                     start: { type: 'string', description: 'HH:MM standby start (its report time), or ""' },
                     end: { type: 'string', description: 'HH:MM standby end, or ""' },
                   },
-                  required: ['date', 'code'],
+                  required: ['date', 'code', 'start', 'end'],
                 },
               },
               trips: {
@@ -200,7 +202,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
       .filter((s: any) => isDate(s?.date))
       .slice(0, 31)
       .map((s: any) => {
-        const hm = (x: any) => (typeof x === 'string' && /^\d{2}:\d{2}$/.test(x.trim()) ? x.trim() : undefined)
+        const hm = (x: any) => (typeof x === 'string' && /^([01]?\d|2[0-3]):?[0-5]\d$/.test(x.trim()) ? x.trim().replace(':', '').padStart(4, '0').replace(/(..)$/, ':$1') : undefined)
         return { date: s.date, code: clean(s.code, 6).toUpperCase(), start: hm(s.start), end: hm(s.end) }
       })
     return { person: clean(u.crew_name, 30) || 'Crew', start: u.period_start, end: u.period_end, standby, trips }
@@ -212,8 +214,8 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
 
 // Save a roster: replaces this person's earlier copy of the same period (rosters
 // change), then writes one "roster" row + one "trip" row per trip.
-export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: number }> {
-  if (!supabaseConfigured) return { trips: 0 }
+export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: number; standby: string }> {
+  if (!supabaseConfigured) return { trips: 0, standby: '' }
   const all = await getRecords()
   const same = (x: Rec) => String(x.meta?.person ?? '').toLowerCase() === r.person.toLowerCase()
   const stale = all.filter(
@@ -229,8 +231,11 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
     if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body || x.meta?.wake_back))
       kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body, ...(x.meta.wake_back ? { wake_back: x.meta.wake_back } : {}) })
   // The same for standby times: typed in by hand when the roster photo did not show them.
-  const times = new Map<string, { start?: string; end?: string }>(stale.filter(x => x.category === 'roster').flatMap(x => (Array.isArray(x.meta?.standby) ? x.meta.standby : []).filter((s: any) => s?.start).map((s: any) => [String(s.date), { start: s.start, end: s.end }] as const)))
-  const standby = r.standby.map(s => (s.start ? s : { ...s, ...(times.get(s.date) ?? {}) }))
+  const times = new Map<string, { start?: string; end?: string; pickup?: string }>(stale.filter(x => x.category === 'roster').flatMap(x => (Array.isArray(x.meta?.standby) ? x.meta.standby : []).filter((s: any) => s?.start || s?.pickup).map((s: any) => [String(s.date), { start: s.start, end: s.end, pickup: s.pickup }] as const)))
+  const standby = r.standby.map((s): StandbyDay => {
+    const old = times.get(s.date), now = { ...s, start: s.start ?? old?.start, end: s.start ? s.end : old?.end }
+    return old?.pickup && old.start === now.start && isAirportStandby(s.code) ? { ...now, pickup: old.pickup } : now // a new start time needs a new pick-up
+  })
   if (stale.length) await supabase.from('records').delete().in('id', stale.map(x => x.id))
 
   await supabase.from('records').insert({
@@ -276,7 +281,10 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
     if (error) console.error('[CFO] trip insert failed:', error.message)
     else saved++
   }
-  return { trips: saved }
+  // In words: which standbys were read, and what is still missing.
+  const n = standby.length, blank = standby.filter(s => !s.start).length, air = standby.filter(s => isAirportStandby(s.code) && !s.pickup).length
+  const said = !n ? '' : ` ${n} standby day${n > 1 ? 's' : ''}${blank ? `, ${blank} without times: add them in Trips` : ', times filled in'}.${air ? ` Add the pick-up for ${air} airport standby in Trips.` : ''}`
+  return { trips: saved, standby: said }
 }
 
 // Typed trips ("add trip London 20-22 Dec") — no times, so they don't count for
@@ -641,7 +649,7 @@ export async function runRosterPipeline(msg: any): Promise<void> {
     30,
   )
   if (named) roster.person = named
-  await saveRoster(roster, chatId)
+  const { standby } = await saveRoster(roster, chatId)
   await logRun('layover-weather', 'ok', { person: roster.person, trips: roster.trips.length })
 
   const rows = await getRecords()
@@ -661,7 +669,7 @@ export async function runRosterPipeline(msg: any): Promise<void> {
   await sendMessage(
     chatId,
     `✈️ <b>Roster saved for ${roster.person}${roster.role ? ` (${roster.role})` : ''}</b> (${fmtRange(roster.start, roster.end)}): ` +
-      `${layovers.length} layovers, ${roster.trips.length - layovers.length} turnarounds.\n${list}${weather}${together}\n\n` +
+      `${layovers.length} layovers, ${roster.trips.length - layovers.length} turnarounds.${standby}\n${list}${weather}${together}\n\n` +
       `Wrong name? Resend with the caption "roster" followed by the right name.`,
   )
 }
@@ -686,10 +694,10 @@ export async function rosterFromApp(bytes: Buffer, mime: string, role: 'owner' |
   roster.person = person
   roster.role = mine?.meta?.role ?? null
   const chat = Number(mine?.meta?.chat_id)
-  await saveRoster(roster, Number.isFinite(chat) && chat ? chat : undefined)
+  const { standby } = await saveRoster(roster, Number.isFinite(chat) && chat ? chat : undefined)
   await logRun('layover-weather', 'ok', { person, trips: roster.trips.length, from: 'app' })
   const layovers = roster.trips.filter(t => t.arrive_date !== t.depart_date).length
-  return { ok: true, message: `Roster saved for ${fmtRange(roster.start, roster.end)}: ${layovers} layovers, ${roster.trips.length - layovers} turnarounds.` }
+  return { ok: true, message: `Roster saved for ${fmtRange(roster.start, roster.end)}: ${layovers} layovers, ${roster.trips.length - layovers} turnarounds.${standby}` }
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 //    just moves along. Weights follow the logged sets (nextOf).
 // 3) FOOD: targets from the setup form. Hidden in "careful" mode.
 import type { Rec } from '@/lib/records'
-import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS } from '@/lib/duty'
+import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { fitted, isWalk, minsOf, restSec, LIMIT, LONG_LIMIT } from '@/lib/workout-time'
 
@@ -498,28 +498,29 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
       add('sleep', a, a + 8 * HOUR, 3)
       continue
     }
-    const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb !== undefined ? sb - HOUR : Infinity)
+    const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb ?? Infinity)
     add('sleep', Math.min(atLocal(d, own.bed, s.tz), up - Math.min(7.5, own.up + 24 - own.bed) * HOUR), up, 3, up < usual)
   }
   return out.sort((a, b) => a.start - b.start)
 }
 
-// Standby duties from one person's rosters: start times, and a label to show.
+// Standby duties from one person's rosters: wake-up times, and a label to show.
 function standbyOf(rosters: Rec[]) {
   const starts = new Map<string, number>(), codes = new Map<string, string>()
-  for (const r of rosters) for (const sb of r.meta.standby ?? []) {
-    codes.set(sb.date, `Standby${sb.start ? ` ${sb.start}` : ''}${sb.end ? `–${sb.end}` : ''}`)
-    if (/^\d{2}:\d{2}$/.test(sb.start ?? '')) starts.set(sb.date, dohaMs(`${sb.date}T${sb.start}`))
+  for (const r of rosters) for (const sb of standbyList(r.meta)) {
+    const t = standbyTimes(sb, r.meta)
+    codes.set(sb.date, `${t.airport ? 'Airport standby' : 'Standby'}${sb.start ? ` ${sb.start}` : ''}${sb.end ? `–${sb.end}` : ''}`)
+    if (t.wake !== null) starts.set(sb.date, t.wake)
   }
   return { starts, codes }
 }
 // Standby is duty at home, ready to go: no gym in it. Without times the whole day is kept free.
-function standbyBlocks(rosters: Rec[]): (Busy & { open: boolean })[] {
-  const hm = (v: unknown): v is string => typeof v === 'string' && /^\d{2}:\d{2}$/.test(v)
-  return rosters.flatMap(r => r.meta.standby ?? []).filter((sb: any) => /^\d{4}-\d{2}-\d{2}$/.test(sb?.date)).map((sb: any) => {
-    if (!hm(sb.start)) { const a = dohaMs(`${sb.date}T00:00`); return { start: a, end: a + DAY, what: 'Standby', open: true } }
-    const a = dohaMs(`${sb.date}T${sb.start}`), b = hm(sb.end) ? dohaMs(`${sb.date}T${sb.end}`) : a + 12 * HOUR
-    return { start: a, end: b > a ? b : b + DAY, what: 'Standby', open: false }
+// Airport standby also keeps the time to get ready and the way home free.
+function standbyBlocks(rosters: Rec[]): (Busy & { open: boolean; from: number; to: number })[] {
+  return rosters.flatMap(r => standbyList(r.meta).map(sb => ({ sb, t: standbyTimes(sb, r.meta) }))).map(({ sb, t }) => {
+    if (t.start === null) { const a = dohaMs(`${sb.date}T00:00`); return { start: a, end: a + DAY, from: a, to: a + DAY, what: 'Standby', open: true } }
+    const to = t.end ?? t.start + 12 * HOUR, from = t.leave ?? t.start
+    return { start: t.airport ? from - 1.5 * HOUR : from, end: t.airport ? to + HOUR : to, from, to, what: 'Standby', open: false }
   })
 }
 
@@ -726,14 +727,15 @@ function napNow(b: SegSleep, now: number): SegSleep | null {
 // 2h after waking, well before the next sleep and the pick-up. null = no room.
 // slept: a daytime sleep they logged counts as waking up again, so the gym comes after it
 // (2 hours after, or 1 hour after a short nap) instead of being planned before it.
-function gymWindow(seg: Seg, sleeps: SegSleep[], date: string, slept = false): [number, number] | null {
+// ready: hours after waking up. 2 on a normal day, less when they are going out and it is the only time left.
+function gymWindow(seg: Seg, sleeps: SegSleep[], date: string, slept = false, awake = 2): [number, number] | null {
   const d0 = atLocal(date, 0, seg.tz)
   const own = sleeps.filter(b => b.seg === seg)
   const day = slept ? own.filter(b => b.real && b.start >= d0 + 7 * HOUR && b.start < d0 + 18 * HOUR && b.end > d0 + 14 * HOUR) : []
   const asleep = own.filter(b => !day.includes(b)), ready = Math.max(...day.map(b => b.end + (b.end - b.start < 2 * HOUR ? 1 : 2) * HOUR), -Infinity)
   const wakeUp = Math.max(...asleep.filter(b => b.end <= d0 + 14 * HOUR).map(b => b.end), seg.arrived !== null ? seg.start : -Infinity)
   const nextSleep = asleep.filter(b => b.start > Math.max(wakeUp, d0)).sort((a, b) => a.start - b.start)[0]
-  const lo = Math.max(d0 + 7 * HOUR, wakeUp + 2 * HOUR, ready, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
+  const lo = Math.max(d0 + 7 * HOUR, wakeUp + awake * HOUR, ready, seg.start + (seg.arrived !== null ? 1.5 * HOUR : 0))
   const hi = Math.min(d0 + 20 * HOUR, (nextSleep?.start ?? Infinity) - (nextSleep?.kind === 'early' ? 4 : 3.5) * HOUR, (seg.leave ?? Infinity) - 4.5 * HOUR)
   return hi >= lo ? [lo, hi] : null
 }
@@ -745,8 +747,8 @@ const slotIn = ([lo, hi]: [number, number], d0: number, late: number, like = 10.
 // The same slot, kept clear of their plans: an hour of gym and half an hour on both sides.
 // The nearest free quarter of an hour in the window, or null when there is none.
 const clashes = (t: number, busy: Busy[], len = HOUR) => busy.some(x => t < x.end + 30 * MIN && t + len > x.start - 30 * MIN)
-function freeSlot(w: [number, number], slot: number, late: number, busy: Busy[], len = HOUR): number | null {
-  if (!clashes(slot, busy, len)) return slot
+function freeSlot(w: [number, number], slot: number, late: number, busy: Busy[], len = HOUR, inside = false): number | null {
+  if (!clashes(slot, busy, len) && (!inside || (slot >= Math.max(w[0], late) && slot <= w[1]))) return slot
   const step = 15 * MIN, first = Math.ceil(Math.max(w[0], late) / step) * step
   let best: number | null = null
   for (let t = first; t <= w[1]; t += step) if (!clashes(t, busy, len) && (best === null || Math.abs(t - slot) < Math.abs(best - slot))) best = t
@@ -905,6 +907,10 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
       const w = gymWindow(seg, sleeps, date, !log[date]?.done)
       const late = i === 0 && !log[date]?.done ? now + 30 * MIN : 0
       if (w) gym = freeSlot(w, slotIn(w, d0, late, like), late, noGym, gymLen)
+      // Going out leaves no normal slot: train soon after waking up, over an hour before they leave.
+      const next = gym === null ? noGym.find(x => busy.some(y => y.start === x.start) && x.start > Math.max(d0, late) && x.start < d1) : undefined
+      const soon = next ? gymWindow(seg, sleeps, date, !log[date]?.done, 0.75) : null
+      if (next && soon) gym = freeSlot([soon[0], Math.min(soon[1], next.start - HOUR - gymLen)], Math.floor((next.start - HOUR - gymLen) / (15 * MIN)) * 15 * MIN, late, noGym, gymLen, true)
       const both = seg.home ? shared.get(date) : undefined
       if (w && both !== undefined && both >= w[0] - 8 * MIN && both <= w[1] + 8 * MIN && !clashes(both, noGym, gymLen)) { gym = both; together = true }
       const want = seg.home ? p.home : p.away
@@ -960,7 +966,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     // Everything between two stays is duty (travel to work, flight, travel back).
     const duty: Block[] = []
     for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
-    for (const s of onCall) if (!s.open) duty.push({ kind: 'duty', start: s.start, end: s.end })
+    for (const s of onCall) if (!s.open) duty.push({ kind: 'duty', start: s.from, end: s.to })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: really?.[1] ?? gym + gymLen }] : []), ...busy.filter(x => !x.cal).map(x => ({ kind: 'out' as const, start: x.start, end: x.end }))].map(clip).filter(b => b.end - b.start >= 5 * MIN)
     out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })

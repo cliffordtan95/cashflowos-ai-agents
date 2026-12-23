@@ -2,6 +2,7 @@
 // 📟 One standby day in a person's roster: its times, or a way to type them in.
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { isAirportStandby } from '@/lib/duty'
 
 export type Standby = { date: string; code: string; start?: string; end?: string }
 
@@ -23,7 +24,7 @@ export default function StandbyCard({ s, person }: { s: Standby; person: string 
   return (
     <article className="tc-sb">
       <div className="tc-sbrow">
-        <span><b>Standby</b><small>{day} · {s.code}</small></span>
+        <span><b>{isAirportStandby(s.code) ? 'Airport standby' : 'Standby'}</b><small>{day} · {s.code}</small></span>
         <span className="tc-sbt">{s.start ? <>{s.start}{s.end ? `–${s.end}` : ''}{s.end && s.end <= s.start && <small>next day</small>}</> : <small>No times yet</small>}</span>
         <button type="button" aria-expanded={open} aria-label={`${s.start ? 'Edit' : 'Add'} standby times for ${day}`} onClick={() => setOpen(!open)}>{open ? 'Cancel' : s.start ? 'Edit' : 'Add times'}</button>
       </div>

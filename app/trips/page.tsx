@@ -13,7 +13,7 @@ import Stat from '@/app/_components/Stat'
 import CrewGlobe from '@/app/_components/CrewGlobe'
 import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
-import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs, standbyList, standbyTimes, isAirportStandby } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
 import RosterUpload from './RosterUpload'
 import { backDuty } from '@/lib/trainer-plan'
@@ -139,6 +139,19 @@ export default async function Trips() {
       pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depFrom: bd.depFrom,
     })
   }
+  // …and each standby with known times, from the day it is.
+  const seenSb = new Set<string>()
+  for (const r of all.filter(x => x.category === 'roster' && x.meta?.person)) for (const sb of standbyList(r.meta)) {
+    const t = standbyTimes(sb, r.meta), key = `${r.meta.person}|${sb.date}`
+    if (t.start === null || (t.end ?? t.start) < nowMs || seenSb.has(key)) continue
+    seenSb.add(key)
+    const i = Math.max(0, people.findIndex(p => p.person === r.meta.person))
+    duty.push({
+      id: r.id, person: String(r.meta.person), label: people[i] ? label(people[i], i) : String(r.meta.person), color: PERSON_COLOURS[i % 4],
+      flight: '', city: '', iata: '', dep: t.start, report: t.start, reportFrom: 'roster', guessed: false, body: null, aircraft: null,
+      pickup: t.pickup, wake: t.wake, wakeLeadH: wakeLeadMs(r.meta) / HOUR, kind: 'standby', at: t.airport ? 'airport' : 'home', date: sb.date, land: t.end ?? undefined,
+    })
+  }
   duty.sort((a, b) => (a.wake ?? a.dep) - (b.wake ?? b.dep))
   const standbyOn = (d: string) => people.some(p => standby.has(`${p.person}|${d}`))
   const togetherOn = (d: string) => {
@@ -175,8 +188,8 @@ export default async function Trips() {
           <h2 className="ph" style={h2}>At a glance 🗓️</h2>
           <p style={soft}>
             Airport code = away all day · 🏠 = home; “back 08:25” = home that day (landing + 1h30), “→ HEL 22:38” = pick-up that day
-            (~ = estimate, 1h before report, until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (at home, could be
-            called out) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
+            (~ = estimate, 1h before report, until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (PASB or PABY
+            at the airport, PSBY or SBY at home) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
             💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
           </p>
           <div style={{ overflowX: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13 }}>
@@ -203,7 +216,7 @@ export default async function Trips() {
                       const sb = standby.get(`${p.person}|${d}`)
                       if (!a.full && !a.turn && !a.out && sb)
                         return (
-                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`Standby (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}: at home, could be called out`}>
+                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`${isAirportStandby(sb) ? 'Airport standby' : 'Standby'} (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}${isAirportStandby(sb) ? '' : ': at home, could be called out'}`}>
                             🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
                             {standbyAt.get(`${p.person}|${d}`) && <div style={{ fontSize: 8.5, color: '#8A6A00', lineHeight: 1.1 }}>{standbyAt.get(`${p.person}|${d}`)}</div>}
                           </td>

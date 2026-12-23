@@ -252,3 +252,20 @@ body:has(.tr-blue) {
 .tr-alarm .tr-link { min-height: 40px; }
 .tr-alarm summary { cursor: pointer; opacity: .85; min-height: 32px; }
 .tr-alarm ol { margin: 6px 0; padding-left: 20px; line-height: 1.55; }
+
+.tr-alarm h3 { font-size: 14px; margin: 12px 0 0; }
+.tr-alarm ol { list-style: decimal; }
+.tr-alarm .tr-wake { display: block; font-size: 14px; margin-bottom: 4px; }
+/* feedback: one row per question, one open at a time */
+.tr-q { border-top: 1px solid var(--line); }
+.tr-coach h2 + .tr-q { border-top: 0; margin-top: 4px; }
+.tr-q.on { padding-bottom: 14px; }
+.tr-qh { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 0; font: inherit; text-align: left; color: var(--ink); background: none; border: 0; cursor: pointer; }
+.tr-qh b { display: block; font-size: 15px; font-weight: 600; }
+.tr-qh small { display: block; font-size: 13px; color: var(--ink-soft); }
+.tr-qh span { min-width: 0; }
+.tr-qh em { flex: none; max-width: 55%; font-style: normal; font-size: 14px; text-align: right; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.tr-qh em.said { text-decoration: none; color: var(--ink); }
+.tr-q .tr-feel { margin-top: 4px; }
+.tr-q .tr-feel + .tr-feel { margin-top: 10px; }
+details.tr-says summary { cursor: pointer; font-weight: 600; min-height: 24px; }

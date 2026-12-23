@@ -24,7 +24,8 @@ export type DutyItem = {
   wake: number | null
   wakeLeadH: number
   // A flight home from a layover: times in tz (the layover), landing in Doha time.
-  kind?: 'back'; tz?: string; land?: number; keyed?: boolean; depFrom?: 'live' | 'roster' | 'estimate'
+  // Standby: dep is its start and land its end. at: at the airport, so with a pick-up.
+  kind?: 'back' | 'standby'; at?: 'airport' | 'home'; date?: string; tz?: string; land?: number; keyed?: boolean; depFrom?: 'live' | 'roster' | 'estimate'
 }
 
 const TZ = 'Asia/Qatar'
@@ -54,14 +55,15 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
         pick-up: wake-up is set {[...new Map(items.map(i => [i.person, i])).values()].map(i => `${i.wakeLeadH}h before it for ${i.person}`).join(' and ')},
         and the other person gets a Telegram message. You can also just tell Ginger, e.g. “pick up 21:30 for Kathmandu”.
         At a layover, times are local there: the wake-up call is about 3h and pick-up 2h before take-off until you key in
-        the real wake-up call (pick-up is then 1h after it), e.g. “my wake-up call is 17:10”.
+        the real wake-up call (pick-up is then 1h after it), e.g. “my wake-up call is 17:10”. Airport standby has a pick-up
+        like a flight. Home standby has none: wake-up is 15 min before it starts.
       </p>
       <div className="dt-list">
-        {shown.map(it => <Card key={it.id} it={it} now={now} />)}
+        {shown.map(it => <Card key={`${it.kind ?? 'out'}-${it.person}-${it.date ?? it.id}`} it={it} now={now} />)}
       </div>
       {items.length > 4 && (
         <button className="dt-more" onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show all ${items.length} flights`}
+          {all ? 'Show fewer' : `Show all ${items.length} duties`}
         </button>
       )}
     </section>
@@ -71,7 +73,7 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
 function Card({ it, now }: { it: DutyItem; now: number }) {
   const router = useRouter()
   // A flight home from a layover: the wake-up call is keyed in (local time there), pick-up is 1h after.
-  const back = it.kind === 'back', z = it.tz ?? TZ
+  const back = it.kind === 'back', sb = it.kind === 'standby', still = sb && it.at === 'home', z = it.tz ?? TZ
   const keyedAt = back ? (it.keyed ? it.wake : null) : it.pickup
   const [editing, setEditing] = useState(false)
   const [val, setVal] = useState(keyedAt ? t(keyedAt, z) : '')
@@ -88,7 +90,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
 
   async function save(clear = false) {
     setBusy(true); setNote(null)
-    const r = await post({ op: back ? 'wake' : 'pickup', id: it.id, time: clear ? '' : val })
+    const r = await post(sb ? { op: 'standby-pickup', person: it.person, date: it.date, time: clear ? '' : val } : { op: back ? 'wake' : 'pickup', id: it.id, time: clear ? '' : val })
     setBusy(false)
     setNote({ ok: r.ok, text: r.message })
     if (r.ok) { setEditing(false); if (clear) setVal(''); router.refresh() }
@@ -101,7 +103,16 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
   }
 
   type Step = { key: string; icon: string; name: string; at: number | null; sub?: string; tz?: string }
-  const steps: Step[] = back
+  const ends: Step = { key: 'land', icon: '🏁', name: 'Ends', at: it.land ?? null }
+  const steps: Step[] = still
+    ? [{ key: 'wake', icon: '⏰', name: 'Wake up', at: it.wake, sub: '15 min before' }, { key: 'dep', icon: '📟', name: 'Starts', at: it.dep, sub: 'at home' }, ends]
+    : sb
+    ? [
+        { key: 'wake', icon: '⏰', name: 'Wake up', at: it.pickup ? it.wake : null, sub: it.pickup ? `${it.wakeLeadH}h before pick-up` : 'after pick-up is set' },
+        { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.pickup ? 'keyed in' : 'tap to add' },
+        { key: 'dep', icon: '📟', name: 'Starts', at: it.dep, sub: 'at the airport' }, ends,
+      ]
+    : back
     ? [
         { key: 'wake', icon: '⏰', name: 'Wake-up call', at: it.wake, sub: it.keyed ? 'keyed in' : 'est. · tap to add' },
         { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.keyed ? '1h after wake-up' : 'est. 2h before take-off' },
@@ -122,7 +133,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
     <article className="dt-card" style={{ ['--who' as any]: it.color }}>
       <header className="dt-top">
         <span className="dt-who">{it.label}</span>
-        <span className="dt-flt">{back ? `${it.flight} ${it.city} → Doha` : `${it.flight} → ${it.city}`}</span>
+        <span className="dt-flt">{sb ? (still ? 'Home standby' : 'Airport standby') : back ? `${it.flight} ${it.city} → Doha` : `${it.flight} → ${it.city}`}</span>
         <span className="dt-when">{day(it.dep, z)} · {back ? `${it.city} time · ` : ''}{inWords((back ? it.wake ?? it.dep : it.report) - now)}</span>
       </header>
 
@@ -142,7 +153,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
         ))}
       </ol>
 
-      {editing ? (
+      {still ? null : editing ? (
         <div className="dt-edit">
           <label>
             {back ? `⏰ Wake-up call (${it.city} time)` : '🚐 Pick-up'}
@@ -156,7 +167,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
       ) : (
         <div className="dt-foot">
           <button className="dt-link" onClick={() => setEditing(true)}>{keyedAt ? `✏️ Change ${what}` : `＋ Add ${what}`}</button>
-          {!back && it.reportFrom !== 'roster' && (
+          {!back && !sb && it.reportFrom !== 'roster' && (
             <span className="dt-body" role="group" aria-label="Aircraft">
               {(['wide', 'narrow'] as const).map(b => (
                 <button key={b} className={it.body === b && !it.guessed ? 'on' : ''} disabled={busy} onClick={() => setBody(b)}>

@@ -1,7 +1,7 @@
 // 📅 Calendar rules (no database code, no AI): the roster as calendar events, reading
 // a phone calendar's link (iCalendar text), and writing Ginger's own calendar.
 import type { Rec } from '@/lib/records'
-import { dohaMs, isDohaDateTime, leaveHomeOf, pickupOf, reportOf } from '@/lib/duty'
+import { dohaMs, isDohaDateTime, leaveHomeOf, pickupOf, reportOf, standbyList, standbyTimes } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { addDays, atLocal, backDuty, clock, flightMs, localDate } from '@/lib/trainer-plan'
 
@@ -44,12 +44,12 @@ export function dutyItems(rows: Rec[], person: string, from: number, to: number)
       out.push({ id: `${key}-stay`, kind: 'stay', title: `Layover in ${city}`, date: a, last: b < a ? a : b, tz })
     }
   }
-  for (const r of rows.filter(r => r.category === 'roster' && r.meta?.person === person)) for (const s of r.meta.standby ?? []) {
-    if (!isDay(s?.date)) continue
-    const at = (v: unknown) => (typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? dohaMs(`${s.date}T${v}`) : null)
-    const a = at(s.start), b = at(s.end), id = `standby-${person}-${s.date}`
-    if (a !== null) timed(id, '📟 Standby', a, b === null ? a + HOUR : b > a ? b : b + DAY, DOHA, b === null ? 'End time is not on the roster.' : undefined)
-    else out.push({ id, kind: 'duty', title: '📟 Standby', date: s.date, last: s.date, tz: DOHA })
+  for (const r of rows.filter(r => r.category === 'roster' && r.meta?.person === person)) for (const s of standbyList(r.meta)) {
+    const t = standbyTimes(s, r.meta), name = t.airport ? '📟 Airport standby' : '📟 Standby', id = `standby-${person}-${s.date}`
+    if (t.start !== null) {
+      timed(id, name, t.start, t.end ?? t.start + HOUR, DOHA, [t.wake !== null && (!t.airport || t.keyed) ? `Wake-up ${clock(t.wake, DOHA)}.` : '', t.end === null ? 'End time is not on the roster.' : ''].filter(Boolean).join(' ') || undefined)
+      if (t.airport) timed(`${id}-pickup`, `🚐 Pick-up for airport standby${t.keyed ? '' : ' (estimate)'}`, t.leave!, t.leave! + 30 * MIN, DOHA, t.keyed ? undefined : 'Put your real pick-up time in Ginger, Trips.')
+    } else out.push({ id, kind: 'duty', title: name, date: s.date, last: s.date, tz: DOHA })
   }
   // Two saved rosters can hold the same trip.
   const seen = new Set<string>()

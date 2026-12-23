@@ -5,6 +5,7 @@ import { lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, 
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
+import { alarmInfo } from '@/lib/alarm'
 import { dutyItems } from '@/lib/calendar-plan'
 import { rosterPeople } from '@/lib/layover-weather'
 import { nextReport, reports } from '@/lib/trainer-report'
@@ -67,7 +68,9 @@ export default async function Trainer() {
     const hit = (date: string) => s.days.find(x => x.date === date)?.outs.some(o => outs.some(x => x.start === o.start && x.clash))
     // Everything they can tap for their own mix, with the last weights filled in.
     const library = sessionRows(p, 'M', day.done ? day.place ?? place : place, bare, d.date, mine!.start, libraryOf(p, day.done ? day.place ?? place : place, log))
+    const alarm = await alarmInfo(role, rows, me, now)
     board = {
+      alarm,
       library,
       zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now, s.nap, aboard),
       ask: s.last && landing?.ask !== 'slept' ? { at: s.last.start, night: s.last.night, how: rate?.how ?? null, why: rate?.why ?? null } : null,

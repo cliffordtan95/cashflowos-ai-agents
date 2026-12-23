@@ -23,6 +23,7 @@ export function dutyClash(out: Out, duties: Item[]): string | null {
   const d = duties.filter(x => x.kind === 'duty' && x.start !== undefined && x.end! > out.start && x.start < out.end + 3 * HOUR).sort((a, b) => a.start! - b.start!)[0]
   if (!d) return null
   const name = d.title.replace(/^[^\p{L}\d]+/u, ''), at = clock(d.start!, d.tz)
+  if (/^Airport standby/.test(name)) return `You have airport standby from ${at}. Work doesn’t move, so change this time.`
   if (/^Standby/.test(name)) return `You are on standby from ${at}, so stay ready to leave.`
   return d.start! < out.end ? `This runs into work: ${name}, ${at}. Work doesn’t move, so change this time.` : `${name} is at ${at}, so leave enough time to get ready.`
 }

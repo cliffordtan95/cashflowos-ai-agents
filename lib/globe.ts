@@ -1,7 +1,7 @@
 import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
-import { isDohaDateTime, reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
+import { isDohaDateTime, reportOf, pickupOf, wakeOf, leaveHomeOf, standbyTimes } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { backDuty } from '@/lib/trainer-plan'
 
@@ -46,7 +46,7 @@ export type GlobeData = {
   legs: GlobeLeg[]
   stays: GlobeStay[]
   duties: GlobeDuty[]
-  standby: { person: string; date: string; code: string; start?: string }[]
+  standby: { person: string; date: string; code: string; start?: string; pickup?: number }[]
   together: { start: number; end: number }[]
   overlaps: Overlap[]
   range: [number, number]
@@ -187,7 +187,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
   duties.sort((a, b) => a.signOn - b.signOn)
   const standby = rows
     .filter(r => r.category === 'roster' && r.meta?.person)
-    .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined })))
+    .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined, pickup: standbyTimes(s, r.meta).pickup ?? undefined })))
 
   const tg = upcomingTogether(rows)
   return {

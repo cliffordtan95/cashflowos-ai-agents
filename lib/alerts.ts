@@ -6,7 +6,7 @@ import { deliver } from '@/lib/notify'
 import { upcomingTogether, fmtHours } from '@/lib/layover-weather'
 import { describe } from '@/lib/weather'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, standbyList, standbyTimes } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { refreshLive } from '@/lib/flight-live'
 import { liveOf, withLiveLandings } from '@/lib/live-times'
@@ -199,6 +199,25 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
         text: async () => `🛬 <b>${who} lands in Doha at ${hhmm(land)}</b> from ${city} · 🏠 home by about ${hhmm(land + HOME_AFTER_LANDING_MS)}`,
       })
     }
+  }
+
+  // 📟 Standby: wake-up, and for airport standby the pick-up too, as for a flight.
+  for (const r of rosters) for (const sb of standbyList(r.meta)) {
+    const t = standbyTimes(sb, r.meta), who = String(r.meta.person), me = chatOf(who)
+    if (!me || t.start === null) continue
+    const what = `${t.airport ? 'airport standby' : 'standby'} at ${hhmm(t.start)}`
+    if (t.keyed && t.wake !== null) alerts.push({
+      key: `sbwake:${who}:${sb.date}:${t.wake}`, due: t.wake - 10 * 60_000, until: t.pickup ?? t.start, to: [me],
+      text: async () => `⏰ <b>Wake up ${hhmm(t.wake!)}</b>${t.pickup ? ` · 🚐 pick-up ${hhmm(t.pickup)}` : ''} for your ${what}.`,
+    })
+    if (t.pickup !== null) alerts.push({
+      key: `sbpick:${who}:${sb.date}:${t.pickup}`, due: t.pickup - 20 * 60_000, until: t.pickup, to: [me],
+      text: async () => `🚐 <b>Pick-up ${hhmm(t.pickup!)}</b> for your ${what}.`,
+    })
+    if (t.airport && t.pickup === null) alerts.push({
+      key: `sbask:${who}:${sb.date}:${sb.start}`, due: polite(t.start - 24 * HOUR), until: t.start - 4 * HOUR, to: [me],
+      text: async () => `🚐 <b>What's your pick-up time</b> for your ${what}? Add it in Trips and your wake-up is set.`,
+    })
   }
 
   // 🏠 A together window starts (both at home).

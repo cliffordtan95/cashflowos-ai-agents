@@ -133,7 +133,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
         {feed ? <>
           <a className="btn" href={feed}>Add to my iPhone calendar</a>
           <p className="cal-fine">Tap it on your iPhone, then tap Subscribe. Once is enough. The iPhone looks for changes by itself, which can take some hours.</p>
-          <p className="cal-fine">Anyone with this link can see your roster, so don&apos;t share it. <button type="button" disabled={busy} onClick={() => confirm('Make a new link? The old one stops working, so you need to subscribe again.') && post('/api/calendar', { op: 'feed' }, 'New link ready. Tap Add to my iPhone calendar again.')}>Make a new link</button> <button type="button" disabled={busy} onClick={() => confirm('Turn this off? Ginger’s events stop updating in your calendar.') && post('/api/calendar', { op: 'feedOff' }, 'Turned off.')}>Turn off</button></p>
+          <p className="cal-fine">Anyone with this link can see your roster, so don&apos;t share it. <button type="button" disabled={busy} onClick={() => confirm('Make a new link? The old one stops working, also for the automatic alarm, so you need to subscribe again.') && post('/api/calendar', { op: 'feed' }, 'New link ready. Tap Add to my iPhone calendar again.')}>Make a new link</button> <button type="button" disabled={busy} onClick={() => confirm('Turn this off? Ginger’s events stop updating in your calendar.') && post('/api/calendar', { op: 'feedOff' }, 'Turned off.')}>Turn off</button></p>
         </> : <button type="button" className="btn" disabled={busy} onClick={() => post('/api/calendar', { op: 'feed' }, 'Ready. Now tap Add to my iPhone calendar.')}>Turn on</button>}
       </section>
 

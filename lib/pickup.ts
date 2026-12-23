@@ -2,7 +2,7 @@ import 'server-only'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
-import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, type Body } from '@/lib/duty'
+import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, standbyList, standbyTimes, type Body } from '@/lib/duty'
 import { backDuty } from '@/lib/trainer-plan'
 import { deliver } from '@/lib/notify'
 
@@ -260,9 +260,38 @@ export async function setStandby(person: unknown, date: unknown, start: unknown,
   const rosters = (await getRecords()).filter(r => r.category === 'roster' && r.meta?.person === person && has(r))
   if (!rosters.length) return { ok: false, message: 'That standby day was not found.' }
   for (const r of rosters) {
-    const standby = r.meta.standby.map((s: any) => (s?.date !== date ? s : clear ? { date: s.date, code: s.code } : { ...s, start, end }))
+    const standby = r.meta.standby.map((s: any) => (s?.date !== date ? s : clear ? { date: s.date, code: s.code } : { ...s, start, end, ...(s.start !== start ? { pickup: undefined } : {}) })) // a new start time needs a new pick-up
     const { error } = await supabase.from('records').update({ meta: { ...r.meta, standby } }).eq('id', r.id)
     if (error) return { ok: false, message: 'Could not save the standby times.' }
   }
   return { ok: true, message: clear ? 'Standby times cleared.' : 'Standby times saved.' }
+}
+
+// 🚐 The pick-up for an airport standby: the same rules as for a flight, counted from its start.
+export async function setStandbyPickup(person: unknown, date: unknown, clock: unknown, by?: string | null): Promise<Result> {
+  if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
+  const rows = await getRecords(), rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === person && standbyList(r.meta).some(s => s.date === date))
+  const roster = rosters[0], day = roster && standbyList(roster.meta).find(s => s.date === date)
+  if (!day) return { ok: false, message: 'That standby day was not found.' }
+  const t = standbyTimes(day, roster.meta), raw = String(clock ?? '').trim()
+  if (!t.airport) return { ok: false, message: 'Home standby has no pick-up.' }
+  if (t.start === null) return { ok: false, message: 'Add the standby times first.' }
+  const pickup = raw ? pickupFromClock(`${day.date}T${day.start}`, raw) : null
+  if (raw && !pickup) return { ok: false, message: 'Use a time like 21:30, within 12 hours before the standby.' }
+  for (const r of rosters) {
+    const standby = r.meta.standby.map((s: any) => (s?.date === date ? { ...s, pickup: pickup ?? undefined } : s))
+    const { error } = await supabase.from('records').update({ meta: { ...r.meta, standby } }).eq('id', r.id)
+    if (error) return { ok: false, message: 'Could not save the pick-up time.' }
+  }
+  const who = String(person), fresh = standbyTimes({ ...day, pickup: pickup ?? undefined }, roster.meta)
+  const msg = pickup
+    ? `🐺 Awoo! ${by && by.toLowerCase() !== who.toLowerCase() ? `${by} set ` : ''}<b>${who}'s pick-up: ${when(fresh.pickup!)}</b>\n📟 airport standby ${when(t.start)} · ⏰ wake ${time(fresh.wake!)}`
+    : `🐺 ${who}'s pick-up for the airport standby was cleared${by ? ` by ${by}` : ''}.`
+  const { chatOf } = chats(rows)
+  for (const p of new Set(rows.filter(r => r.category === 'roster' && r.meta?.person).map(r => String(r.meta.person)))) {
+    if (by && p.toLowerCase() === by.toLowerCase()) continue
+    const chat = chatOf(p)
+    if (chat) await deliver(chat, msg, { url: '/trips' })
+  }
+  return { ok: true, message: pickup ? `Pick-up ${when(fresh.pickup!)} · wake-up ${time(fresh.wake!)}.` : 'Pick-up cleared.' }
 }

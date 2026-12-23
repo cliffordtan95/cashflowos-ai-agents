@@ -81,3 +81,20 @@ export function pickupFromClock(leaveDoh: string, hhmm: string): string | null {
 // Standby start "HH:MM" on a day → its report time.
 export const standbyReport = (date: string, start: unknown): number | null =>
   typeof start === 'string' && /^\d{2}:\d{2}$/.test(start) ? dohaMs(`${date}T${start}`) : null
+
+// 📟 One standby day, worked out the same way everywhere.
+//  · AIRPORT standby (PASB, PABY, ASBY…): waits at the airport, so it has a pick-up, keyed in like a
+//    flight's. Wake-up is 2h (wife) or 1h (owner) before it. Until then, leaving is estimated 1h before the start.
+//  · HOME standby (PSBY, SBY…): no pick-up. Wake-up is 15 minutes before it starts.
+export type StandbyDay = { date: string; code: string; start?: string; end?: string; pickup?: string }
+export type StandbyTimes = { airport: boolean; start: number | null; end: number | null; pickup: number | null; leave: number | null; wake: number | null; keyed: boolean }
+export const isAirportStandby = (code: unknown) => /^(PAS?B|ASBY?|ASB|APS|AIRPORT)/i.test(String(code ?? '').replace(/[^A-Za-z]/g, ''))
+export const HOME_STANDBY_WAKE_MS = 15 * MIN
+export function standbyTimes(sb: StandbyDay, meta: Meta): StandbyTimes {
+  const airport = isAirportStandby(sb.code), start = standbyReport(sb.date, sb.start), e = standbyReport(sb.date, sb.end)
+  const end = start === null || e === null ? null : e > start ? e : e + 24 * HOUR
+  if (!airport) return { airport, start, end, pickup: null, leave: null, wake: start === null ? null : start - HOME_STANDBY_WAKE_MS, keyed: start !== null }
+  const pickup = isDohaDateTime(sb.pickup) ? dohaMs(sb.pickup) : null, leave = pickup ?? (start === null ? null : start - PICKUP_EST_BEFORE_REPORT_MS)
+  return { airport, start, end, pickup, leave, wake: leave === null ? null : leave - wakeLeadMs(meta), keyed: pickup !== null }
+}
+export const standbyList = (meta: Meta): StandbyDay[] => (Array.isArray(meta?.standby) ? meta.standby : []).filter((x: any) => /^\d{4}-\d{2}-\d{2}$/.test(x?.date))
