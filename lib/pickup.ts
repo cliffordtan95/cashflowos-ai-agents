@@ -249,3 +249,20 @@ export async function runPickupTool(name: string, input: any, speaker?: string):
     return JSON.stringify({ ok: false, message: 'lookup failed, try again' })
   }
 }
+
+// 📟 Standby times, typed in when the roster photo did not show them. Empty times clear them.
+export async function setStandby(person: unknown, date: unknown, start: unknown, end: unknown): Promise<Result> {
+  if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
+  const hm = (v: unknown) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), clear = !start && !end
+  if (!clear && (!hm(start) || !hm(end))) return { ok: false, message: 'Enter when the standby starts and ends.' }
+  if (!clear && start === end) return { ok: false, message: 'The start and end are the same.' }
+  const has = (r: { meta: any }) => Array.isArray(r.meta?.standby) && r.meta.standby.some((s: any) => s?.date === date)
+  const rosters = (await getRecords()).filter(r => r.category === 'roster' && r.meta?.person === person && has(r))
+  if (!rosters.length) return { ok: false, message: 'That standby day was not found.' }
+  for (const r of rosters) {
+    const standby = r.meta.standby.map((s: any) => (s?.date !== date ? s : clear ? { date: s.date, code: s.code } : { ...s, start, end }))
+    const { error } = await supabase.from('records').update({ meta: { ...r.meta, standby } }).eq('id', r.id)
+    if (error) return { ok: false, message: 'Could not save the standby times.' }
+  }
+  return { ok: true, message: clear ? 'Standby times cleared.' : 'Standby times saved.' }
+}

@@ -228,6 +228,9 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
   for (const x of stale)
     if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body || x.meta?.wake_back))
       kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body, ...(x.meta.wake_back ? { wake_back: x.meta.wake_back } : {}) })
+  // The same for standby times: typed in by hand when the roster photo did not show them.
+  const times = new Map<string, { start?: string; end?: string }>(stale.filter(x => x.category === 'roster').flatMap(x => (Array.isArray(x.meta?.standby) ? x.meta.standby : []).filter((s: any) => s?.start).map((s: any) => [String(s.date), { start: s.start, end: s.end }] as const)))
+  const standby = r.standby.map(s => (s.start ? s : { ...s, ...(times.get(s.date) ?? {}) }))
   if (stale.length) await supabase.from('records').delete().in('id', stale.map(x => x.id))
 
   await supabase.from('records').insert({
@@ -236,7 +239,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
     status: 'active',
     amount: 0,
     due_date: r.start,
-    meta: { person: r.person, role: r.role ?? null, start: r.start, end: r.end, standby: r.standby, chat_id: chatId ?? null },
+    meta: { person: r.person, role: r.role ?? null, start: r.start, end: r.end, standby, chat_id: chatId ?? null },
   })
 
   let saved = 0

@@ -1,15 +1,15 @@
 // 💬 Ginger's side of the feedback, and what a plan to go out changes. Pure rules over one
 // person's own log and plan: no AI, no cost, nothing stored.
-import { workoutName, gymBase, learnPace, addDays, clock, feelOf, learnHabits, realSleeps, type DayPlan, type LastSleep, type Log, type Profile, type Rate, type Review } from '@/lib/trainer-plan'
+import { workoutName, gymBase, learnPace, addDays, clock, feelOf, learnHabits, realSleeps, type DayPlan, type LastSleep, type Log, type Profile, type Rate, type Review, type RestAsk, hasDrinks } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN
 const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-export const rateOf = (log: Log, start: number, nap = false): Rate | null => Object.values(log).flatMap(d => d.rate ?? []).filter(r => !!r.nap === nap && Math.abs(r.at - start) < 3 * HOUR).pop() ?? null
+export const rateOf = (log: Log, start: number, kind: 'nap' | 'rest' | '' = ''): Rate | null => Object.values(log).flatMap(d => d.rate ?? []).filter(r => (r.rest ? 'rest' : r.nap ? 'nap' : '') === kind && Math.abs(r.at - start) < 3 * HOUR).pop() ?? null
 
 export type Coach = { sleep: string[]; gym: string[]; learnt: { what: 'sleep' | 'gym' | 'nap'; text: string }[]; easy: boolean }
-export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null, results: Review, now: number, nap: LastSleep | null = null): Coach {
+export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null, results: Review, now: number, nap: LastSleep | null = null, rest: RestAsk | null = null): Coach {
   const sleep: string[] = [], gym: string[] = [], h = learnHabits(log, '9999')
   const rate = last ? rateOf(log, last.start) : null, len = last?.real ? last.end - last.start : null
 
@@ -20,7 +20,7 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
     : rate.why === 'short' ? 'Not long enough? If it happens again soon, your nights get longer where your roster allows.'
     : rate.why === 'broken' ? 'Broken sleep? A cool, dark room, earplugs and no coffee after your cut-off time help most. If it goes on for weeks, or you snore heavily, talk to a doctor.'
     : 'Thanks, noted. Pick a reason below and Ginger can change your sleep times to suit you.')
-  const napped = nap ? rateOf(log, nap.start, true) : null
+  const napped = nap ? rateOf(log, nap.start, 'nap') : null
   if (nap && napped) sleep.push(napped.how === 'none' ? 'No nap before duty? On board, take your crew rest as sleep, and go to bed early after landing.'
     : napped.how === 'good' ? 'Your nap before duty went well, so it stays as it is.'
     : napped.why === 'late' ? 'Couldn’t fall asleep for your nap? Lying down in a dark room still helps. If it happens again, your naps before duty start later.'
@@ -28,6 +28,10 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
     : napped.why === 'short' ? 'Nap not long enough? If it happens again, your naps before duty start earlier.'
     : napped.why === 'broken' ? 'Broken nap? Try earplugs, an eye mask and your phone on silent with only the alarm on.'
     : 'Thanks, noted. Pick what was wrong with your nap and Ginger can change the next ones.')
+  const aboard = rest ? rateOf(log, rest.at, 'rest') : null
+  if (rest && aboard) sleep.push(aboard.how === 'none' ? 'No rest on board, so your nap after landing is an hour longer where your day allows. Sleep as soon as you can.'
+    : aboard.how === 'good' ? 'Good rest on board, so your nap after landing stays as planned.'
+    : `${aboard.how === 'bad' ? 'Bad rest on board, so your nap after landing is 30 minutes longer where your day allows.' : 'Your rest on board was okay, so your nap after landing stays as planned.'}${aboard.why === 'late' ? ' Next time, no coffee in the 6 hours before your rest, and no phone in the bunk.' : aboard.why === 'broken' ? ' Next time, try earplugs, an eye mask and an extra layer: bunks are noisy and cold.' : ''}`)
   const week = realSleeps(log).filter(([a, b]) => b && b - a >= 3 * HOUR && a > now - 7 * 24 * HOUR)
   if (week.length >= 3) {
     const avg = week.reduce((s, [a, b]) => s + b - a, 0) / week.length
@@ -69,14 +73,20 @@ export function coach(p: Profile, log: Log, day: DayPlan, last: LastSleep | null
 export type OutNote = { date: string; lines: string[] }
 export function outNotes(plan: DayPlan[], without: DayPlan[]): OutNote[] {
   const said = new Set<string>()
-  return plan.filter(d => d.outs.length).flatMap(d => {
+  return plan.flatMap((d, k) => {
+    // The day after drinks counts too: the gym waits.
+    if (!d.outs.length) {
+      const w = plan[k - 1]?.outs.some(hasDrinks) ? without.find(x => x.date === d.date && x.tz === d.tz) : null
+      if (!w || w.gym === null || (d.gym !== null && Math.abs(d.gym - w.gym) < 10 * MIN)) return []
+      return [{ date: d.date, lines: [d.gym === null ? 'No gym the day after drinks. That workout moves to your next free day.' : `Gym ${clock(d.gym, d.tz)} instead of ${clock(w.gym, d.tz)}, the day after drinks.`] }]
+    }
     const i = without.findIndex(x => x.date === d.date && x.tz === d.tz), w = without[i], lines: string[] = []
     if (!w) return []
     // The night before counts too: something early moves it.
     const near = (s: { start: number; end: number }) => d.outs.some(o => s.end > o.start - 6 * HOUR && s.start < o.end + 12 * HOUR)
     const old = [...(without[i - 1]?.sleeps ?? []), ...w.sleeps].filter((s, k, all) => near(s) && all.findIndex(y => y.start === s.start) === k)
     const fresh = [...(plan[plan.indexOf(d) - 1]?.sleeps ?? []), ...d.sleeps]
-    if (w.gym !== null && d.gym === null) lines.push('No good time left for the gym, so that workout moves to your next free day.')
+    if (w.gym !== null && d.gym === null) lines.push(d.outs.some(hasDrinks) ? 'No gym after drinks, so that workout moves to your next free day.' : 'No good time left for the gym, so that workout moves to your next free day.')
     else if (w.gym !== null && d.gym !== null && Math.abs(w.gym - d.gym) >= 10 * MIN) lines.push(`Gym ${clock(d.gym, d.tz)} instead of ${clock(w.gym, d.tz)}.`)
     for (const s of old) {
       if (s.real) continue

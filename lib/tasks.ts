@@ -111,16 +111,16 @@ export async function moveTask(id: unknown, to: unknown, role: Role): Promise<Re
   return error ? { ok: false, message: 'Could not move it.' } : { ok: true, message: 'Moved.' }
 }
 
-// ✏️ Change a task's words, day, time or list (from the Calendar). No message is sent.
+// ✏️ Change a task's words, day, time or list (from the Calendar or Tasks). No message is sent.
 export async function editTask(id: unknown, input: { title?: unknown; due?: unknown; time?: unknown; for?: unknown }, role: Role): Promise<Result> {
   const r = await own(id, role)
   if (!r) return { ok: false, message: 'Task not found.' }
   const title = clean(input.title, 140)
   if (!title) return { ok: false, message: 'What is it?' }
-  if (!isDate(input.due)) return { ok: false, message: 'Pick a day.' }
-  let who: Who = input.for === 'both' ? 'both' : role === 'crew' ? 'partner' : whoOf(r) === 'partner' ? 'partner' : 'owner'
+  if (!isDate(input.due) && input.due !== null) return { ok: false, message: 'Pick a day.' } // null = no day (Tasks page)
+  let who: Who = input.for === 'both' ? 'both' : role === 'crew' ? 'partner' : input.for === 'owner' || input.for === 'partner' ? input.for : whoOf(r) === 'partner' ? 'partner' : 'owner'
   if (role === 'crew' && who === 'owner') who = 'both'
-  const time = typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined
+  const time = input.due && typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined
   const meta = { ...r.meta, for: who, time }
   if (!time) delete meta.time
   const { error } = await supabase.from('records').update({ title, due_date: input.due, meta }).eq('id', r.id)

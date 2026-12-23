@@ -19,6 +19,7 @@ import RosterUpload from './RosterUpload'
 import { backDuty } from '@/lib/trainer-plan'
 import TogetherCards from './TogetherCards'
 import TripCards from './TripCards'
+import type { Standby } from './StandbyCard'
 
 export const dynamic = 'force-dynamic'
 
@@ -105,8 +106,10 @@ export default async function Trips() {
     for (const sb of Array.isArray(r.meta.standby) ? r.meta.standby : [])
       if (sb?.date) {
         standby.set(`${r.meta.person}|${sb.date}`, String(sb.code || 'SBY'))
-        if (typeof sb.start === 'string' && sb.start) standbyAt.set(`${r.meta.person}|${sb.date}`, sb.start)
+        if (typeof sb.start === 'string' && sb.start) standbyAt.set(`${r.meta.person}|${sb.date}`, sb.start + (sb.end ? `–${sb.end}` : ''))
       }
+
+  const standbyDays = (person: string): Standby[] => [...new Map(all.filter(x => x.category === 'roster' && x.meta?.person === person).flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : [])).filter((s: any) => s?.date >= today).map((s: any) => [String(s.date), { date: String(s.date), code: String(s.code || 'SBY'), start: s.start || undefined, end: s.end || undefined }] as [string, Standby])).values()]
 
   // 🧾 Duty times: every upcoming flight out of Doha, soonest first.
   const nowMs = Date.now()
@@ -284,6 +287,7 @@ export default async function Trips() {
         </>
       )}
 
+      <div id="standby" />
       {people.map((p, i) => (
         <section key={p.person}>
           <h2 className="ph" style={{ ...h2, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -296,7 +300,7 @@ export default async function Trips() {
           <p style={{ ...soft, margin: '-4px 0 10px', color: 'var(--ink-faint)' }}>
             Roster {fmtD(p.start)} – {fmtD(p.end)}
           </p>
-          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} />
+          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} standby={standbyDays(p.person)} person={p.person} />
         </section>
       ))}
 

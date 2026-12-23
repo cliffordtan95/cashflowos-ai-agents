@@ -244,3 +244,11 @@ body:has(.tr-blue) {
 .tr-times em { display: block; font-style: normal; font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; }
 .tr-cups em { display: block; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tr-cups li i { font-style: normal; display: inline-block; white-space: pre; }
+
+.tr-eat .tr-drinks { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 44px; }
+.tr-eat .tr-drinks input { appearance: auto; -webkit-appearance: checkbox; width: 22px; min-width: 22px; height: 22px; min-height: 0; padding: 0; flex: none; margin: 0; accent-color: var(--ink); }
+.tr-alarm { margin-top: 10px; font-size: 13px; }
+.tr-alarm p { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.tr-alarm .tr-link { min-height: 40px; }
+.tr-alarm summary { cursor: pointer; opacity: .85; min-height: 32px; }
+.tr-alarm ol { margin: 6px 0; padding-left: 20px; line-height: 1.55; }

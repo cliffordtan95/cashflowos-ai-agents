@@ -2,6 +2,7 @@
 // when they're home again, and the layover weather in a small strip.
 import type { Rec } from '@/lib/records'
 import { describe, packingTip, type DayForecast } from '@/lib/weather'
+import StandbyCard, { type Standby } from './StandbyCard'
 import { liveOf } from '@/lib/live-times'
 import { reportOf, pickupOf, leaveHomeOf, dohaMs, HOME_AFTER_LANDING_MS } from '@/lib/duty'
 
@@ -22,12 +23,16 @@ const splitTitle = (t: string): [string, string | null] => {
   return m ? [m[1], m[2]] : [t, null]
 }
 
-export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; forecasts: Map<number, DayForecast[]>; color: string }) {
-  if (!rows.length) return <p className="cap">No upcoming trips.</p>
+export default function TripCards({ rows, forecasts, color, standby = [], person = '' }: { rows: Rec[]; forecasts: Map<number, DayForecast[]>; color: string; standby?: Standby[]; person?: string }) {
+  // Flights and standby days in roster order.
+  const list: { on: string; r?: Rec; s?: Standby }[] = [...rows.map(r => ({ on: String(r.meta?.leave_doh ?? r.due_date), r })), ...standby.map(s => ({ on: `${s.date}T${s.start ?? '00:00'}`, s }))].sort((a, b) => a.on.localeCompare(b.on))
+  if (!list.length) return <p className="cap">No upcoming trips.</p>
   return (
     <div className="tc" style={{ ['--pc' as string]: color }}>
       <style>{CSS}</style>
-      {rows.map(r => {
+      {list.map(({ r, s }) => {
+        if (s) return <StandbyCard key={`${s.date}-${s.start ?? ''}-${s.end ?? ''}`} s={s} person={person} />
+        if (!r) return null
         const [city, code] = splitTitle(r.title)
         const turn = r.status === 'turnaround'
         const m = r.meta ?? {}
@@ -125,6 +130,17 @@ export default function TripCards({ rows, forecasts, color }: { rows: Rec[]; for
 const CSS = `
 .tc{display:flex;flex-direction:column;gap:10px;max-width:760px}
 .tc-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:16px;padding:14px 16px}
+.tc-sb{background:#FFF8E1;border:1px solid #EFDDA6;border-left:3px solid #D9A928;border-radius:16px;padding:6px 16px;color:#4A3B08}
+.tc-sbrow{display:flex;align-items:center;gap:12px;min-height:44px}
+.tc-sb b{font-size:14px;font-weight:650}
+.tc-sb small{display:block;font-size:12px;font-weight:400;color:#6F5A14}
+.tc-sbt{margin-left:auto;text-align:right;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.tc-sb button{min-height:44px;background:none;border:0;padding:0 2px;font:inherit;font-size:14px;font-weight:600;color:#6B4E00;cursor:pointer;white-space:nowrap}
+.tc-sb form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;padding:4px 0 10px}
+.tc-sb label{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px}
+.tc-sb input{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:6px 8px;border:1px solid #DCC67F;border-radius:9px;background:#fff;color:#33290A}
+.tc-sb form .save{background:#6B4E00;color:#fff;border-radius:9px;padding:0 16px}
+.tc-sb form p{flex-basis:100%;margin:0;font-size:12px}
 .tc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .tc-city{margin:0;font-size:16px;font-weight:650;color:var(--ink);letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
 .tc-code{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:var(--paper-2);color:var(--ink-soft)}

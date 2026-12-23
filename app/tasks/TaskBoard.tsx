@@ -101,8 +101,22 @@ function Column({ list, items, lists, today, active }: {
 
 function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists: { key: Who; name: string; icon: string }[]; busy: boolean; act: (b: object) => Promise<boolean> }) {
   const [menu, setMenu] = useState(false)
+  const [ed, setEd] = useState<{ title: string; due: string; time: string; list: Who } | null>(null)
   const overdue = !t.done && t.due && t.due < today
   const dueToday = !t.done && t.due === today
+  if (ed) return (
+    <li className="tb-row">
+      <form className="tb-edit" onSubmit={async e => { e.preventDefault(); if (await act({ op: 'edit', id: t.id, title: ed.title, due: ed.due || null, time: ed.due && ed.time ? ed.time : null, for: ed.list })) setEd(null) }}>
+        <label>Task<input value={ed.title} maxLength={140} required autoFocus onChange={e => setEd({ ...ed, title: e.target.value })} /></label>
+        <div>
+          <label>Day (optional)<input type="date" value={ed.due} onChange={e => setEd({ ...ed, due: e.target.value })} /></label>
+          <label>Time (optional)<input type="time" value={ed.time} disabled={!ed.due} onChange={e => setEd({ ...ed, time: e.target.value })} /></label>
+        </div>
+        <label>List<select value={ed.list} onChange={e => setEd({ ...ed, list: e.target.value as Who })}>{lists.map(l => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
+        <div><button className="save" disabled={busy || !ed.title.trim()}>{busy ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEd(null)}>Cancel</button></div>
+      </form>
+    </li>
+  )
   return (
     <li className={`tb-row${t.done ? ' tb-done' : ''}`}>
       <button className="tb-check" aria-label={t.done ? 'Mark not done' : 'Mark done'} disabled={busy} onClick={() => act({ op: 'done', id: t.id, done: !t.done })}>
@@ -119,6 +133,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
       <button className="tb-more" aria-label="More" onClick={() => setMenu(!menu)}>⋯</button>
       {menu && (
         <div className="tb-menu" onMouseLeave={() => setMenu(false)}>
+          <button disabled={busy} onClick={() => { setMenu(false); setEd({ title: t.title, due: t.due ?? '', time: t.time ?? '', list: t.list }) }}>✏️ Edit</button>
           {lists.filter(l => l.key !== t.list).map(l => (
             <button key={l.key} disabled={busy} onClick={() => { setMenu(false); act({ op: 'move', id: t.id, for: l.key }) }}>Move to {l.icon} {l.name}</button>
           ))}
@@ -166,6 +181,12 @@ const CSS = `
 .tb-menu button{background:none;border:0;text-align:left;padding:10px 12px;cursor:pointer;font:inherit;font-size:14px}
 .tb-menu button:hover{background:rgba(33,28,22,.05)}
 .tb-menu .del{color:#A33;border-top:1px solid var(--line)}
+.tb-edit{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.tb-edit>div{display:flex;gap:8px}
+.tb-edit label{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink-soft)}
+.tb-edit input,.tb-edit select{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--card);color:var(--ink);box-sizing:border-box}
+.tb-edit button{min-height:44px;padding:8px 16px;font:inherit;border:1px solid var(--line-2);border-radius:9px;background:none;color:var(--ink-soft);cursor:pointer}
+.tb-edit .save{background:var(--c);color:var(--on);border-color:var(--c);font-weight:700}
 .tb-donebtn{background:none;border:0;color:var(--ink-soft);font-size:13px;cursor:pointer;padding:8px 2px 2px}
 @media (max-width:760px){
   .tb-tabs{display:flex}

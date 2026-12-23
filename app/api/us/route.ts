@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover, editMemory, removeUs, couple, addWish, setWishDone, addBucket } from '@/lib/couple'
 import { dateIdeas } from '@/lib/date-ideas'
-import { setPickup, setBody, setWakeBack } from '@/lib/pickup'
+import { setPickup, setBody, setWakeBack, setStandby } from '@/lib/pickup'
 import { getRecords } from '@/lib/records'
 import { notifyPartner } from '@/lib/us-notify'
 
@@ -44,6 +44,7 @@ export async function POST(req: Request) {
     case 'ideas': return Response.json(await dateIdeas(b.start)) // the one paid call: Haiku, on tap only
     case 'pickup': return Response.json(await setPickup(b.id, b.time, me)) // pick-up for a flight out of Doha; messages the other person
     case 'wake': return Response.json(await setWakeBack(b.id, b.time, me)) // wake-up call at a layover for the flight home
+    case 'standby': return Response.json(await setStandby(b.person, b.date, b.start, b.end)) // standby times the roster did not show
     case 'body': return Response.json(await setBody(b.id, b.body))
     case 'remove': return Response.json(await removeUs(b.id))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })

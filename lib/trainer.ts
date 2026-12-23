@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -94,11 +94,13 @@ async function goOut(role: Role, t: Trainer | null, b: any): Promise<Result> {
   if (end - start > 16 * H) return { ok: false, message: 'Going out can be up to 16 hours.' }
   if (end < now) return { ok: false, message: 'That time has already passed.' }
   if (start > now + 14 * 24 * H) return { ok: false, message: 'Choose a day in the next two weeks.' }
+  const old = b.was ? Object.values(log).flatMap(d => d.outs ?? []).find(x => x.start === Number(b.was)) : undefined
   if (b.was) drop(Number(b.was)) // changing one: the old time goes
   const key = localDate(start, 'Asia/Qatar'), what = String(b.what ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+  const drinks = typeof b.drinks === 'boolean' ? b.drinks : old?.drinks
   const mine = (log[key]?.outs ?? []).filter(x => x.end <= start || x.start >= end) // a new one replaces what it overlaps
   if (mine.length >= 6) return { ok: false, message: 'That is 6 plans for one day already.' }
-  log[key] = { ...(log[key] ?? {}), outs: [...mine, { start, end, what }] }
+  log[key] = { ...(log[key] ?? {}), outs: [...mine, { start, end, what, ...(drinks !== undefined && drinks !== drinkWords(what) ? { drinks } : {}) }] }
   return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
 }
 
@@ -269,13 +271,13 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     case 'rate': { // how a sleep was, and why
       const at = Number(b.at), now = Date.now()
       if (!Number.isFinite(at) || at > now || now - at > 2 * 86_400_000) return { ok: false, message: 'Please reload the page.' }
-      const nap = !!b.nap
-      if (!['good', 'ok', 'bad', ...(nap ? ['none'] : [])].includes(b.how)) return { ok: false, message: 'Please choose one.' }
-      const log: Log = { ...t.log }, near = (x: { at: number; nap?: boolean }) => !!x.nap === nap && Math.abs(x.at - at) < 3 * 3_600_000
+      const nap = !!b.nap, rest = !nap && !!b.rest
+      if (!['good', 'ok', 'bad', ...(nap || rest ? ['none'] : [])].includes(b.how)) return { ok: false, message: 'Please choose one.' }
+      const log: Log = { ...t.log }, near = (x: { at: number; nap?: boolean; rest?: boolean }) => !!x.nap === nap && !!x.rest === rest && Math.abs(x.at - at) < 3 * 3_600_000
       let on = now
       for (const [k, d] of Object.entries(log)) if (d.rate?.some(near)) { on = d.rate.find(near)!.on; log[k] = { ...d, rate: d.rate.filter(x => !near(x)) } }
       const key = localDate(at, 'Asia/Qatar'), why = b.how !== 'good' && b.how !== 'none' && ['late', 'early', 'broken', 'short'].includes(b.why) ? b.why : undefined
-      log[key] = { ...(log[key] ?? {}), rate: [...(log[key]?.rate ?? []), { at, on, how: b.how, ...(why ? { why } : {}), night: !nap && !!b.night, ...(nap ? { nap } : {}) }] }
+      log[key] = { ...(log[key] ?? {}), rate: [...(log[key]?.rate ?? []), { at, on, how: b.how, ...(why ? { why } : {}), night: !nap && !rest && !!b.night, ...(nap ? { nap } : {}), ...(rest ? { rest } : {}) }] }
       return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
     }
     case 'undo': // "Change it back": forget what Ginger learned about sleep or gym times

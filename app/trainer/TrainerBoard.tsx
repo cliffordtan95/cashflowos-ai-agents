@@ -9,6 +9,7 @@ import Figure from './Figure'
 import { move } from './moves'
 import type { Coach, OutNote } from '@/lib/trainer-coach'
 import type { Cup, FlightCups, DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
+import { drinkWords } from '@/lib/trainer-plan'
 
 import type { Report } from '@/lib/trainer-report'
 
@@ -18,6 +19,7 @@ export type Board = {
   zones: Record<string, string[]> // the time zone they are in, for each hour on a day with a flight
   outs: (Out & { tz: string; clash: string | null })[]; notes: OutNote[]; coach: Coach
   ask: { at: number; night: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
+  askRest: { at: number; flight: string; win: [number, number] | null; how: Rate['how'] | null; why: Rate['why'] | null } | null
   askNap: { at: number; end: number; tz: string; real: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
   now: number
   ahead: DayPlan['sleeps']; eats: Eat[]
@@ -193,13 +195,14 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [what, setWhat] = useState('')
+  const [said, setSaid] = useState<boolean | null>(null), drinks = said ?? drinkWords(what) // ticks itself from the words
   // The outing being changed. It can be a day further ahead than this page shows.
   const [was, setWas] = useState<{ start: number; day: string; tz: string } | null>(null)
   const far = was && !days.some(x => x.date === was.day) ? was.day : null
   const zones = board.zones[on]
   const tz = zones ? zones[zones.length > 1 ? Number(from.slice(0, 2)) || 0 : 0] : was?.tz ?? d.tz
-  const edit = (o: Board['outs'][number]) => { const on = dateIn(o.start, o.tz); setWas({ start: o.start, day: on, tz: o.tz }); setOn(on); setFrom(at(o.start, o.tz)); setTo(at(o.end, o.tz)); setWhat(o.what); setOpen(true) }
-  const start = () => { setWas(null); const n = quarter(Date.now()); setOn(d.date); setFrom(at(n, d.tz)); setTo(at(n + 3 * HOUR, d.tz)); setWhat(''); setOpen(true) }
+  const edit = (o: Board['outs'][number]) => { const on = dateIn(o.start, o.tz); setWas({ start: o.start, day: on, tz: o.tz }); setOn(on); setFrom(at(o.start, o.tz)); setTo(at(o.end, o.tz)); setWhat(o.what); setSaid(o.drinks ?? null); setOpen(true) }
+  const start = () => { setWas(null); const n = quarter(Date.now()); setOn(d.date); setFrom(at(n, d.tz)); setTo(at(n + 3 * HOUR, d.tz)); setWhat(''); setSaid(null); setOpen(true) }
   const cal = d.outs.filter(x => x.cal && x.end > board.now)
   return (
     <section className="tr-card tr-out">
@@ -211,11 +214,12 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
       {cal.length > 0 && <p className="tr-note">From your calendar today: {cal.map(o => `${o.what} ${at(o.start, d.tz)}–${at(o.end, d.tz)}`).join(', ')}.</p>}
       {board.notes.length > 0 && <ul className="tr-moves">{board.notes.map(n => <li key={n.date}><b>{n.date === d.date ? 'Today' : day(n.date)}</b>{n.lines.map(l => <span key={l}>{l}</span>)}</li>)}</ul>}
       {open ? (
-        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'out', day: on, from, to, tz, what, ...(was ? { was: was.start } : {}) })).ok) setOpen(false) }}>
+        <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'out', day: on, from, to, tz, what, drinks, ...(was ? { was: was.start } : {}) })).ok) setOpen(false) }}>
           <label className="full">Day<select value={on} onChange={e => setOn(e.target.value)}>{far && <option value={far}>{day(far)}</option>}{days.map((x, i) => <option key={x.date} value={x.date}>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day(x.date)}</option>)}</select></label>
           <label>I leave at<input type="time" value={from} onChange={e => setFrom(e.target.value)} required /></label>
           <label>I&apos;m back at<input type="time" value={to} onChange={e => setTo(e.target.value)} required /></label>
           <label className="full">What for? (optional)<input value={what} maxLength={40} placeholder="Dinner, city tour…" onChange={e => setWhat(e.target.value)} /></label>
+          <label className="full tr-drinks"><input type="checkbox" checked={drinks} onChange={e => setSaid(e.target.checked)} /> I’ll be drinking alcohol (no gym for 12 hours after)</label>
           {tz !== 'Asia/Qatar' && <p className="tr-note full">Use {tz.split('/').pop()!.replace(/_/g, ' ')} time.</p>}
           <button className="btn" disabled={busy || !from || !to}>{busy ? 'Planning…' : was ? 'Save' : 'Plan around it'}</button>
         </form>
@@ -227,12 +231,35 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
   )
 }
 
+// ⏰ A web page cannot ring an iPhone by itself, so this hands the time to a shortcut that sets a real
+// alarm in the Clock app. The time is the phone's own clock, so it rings at the right moment.
+const alarmLink = (ms: number) => `shortcuts://run-shortcut?name=${encodeURIComponent('Ginger alarm')}&input=text&text=${encodeURIComponent(new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }))}`
+function Alarm({ list }: { list: DayPlan['sleeps'] }) {
+  const ends = [...new Set(list.map(b => b.end))].sort((a, b) => a - b).slice(0, 2), tz = list[0]?.tz
+  if (!ends.length) return null
+  return (
+    <div className="tr-alarm">
+      <p>{ends.map(e => <button type="button" className="tr-link" key={e} onClick={() => { location.href = alarmLink(e) }}>⏰ Set alarm {at(e, tz)}</button>)}</p>
+      <details>
+        <summary>First time? Set it up once</summary>
+        <ol>
+          <li>On your iPhone, open the <b>Shortcuts</b> app and tap <b>+</b>.</li>
+          <li>Add the action <b>Get Dates from Input</b>. Its input is <b>Shortcut Input</b>.</li>
+          <li>Add the action <b>Create Alarm</b>. For its time, choose <b>Dates</b>.</li>
+          <li>Name the shortcut exactly <b>Ginger alarm</b> and tap <b>Done</b>.</li>
+        </ol>
+        <p>Then “Set alarm” puts it in your Clock app. Check it there the first time. If your plan changes, set it again and delete the old one.</p>
+      </details>
+    </div>
+  )
+}
+
 // ----------------------------------------------- feedback, both ways
 const LENGTH: [string, string][] = [['short', 'Too short'], ['ok', 'Good'], ['long', 'Too long']]
 const TIME: [string, string][] = [['early', 'Too early'], ['ok', 'Good'], ['late', 'Too late']]
 const WHY: [string, string][] = [['late', 'Couldn’t fall asleep'], ['early', 'Woke too early'], ['broken', 'Kept waking up'], ['short', 'Not long enough']]
 function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
-  const a = board.ask, n = board.askNap, c = board.coach
+  const a = board.ask, n = board.askNap, o = board.askRest, c = board.coach
   // The workout to ask about: today's when it is done, else the last one from the two days before.
   const w = board.done && board.session.id !== 'R' ? { ...board.session, date: board.day.date } : board.past[0]
   const say = (b: Record<string, unknown>) => send({ op: 'felt', date: w.date, ...b })
@@ -240,11 +267,12 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
     <div className="tr-feel" role="group" aria-label={label}>{opts.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={value === v} onClick={() => say({ [k]: value === v ? null : v })}>{t}</button>)}</div>
   )
   const rate = (how: string, why?: string | null) => a && send({ op: 'rate', at: a.at, night: a.night, how, why })
+  const rateRest = (how: string, why?: string | null) => o && send({ op: 'rate', rest: true, at: o.at, how, why })
   const rateNap = (how: string, why?: string | null) => n && send({ op: 'rate', nap: true, at: n.at, how, why })
   return (
     <section className="tr-card tr-coach">
       <h2>Your feedback</h2>
-      {(a || !n) && <h3>Sleep</h3>}
+      {(a || !(n || o)) && <h3>Sleep</h3>}
       {a ? <>
         <p className="tr-note">How was your last sleep?</p>
         <div className="tr-feel" role="group" aria-label="How you slept">{SLEPT.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.how === v} onClick={() => rate(v, v === 'good' ? null : a.why)}>{t}</button>)}</div>
@@ -252,7 +280,16 @@ function CoachCard({ board, crew, busy, send }: { board: Board; crew: boolean; b
           <p className="tr-note">What was wrong?</p>
           <div className="tr-feel tr-why" role="group" aria-label="What was wrong">{WHY.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={a.why === v} onClick={() => rate(a.how!, a.why === v ? null : v)}>{t}</button>)}</div>
         </>}
-      </> : !n && <p className="tr-note">After your next long sleep, say here how it was.</p>}
+      </> : !n && !o && <p className="tr-note">After your next long sleep, say here how it was.</p>}
+      {o && <>
+        <h3>Rest on board</h3>
+        <p className="tr-note">How was your crew rest on {o.flight}{o.win && `, ${stretch(DOHA, ...o.win)} Doha time`}?</p>
+        <div className="tr-feel tr-aboard" role="group" aria-label="How your crew rest was">{[...SLEPT, ['none', 'No rest']].map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={o.how === v} onClick={() => rateRest(v, v === 'good' || v === 'none' ? null : o.why)}>{t}</button>)}</div>
+        {(o.how === 'ok' || o.how === 'bad') && <>
+          <p className="tr-note">What was wrong?</p>
+          <div className="tr-feel tr-why" role="group" aria-label="What was wrong with your crew rest">{WHY.map(([v, t]) => <button type="button" key={v} disabled={busy} aria-pressed={o.why === v} onClick={() => rateRest(o.how!, o.why === v ? null : v)}>{t}</button>)}</div>
+        </>}
+      </>}
       {n && <>
         <h3>Nap before duty</h3>
         <p className="tr-note">How was your nap{n.real ? '' : ' planned for'} {stretch(n.tz, n.at, n.end)}{inDoha(n.tz, n.at, n.end) && ` (${inDoha(n.tz, n.at, n.end)})`}?</p>
@@ -359,6 +396,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
         {d.blocks.some(b => b.kind === 'out') && <span><i className="out" />Out</span>}
       </p>
       {d.together && d.gym && !board.done && <p className="tr-note"><b>{board.partner} is free at {at(d.gym, d.tz)} too.</b> It’s the best time to train together, from both rosters.</p>}
+      {d.sbOpen && !board.done && <p className="tr-note"><b>No gym today: you’re on standby.</b> Add your standby times in <Link className="tr-link" href="/trips#standby">Trips</Link> and Ginger plans the gym around them.</p>}
       {(coffee || later) && (
         <p className="tr-note">
           {coffee}{coffee && later && ' · '}
@@ -373,6 +411,7 @@ function Today({ board, busy, send }: { board: Board; busy: boolean; send: (b: R
           : <><button className="btn" disabled={busy} onClick={() => send({ op: 'sleep', act: 'start' })}>😴 Going to sleep</button>
               <button className="tr-link" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : '＋ Add a sleep you took'}</button></>}
       </div>
+      <Alarm list={[...d.sleeps, ...board.ahead].filter(b => b.tz === d.tz && b.end > now + 5 * 60_000 && b.end < now + 23.5 * HOUR && !(b.real && !board.asleep))} />
       {adding && !board.asleep && (
         <form className="tr-eat tr-rest-at" onSubmit={async e => { e.preventDefault(); if ((await send({ op: 'sleep', act: 'add', from, to, tz: d.tz })).ok) { setAdding(false); setFrom(''); setTo('') } }}>
           <label>Slept from<input type="time" value={from} onChange={e => setFrom(e.target.value)} required /></label>
