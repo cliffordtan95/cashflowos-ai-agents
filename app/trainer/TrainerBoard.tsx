@@ -259,21 +259,21 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
         <summary>Set up alarms on this iPhone</summary>
         <h3>1. The alarm shortcut</h3>
         <ol>
-          <li>Open the <b>Shortcuts</b> app and tap <b>+</b>.</li>
+          <li>Open the <b>Shortcuts</b> app, tap <b>Library</b>, then <b>+</b>.</li>
           <li>Add <b>Get Dates from Input</b>. Set its input to <b>Shortcut Input</b>.</li>
-          <li>Add <b>If</b>. Set it to: If <b>Dates</b> <b>has any value</b>.</li>
-          <li>Add <b>Create Alarm</b> and drag it between If and Otherwise. Set its time to <b>Dates</b>.</li>
-          <li>Name it exactly <b>Ginger alarm</b> and tap <b>Done</b>. “Set alarm” above now works.</li>
+          <li>Add <b>Repeat with Each</b>. Set its items to <b>Dates</b>.</li>
+          <li>Add <b>Add Alarm</b> and set its time to <b>Dates</b>. Then drag <b>End Repeat</b> down below it.</li>
+          <li>Name it exactly <b>Ginger alarm</b> and tap <b>Done</b>. “Set alarm” above now works. If your iPhone asks, choose <b>Always Allow</b>.</li>
         </ol>
         <h3>2. Make it automatic</h3>
         <p>{link ? <button type="button" className="tr-link" onClick={copy}>Copy my alarm link</button> : <button type="button" className="tr-link" onClick={make}>Make my alarm link</button>} {note && <span role="status">{note}</span>}</p>
         <ol>
           <li>In Shortcuts, tap <b>Automation</b>, then <b>+</b>, then <b>Charger</b>.</li>
-          <li>Choose <b>Is Connected</b> and <b>Run Immediately</b>, then <b>Next</b> and <b>New Blank Automation</b>.</li>
+          <li>Choose <b>Is Connected</b> and <b>Run Immediately</b>, then <b>Next</b> and <b>Create New Shortcut</b> (or <b>New Blank Automation</b>).</li>
           <li>Add <b>Get Contents of URL</b> and paste your alarm link.</li>
           <li>Add <b>Run Shortcut</b>, choose <b>Ginger alarm</b>, and set its input to <b>Contents of URL</b>.</li>
         </ol>
-        <p>Each time you plug in to charge, your iPhone gets the next wake-up for work within 23 hours. It needs your real pick-up or wake-up call in Trips. If a time changes, the new alarm is added and you delete the old one. Always check the Clock app before you sleep.</p>
+        <p>Each time you plug in to charge, your iPhone gets the next wake-up for work within 23 hours. It needs your real pick-up in Trips, or at a layover the wake-up call. If a time changes, plug in again for the new alarm and delete the old one. Always check the Clock app before you sleep.</p>
       </details>
     </div>
   )
