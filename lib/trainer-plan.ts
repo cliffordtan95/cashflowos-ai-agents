@@ -12,7 +12,7 @@
 //    just moves along. Weights follow the logged sets (nextOf).
 // 3) FOOD: targets from the setup form. Hidden in "careful" mode.
 import type { Rec } from '@/lib/records'
-import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes } from '@/lib/duty'
+import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, USUAL_NIGHT } from '@/lib/duty'
 import { liveOf } from '@/lib/live-times'
 import { fitted, isWalk, minsOf, restSec, LIMIT, LONG_LIMIT } from '@/lib/workout-time'
 
@@ -33,7 +33,7 @@ export type Profile = {
   home: Place
   away: Place
   careful: boolean // ticked the health box: gentle training, no food numbers
-  // Their own rhythm on a free day, as hours (25 = 01:00). Not set = 23:00 to 07:00, gym mid-morning.
+  // Their own rhythm on a free day, as hours (25 = 01:00). Not set = 02:00 to 10:00, gym mid-morning.
   bed?: number
   up?: number
   gymAt?: 'morning' | 'midday' | 'evening'
@@ -366,7 +366,7 @@ const validTz = (tz: unknown): tz is string => { try { new Intl.DateTimeFormat('
 
 // ---------------------------------------------------------------- schedule
 type Seg = { restHow?: Rate['how']; start: number; end: number; tz: string; city: string; home: boolean; wake: number | null; leave: number | null; pickup: boolean; arrived: number | null; longFlight: boolean; about: boolean; to: string | null; flightH?: number; land?: Land | null; doha?: boolean; napAdj?: number
-  trip?: string; nextTrip?: string; fromTrip?: string; nextH?: number; restNext?: RestSet; restPrev?: RestSet }
+  trip?: string; nextTrip?: string; fromTrip?: string; nextH?: number; restNext?: RestSet; restPrev?: RestSet; overnight?: boolean } // overnight: home from a turnaround that took the whole night
 // hard: this sleep has to end then (a wake-up call, a pick-up or an early standby).
 export type Block = { kind: 'sleep' | 'early' | 'duty' | 'gym' | 'out'; start: number; end: number; real?: boolean; hard?: boolean }
 export type DayPlan = {
@@ -408,7 +408,7 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
   const trips = rows.filter(r => r.category === 'trip' && r.meta?.person === person && (isDohaDateTime(r.meta?.leave_doh) || isDohaDateTime(r.meta?.return_doh)))
     .sort((a, b) => String(a.meta.leave_doh ?? a.meta.return_doh).localeCompare(String(b.meta.leave_doh ?? b.meta.return_doh)))
   const out: Seg[] = []
-  let home: { at: number; arrived: number | null; long: boolean; about: boolean; trip?: string; h?: number } = { at: from, arrived: null, long: false, about: false }
+  let home: { at: number; arrived: number | null; long: boolean; about: boolean; trip?: string; h?: number; night?: boolean } = { at: from, arrived: null, long: false, about: false }
   for (const t of trips) {
     const m = t.meta, live = liveOf(m), dur = flightMs(m.lat, m.lon), city = String(m.city ?? m.iata ?? 'Layover')
     const leave = leaveHomeOf(m, t.status), dep = isDohaDateTime(m.leave_doh) ? live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh) : null
@@ -416,7 +416,7 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
     const guess = t.status === 'turnaround' && dep !== null ? dep + 2 * dur + 75 * MIN : null
     const land = isDohaDateTime(m.return_doh) ? live.back?.on ?? live.back?.eon ?? dohaMs(m.return_doh) : guess
     if (leave !== null && leave > home.at)
-      out.push({ start: home.at, end: leave, tz: DOHA, city: 'Doha', home: true, wake: leave - wakeLeadMs(m), leave, pickup: pickupOf(m) !== null, arrived: home.arrived, longFlight: home.long, about: home.about, to: city, fromTrip: home.trip, flightH: home.h, nextTrip: tripKey(m), nextH: dur / HOUR })
+      out.push({ start: home.at, end: leave, tz: DOHA, city: 'Doha', home: true, wake: leave - wakeLeadMs(m), leave, pickup: pickupOf(m) !== null, arrived: home.arrived, longFlight: home.long, about: home.about, to: city, fromTrip: home.trip, flightH: home.h, overnight: home.night, nextTrip: tripKey(m), nextH: dur / HOUR })
     if (t.status !== 'turnaround') {
       const known = live.out?.on ?? live.out?.eon
       const a = dep === null ? from : known ?? dep + dur
@@ -427,9 +427,11 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
       if (out2 - start >= 5 * HOUR)
         out.push({ start, end: out2, tz, city, home: false, wake: bd === null ? null : bd.wake, leave: bd === null ? null : out2, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha', flightH: dur / HOUR, trip: tripKey(m), nextH: dur / HOUR })
     }
-    home = { at: land === null ? to : land + HOME_AFTER_LANDING_MS, arrived: land, long: dur >= 5 * HOUR && t.status !== 'turnaround', about: land !== null && land === guess, trip: tripKey(m), h: dur / HOUR }
+    const t0 = dep === null ? 12 : localHour(dep, DOHA), t1 = land === null ? 0 : localHour(land, DOHA)
+    const night = t.status === 'turnaround' && (t0 >= 19 || t0 < 3) && t1 >= 5 && t1 < 17
+    home = { at: land === null ? to : land + HOME_AFTER_LANDING_MS, arrived: land, night, long: night || (dur >= 5 * HOUR && t.status !== 'turnaround'), about: land !== null && land === guess, trip: tripKey(m), h: dur / HOUR }
   }
-  if (home.at < to) out.push({ start: home.at, end: to, tz: DOHA, city: 'Doha', home: true, wake: null, leave: null, pickup: false, arrived: home.arrived, longFlight: home.long, about: home.about, to: null, fromTrip: home.trip, flightH: home.h })
+  if (home.at < to) out.push({ start: home.at, end: to, tz: DOHA, city: 'Doha', home: true, wake: null, leave: null, pickup: false, arrived: home.arrived, longFlight: home.long, about: home.about, to: null, fromTrip: home.trip, flightH: home.h, overnight: home.night })
   return out.filter(s => s.end > from && s.start < to)
 }
 
@@ -439,13 +441,13 @@ export function placeAt(rows: Rec[], person: string, now: number, days: number):
   return ms => segs.find(s => s.end > ms) ?? segs[segs.length - 1] ?? { tz: DOHA, home: true }
 }
 
-// Short layovers: the night starts at Doha 23:00, kept between 20:00 and 02:00 local.
+// Short layovers: the night starts at their usual bedtime in Doha, kept between 20:00 and 02:00 local.
 function dohaNight(d: string, tz: string) {
   const lag = Math.round(((localHour(atLocal(d, 12, tz), tz) - localHour(atLocal(d, 12, tz), DOHA)) + 36) % 24) - 12
-  return atLocal(d, Math.min(26, Math.max(20, 23 + lag)), tz)
+  return atLocal(d, Math.min(26, Math.max(20, NIGHT.bed + lag)), tz)
 }
 type Night = { bed: number; up: number; nap?: number } // nap: hours more or less before a flight
-const NIGHT: Night = { bed: 23, up: 7 }
+const NIGHT: Night = USUAL_NIGHT
 function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Block[] {
   const out: Block[] = []
   const limit = s.wake ?? s.end
@@ -467,14 +469,14 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     if (h >= 21 || h < 2) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 8 * HOUR, 2)
     else if (h < 6) add('sleep', s.start + 45 * MIN, s.start + 45 * MIN + 5 * HOUR, 2)
     else if (h >= 14 && s.longFlight) {
-      if (feel === 'drained') { const a = from(s.start + 30 * MIN); add('sleep', a, Math.min(a + 1.5 * HOUR, atLocal(day, 19, s.tz)), 1) }
+      if (feel === 'drained' || (s.overnight && feel !== 'fresh')) { const a = from(s.start + 30 * MIN); add('sleep', a, Math.min(a + 1.5 * HOUR, atLocal(day, 19, s.tz)), 1) }
       if (feel !== 'fresh' && !s.doha) {
-        const a = Math.max(atLocal(day, 21, s.tz), s.start + 2 * HOUR)
+        const a = Math.max(atLocal(day, s.home ? Math.max(21, own.bed - 2) : 21, s.tz), s.start + 2 * HOUR)
         add('sleep', a, a + 8 * HOUR, 3)
       }
     } else if (s.longFlight && feel !== 'fresh') {
       // Second rest ended 2h before landing, so less nap needed; first rest was long ago, a bit more.
-      const plan = Math.max(1, ((s.flightH ?? 0) >= 9 ? 3 : 1.5) + (s.napAdj ?? 0) + (s.restHow === 'none' ? 1 : s.restHow === 'bad' ? 0.5 : 0) + (s.restPrev === 'B' ? -1 : s.restPrev === 'A' ? 0.5 : 0))
+      const plan = Math.max(1, (s.overnight ? 4 : (s.flightH ?? 0) >= 9 ? 3 : 1.5) + (s.napAdj ?? 0) + (s.restHow === 'none' ? 1 : s.restHow === 'bad' ? 0.5 : 0) + (s.restPrev === 'B' ? -1 : s.restPrev === 'A' ? 0.5 : 0))
       const a = from(s.start + 30 * MIN), cap = Math.min(atLocal(day, feel === 'drained' ? 17 : 16.5, s.tz), s.doha ? dohaNight(day, s.tz) - 4 * HOUR : Infinity)
       add('sleep', a, Math.min(a + (feel === 'drained' ? Math.min(4, plan + 1) : plan) * HOUR, cap), 1)
     }
@@ -486,25 +488,23 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     // Ahead of 12h or more of flying, half an hour more.
     const h = localHour(s.wake, s.tz), long = (s.nextH ?? 0) >= 12 ? 0.5 : 0
     const more = (s.nextH ?? 0) >= 9 ? (s.restNext === 'B' ? 1 : s.restNext === 'A' ? -1 : 0) : 0, mine = own.nap ?? 0
-    if (h < 8 && h >= 1) add('sleep', s.wake - 7.5 * HOUR, s.wake, 3)
+    if (h < Math.max(8, own.up) && h >= 1) add('sleep', s.wake - 7.5 * HOUR, s.wake, 3)
     else if (h >= 18 || h < 1) add('early', s.wake - Math.max(1.5, 3.5 + long + more + mine) * HOUR, s.wake, 1.5)
-    else if (h >= 14) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
+    // An afternoon pick-up: a nap only for a long flight, or when they have been up for hours.
+    else if (h >= 14 && ((s.nextH ?? 0) >= 9 || h - 2 - own.up >= 5)) add('early', s.wake - Math.max(1.5, 2 + long + more + mine) * HOUR, s.wake, 1)
   }
-  // Ordinary nights, 23:00–07:00 or their own usual times; earlier before an early standby.
+  // Ordinary nights, 02:00–10:00 or their own usual times; earlier before an early standby.
   for (let d = addDays(localDate(s.start, s.tz), -1); atLocal(d, Math.min(23, own.bed), s.tz) < s.end; d = addDays(d, 1)) {
     const sb = s.home ? standby.get(addDays(d, 1)) : undefined
-    if (s.doha) { // short layover: 8h starting at Doha 23:00, kept between 20:00 and 02:00 local
+    if (s.doha) { // short layover: 8h starting at their Doha bedtime, kept between 20:00 and 02:00 local
       const a = dohaNight(d, s.tz)
       add('sleep', a, a + 8 * HOUR, 3)
       continue
     }
     const usual = atLocal(addDays(d, 1), own.up, s.tz), up = Math.min(usual, sb ?? Infinity)
+    // They already sleep through this night (home late, an early night after a flight, an early pick-up).
+    if (out.some(x => x.end - x.start >= 4 * HOUR && x.end > atLocal(d, own.bed, s.tz) && x.start < up)) continue
     add('sleep', Math.min(atLocal(d, own.bed, s.tz), up - Math.min(7.5, own.up + 24 - own.bed) * HOUR), up, 3, up < usual)
-  }
-  // A short nap before an afternoon or evening standby, unless they only woke up a few hours before.
-  if (s.home) for (const w of standby.values()) {
-    const a = w - 1.5 * HOUR
-    if (a > s.start && w <= limit && localHour(w, s.tz) >= 14 && !out.some(x => x.end > a - 5 * HOUR && x.start < w)) add('early', a, w, 1, true)
   }
   return out.sort((a, b) => a.start - b.start)
 }
@@ -869,7 +869,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     if (!hit.length) return [p]
     const nap = hit.length === 1 && hit[0].end <= now && hit[0].end - hit[0].start < 4 * HOUR && hit[0].start < p.start - 30 * MIN && p.end - p.start >= 4 * HOUR ? hit[0] : null
     if (!nap || nap.end > (p.start + p.end) / 2) return []
-    const day = localDate(p.start, p.seg.tz), usual = localHour(p.start, p.seg.tz) >= 18 ? atLocal(day, Math.min(24, own.bed), p.seg.tz) : p.start
+    const day = localDate(p.start, p.seg.tz), usual = localHour(p.start, p.seg.tz) >= 18 ? atLocal(day, own.bed, p.seg.tz) : p.start
     const start = Math.ceil(Math.max(p.start, nap.end + 1.5 * HOUR, usual) / (15 * MIN)) * 15 * MIN, end = p.hard ? p.end : Math.min(p.end + 3 * HOUR, start + (p.end - p.start))
     return end - start >= 3 * HOUR ? [{ ...p, start, end }] : [{ ...p, start: Math.ceil(nap.end / (15 * MIN)) * 15 * MIN }]
   })
@@ -994,7 +994,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     for (const s of onCall) if (!s.open) duty.push({ kind: 'duty', start: s.from, end: s.to })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: really?.[1] ?? gym + gymLen }] : []), ...busy.filter(x => !x.cal).map(x => ({ kind: 'out' as const, start: x.start, end: x.end }))].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, ...(kind === 'rest' && fresh.some(x => clashes(d0 + 10.5 * HOUR, [x])) ? { fresh: true } : {}), standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, ...(kind === 'rest' && fresh.some(x => clashes(d0 + 12 * HOUR, [x])) ? { fresh: true } : {}), standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
   }
   // The long sleep that just ended, to ask how it was.
   // The nap before an afternoon, evening or night pick-up is asked about on its own.

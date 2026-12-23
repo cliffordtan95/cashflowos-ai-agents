@@ -89,6 +89,8 @@ export const standbyReport = (date: string, start: unknown): number | null =>
 export type StandbyDay = { date: string; code: string; start?: string; end?: string; pickup?: string }
 export type StandbyTimes = { airport: boolean; start: number | null; end: number | null; pickup: number | null; leave: number | null; wake: number | null; keyed: boolean }
 export const isAirportStandby = (code: unknown) => /^(PAS?B|ASBY?|ASB|APS|AIRPORT)/i.test(String(code ?? '').replace(/[^A-Za-z]/g, ''))
+// Their usual night on a free day, as hours (26 = 02:00). "My details" in the Trainer can change it per person.
+export const USUAL_NIGHT = { bed: 26, up: 10 }
 export const HOME_STANDBY_WAKE_MS = 15 * MIN
 export function standbyTimes(sb: StandbyDay, meta: Meta): StandbyTimes {
   const airport = isAirportStandby(sb.code), start = standbyReport(sb.date, sb.start), e = standbyReport(sb.date, sb.end)

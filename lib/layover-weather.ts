@@ -29,7 +29,7 @@ const ROSTER_DAILY_CAP = 10
 const MIN_TOGETHER_HOURS = 1
 // Door-to-door (lib/commute.ts): "together" = both AT HOME, not just on the ground.
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
-import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, type StandbyDay } from '@/lib/duty'
+import { reportOf, pickupOf, wakeOf, leaveHomeOf, isAirportStandby, standbyList, standbyTimes, USUAL_NIGHT, type StandbyDay } from '@/lib/duty'
 export { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS }
 const ROLE_WORDS = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/i
 const ROLE_WORDS_ALL = /\b(wife|husband|partner|spouse|girlfriend|boyfriend)\b/gi
@@ -394,7 +394,7 @@ export function windowLine(w: Window, plan?: Plan): string {
 //  · windows are already door-to-door: home 1h30 after landing, leave home 3h
 //    before departure; up 1h before leaving home.
 //  · sign-on = the roster's report time, else ~2h15 before departure.
-//  · nights 23:00–07:00; a morning flight → early night (~7h);
+//  · nights 02:00–10:00 (USUAL_NIGHT); a morning flight → early night (~7h);
 //    a night flight (20:00–07:00) → 4h nap before it;
 //    a night/early-morning landing → 5h recovery sleep.
 //  · a "full day" = at least 10 waking hours together at home between 08:00 and 22:00.
@@ -437,11 +437,11 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
   }
   const morningFlight = depMs !== null ? hourDoha(depMs) >= 6 && hourDoha(depMs) < 13 : false
   const nightFlight = depMs !== null ? hourDoha(depMs) >= 20 || hourDoha(depMs) < 6 : false
-  for (let d = addDays(dohaDate(w.start), -1); dohaMs(`${d}T23:00`) < w.end; d = addDays(d, 1)) {
-    let s = dohaMs(`${d}T23:00`)
-    let e = dohaMs(`${addDays(d, 1)}T07:00`)
+  for (let d = addDays(dohaDate(w.start), -1); dohaMs(`${d}T00:00`) + USUAL_NIGHT.bed * HOUR < w.end; d = addDays(d, 1)) {
+    let s = dohaMs(`${d}T00:00`) + USUAL_NIGHT.bed * HOUR
+    let e = dohaMs(`${addDays(d, 1)}T00:00`) + USUAL_NIGHT.up * HOUR
     let label = 'Sleep'
-    // Home in the middle of the night: a full sleep from then, not only until 07:00.
+    // Home in the middle of the night: a full sleep from then, not only until their usual time.
     if (ready > s && ready < e - 2 * HOUR) e = ready + 8.5 * HOUR
     if (morningFlight && e > wake && wake > s - 4 * HOUR) {
       e = wake
@@ -457,8 +457,6 @@ export function planWindow(w: Window, rows: Rec[]): Plan {
     .filter(x => x.t.start === null ? dohaMs(`${x.sb.date}T23:59`) > w.start && dohaMs(`${x.sb.date}T00:00`) < w.end : (x.t.end ?? x.t.start + 12 * HOUR) > w.start && x.t.start < w.end)
     .map(({ sb, who, t }) => {
       const to = t.start === null ? null : (t.end ?? t.start + 12 * HOUR) + (t.airport ? HOUR : 0), from = t.leave ?? t.start
-      const nap = t.wake !== null && hourDoha(t.wake) >= 14 && !sleep.some(b => b.end > t.wake! - 6.5 * HOUR && b.start < t.wake!) ? t.wake : null
-      if (nap !== null) add(nap - 1.5 * HOUR, nap, `Nap before ${who}'s standby`, 1)
       return { date: sb.date, away: t.airport, from, to, text: `${who} ${t.airport ? 'airport' : 'home'} standby${sb.start ? ` ${sb.start}${sb.end ? `–${sb.end}` : ''}` : ''}` }
     })
   sleep.sort((a, b) => a.start - b.start)

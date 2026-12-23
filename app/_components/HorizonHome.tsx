@@ -15,7 +15,7 @@ export type Pin = { lat: number; lon: number; city: string }
 
 // 📞 Is now a good time to call? Rules of thumb from the roster: flying or on duty
 // → no; signing on within 2h → getting ready; landed in the last 2h → resting;
-// 23:00–07:00 where they are → probably asleep; otherwise a good time.
+// 02:00–10:00 (their usual night) where they are → probably asleep; otherwise a good time.
 const localHour = (t: number, tz: string) => Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: tz })) % 24
 function callStatus(o: { w: ReturnType<typeof whereIs>; name: string }, data: CrewGlobeData, now: number): { icon: string; text: string; ok: boolean } {
   if (o.w.mode === 'fly') return { icon: '✈️', text: 'flying, on duty', ok: false }
@@ -24,7 +24,7 @@ function callStatus(o: { w: ReturnType<typeof whereIs>; name: string }, data: Cr
   if (mine.some(d => d.signOn > now && d.signOn - now < 2 * HOUR)) return { icon: '🧳', text: 'getting ready for duty', ok: false }
   if (mine.some(d => d.end <= now && now - d.end < 2 * HOUR)) return { icon: '😮‍💨', text: 'just landed, resting', ok: false }
   const h = localHour(now, o.w.mode === 'away' ? o.w.stay.tz : 'Asia/Qatar')
-  if (h >= 23 || h < 7) return { icon: '😴', text: 'probably asleep', ok: false }
+  if (h >= 2 && h < 10) return { icon: '😴', text: 'probably asleep', ok: false }
   return { icon: '📞', text: 'good time to call', ok: true }
 }
 

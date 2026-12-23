@@ -11,6 +11,7 @@ import type { AlarmInfo } from '@/lib/alarm'
 import type { Coach, OutNote } from '@/lib/trainer-coach'
 import type { Cup, FlightCups, DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
 import { drinkWords } from '@/lib/trainer-plan'
+import { USUAL_NIGHT } from '@/lib/duty'
 
 import type { Report } from '@/lib/trainer-report'
 
@@ -933,7 +934,7 @@ function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }:
   const [f, setF] = useState<Record<string, string>>({
     sex: profile?.sex ?? '', age: String(profile?.age ?? ''), height: String(profile?.height ?? ''), weight: String(profile?.weight ?? ''),
     goal: profile?.goal ?? 'fit', days: String(profile?.days ?? 3), home: profile?.home ?? 'gym', away: profile?.away ?? 'body',
-    bed: hhmm(profile?.bed ?? 23), up: hhmm(profile?.up ?? 7), gymAt: profile?.gymAt ?? 'any',
+    bed: hhmm(profile?.bed ?? USUAL_NIGHT.bed), up: hhmm(profile?.up ?? USUAL_NIGHT.up), gymAt: profile?.gymAt ?? 'any',
   })
   const [careful, setCareful] = useState(profile?.careful ?? false)
   const [sure, setSure] = useState(false)
