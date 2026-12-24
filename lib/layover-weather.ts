@@ -297,7 +297,8 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ ok: bool
     const place = await geocode(t.city, t.country_code), was = wasOf(t0) ?? {}
     for (const x of across) if (x.meta === was) gone.add(x.id as number)
     const depart_back = t.depart_back ?? (was.return_doh === t.return_doh ? was.depart_back : null), land_out = t.land_out ?? (was.leave_doh === t.leave_doh ? was.land_out : null)
-    const turn = t.arrive_date === t.depart_date
+    // No flight home on this roster: it is not known when they are back, so never a same-day turnaround.
+    const turn = t.arrive_date === t.depart_date && !!t.return_doh
     if (!turn && t.return_doh && !depart_back) ask.push(`${t.flight_back ? `QR${t.flight_back.replace(/^QR/i, '')}` : 'the flight home'} from ${t.city}`)
     // Typed in by hand, for a flight that is still the same.
     const out = o && home ? o : was.leave_doh && was.leave_doh === t.leave_doh ? was : {}, back = o && !home ? o : was.return_doh && was.return_doh === t.return_doh ? was : {}
