@@ -52,7 +52,8 @@ export const m = (r: Rec, k: string) => {
 export const rm = (n: number) => 'QAR ' + Number(n || 0).toLocaleString('en-US')
 
 // Today as YYYY-MM-DD (for due-date comparisons + seeds).
-export const todayISO = () => new Date().toISOString().slice(0, 10)
+// Today in Doha (UTC+3, no daylight saving): the server's own clock is still on yesterday until 03:00 here.
+export const todayISO = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
 
 // How many proposals are waiting for a YES right now (status 'proposed', unexpired).
 // Powers the 🙋 sidebar badge. Returns 0 before Supabase is wired (no hang).

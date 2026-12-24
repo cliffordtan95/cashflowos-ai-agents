@@ -16,6 +16,7 @@ import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs, standbyList, standbyTimes, isAirportStandby } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
 import DutyEdit from './DutyEdit'
+import RosterGlance, { type GlanceDay } from './RosterGlance'
 import RosterUpload from './RosterUpload'
 import { backDuty, missingTimes } from '@/lib/trainer-plan'
 import RosterCheck from '@/app/_components/RosterCheck'
@@ -162,8 +163,25 @@ export default async function Trips() {
     const s = dayStart(d), e = s + 24 * HOUR
     return together.windows.reduce((n, w) => n + Math.max(0, Math.min(e, w.end) - Math.max(s, w.start)), 0) / HOUR
   }
-  const cell: CSSProperties = { padding: '6px 4px', textAlign: 'center', fontSize: 11, minWidth: 38, borderBottom: '1px solid var(--line)' }
-  const sticky: CSSProperties = { ...cell, position: 'sticky', left: 0, background: 'var(--card)', textAlign: 'left', minWidth: 96, fontWeight: 600 }
+  // One day in words, for "At a glance".
+  const cities = new Map(all.filter(r => r.category === 'trip' && r.meta?.iata).map(r => [String(r.meta.iata), String(r.meta.city ?? r.meta.iata)]))
+  const cityOf = (iata: string) => cities.get(iata) ?? iata
+  const inWords = (p: { person: string; start: string; end: string }, d: string): string => {
+    if (d < p.start || d > p.end) return 'Roster not added yet'
+    const a = awayOn(p.person, d), key = `${p.person}|${d}`, sb = standby.get(key), at = standbyAt.get(key)
+    if (a.full) return `Away, ${cityOf(a.iata)}`
+    const said = [
+      a.back && `Home at ${a.back}`,
+      sb && `${isAirportStandby(sb) ? 'Airport' : 'Home'} standby${at ? ` ${at}` : ', times not added'}`,
+      a.turn && `${cityOf(a.turn.iata)} and back: leaves ${a.turn.out.replace('~', 'about ')}, home ${a.turn.back}`,
+      a.out && `Leaves for ${cityOf(a.out.iata)} at ${a.out.est ? 'about ' : ''}${a.out.at}`,
+    ].filter(Boolean)
+    return said.length ? said.join('. ') : 'Home all day'
+  }
+  const glance: GlanceDay[] = days.map(d => {
+    const h = togetherOn(d), known = people.length > 1 && people.every(p => d >= p.start && d <= p.end), full = fullDays.has(d)
+    return { date: d, start: dayStart(d), people: people.map(p => inWords(p, d)), full, maybe: h >= 1 && standbyOn(d), together: !known ? null : full || h >= 23.5 ? 'All day' : h >= 1 ? `About ${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'} at home` : 'Not at home together' }
+  })
 
   return (
     <>
@@ -194,107 +212,13 @@ export default async function Trips() {
 
       {people.length > 0 && days.length > 1 && (
         <>
-          <h2 className="ph" style={h2}>At a glance 🗓️</h2>
-          <p style={soft}>
-            Airport code = away all day · 🏠 = home; “back 08:25” = home that day (landing + 1h30), “→ HEL 22:38” = pick-up that day
-            (~ = estimate, 1h before report, until a pick-up is keyed in); a code with two times = same-day turnaround · 🏃 = standby (PASB or PABY
-            at the airport, PSBY or SBY at home) · ❤️ = full day together (10+ waking hours at home, 8am–10pm) · 💙 = some hours together ·
-            💛 / yellow = together, but one of you is on standby (hours shown assume no call-out).
-          </p>
-          <div style={{ overflowX: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 13 }}>
-            <table style={{ borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th style={sticky} />
-                  {days.map(d => (
-                    <th key={d} style={{ ...cell, fontWeight: 600, color: 'var(--ink-soft)' }}>
-                      {fmtD(d).split(' ')[0]}
-                      <br />
-                      {Number(d.slice(8))}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {people.map((p, i) => (
-                  <tr key={p.person}>
-                    <td style={{ ...sticky, color: PERSON_COLOURS[i % 4] }}>{label(p, i)}</td>
-                    {days.map(d => {
-                      if (d < p.start || d > p.end) return <td key={d} style={{ ...cell, color: 'var(--ink-faint)' }}>·</td>
-                      const a = awayOn(p.person, d)
-                      const sb = standby.get(`${p.person}|${d}`)
-                      if (!a.full && !a.turn && !a.out && sb)
-                        return (
-                          <td key={d} style={{ ...cell, background: '#FFF3C4' }} title={`${isAirportStandby(sb) ? 'Airport standby' : 'Standby'} (${sb})${standbyAt.get(`${p.person}|${d}`) ? `, report ${standbyAt.get(`${p.person}|${d}`)}` : ''}${isAirportStandby(sb) ? '' : ': at home, could be called out'}`}>
-                            🏃<div style={{ fontSize: 8.5, color: '#8A6A00', fontWeight: 600, lineHeight: 1.1 }}>{sb}</div>
-                            {standbyAt.get(`${p.person}|${d}`) && <div style={{ fontSize: 8.5, color: '#8A6A00', lineHeight: 1.1 }}>{standbyAt.get(`${p.person}|${d}`)}</div>}
-                          </td>
-                        )
-                      if (a.hours === 0) return <td key={d} style={cell}>🏠</td>
-                      const tiny: CSSProperties = { fontSize: 8.5, lineHeight: 1.15, whiteSpace: 'nowrap' }
-                      if (a.turn)
-                        return (
-                          <td key={d} style={{ ...cell, color: '#fff', background: PERSON_COLOURS[i % 4], opacity: 0.8 }} title={`Turnaround to ${a.turn.iata}: out ${a.turn.out}, home ${a.turn.back}`}>
-                            <b>{a.turn.iata}</b>
-                            <div style={tiny}>{a.turn.out}</div>
-                            <div style={tiny}>↩ {a.turn.back}</div>
-                          </td>
-                        )
-                      if (!a.full)
-                        return (
-                          <td
-                            key={d}
-                            style={cell}
-                            title={[a.back && `Home ${a.back} (landing + 1h30)`, a.out && `${a.out.est ? 'Leaves home about' : 'Pick-up'} ${a.out.at} for ${a.out.iata}`].filter(Boolean).join(' · ')}
-                          >
-                            🏠
-                            {a.back && <div style={{ ...tiny, color: 'var(--ink-soft)' }}>back {a.back}</div>}
-                            {a.out && (
-                              <div style={{ ...tiny, color: PERSON_COLOURS[i % 4], fontWeight: 700 }}>
-                                → {a.out.iata} {a.out.est ? '~' : ''}{a.out.at}
-                              </div>
-                            )}
-                          </td>
-                        )
-                      return (
-                        <td
-                          key={d}
-                          style={{ ...cell, fontWeight: 700, color: '#fff', background: PERSON_COLOURS[i % 4] }}
-                        >
-                          {a.iata}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-                {people.length >= 2 && (
-                  <tr>
-                    <td style={sticky}>Together</td>
-                    {days.map(d => {
-                      const h = togetherOn(d)
-                      // 💛 Together, but someone is on standby that day: could be cut short.
-                      const caution = h >= 1 && standbyOn(d)
-                      return (
-                        <td
-                          key={d}
-                          title={caution ? 'Together, but one of you is on standby and could be called out' : undefined}
-                          style={{ ...cell, fontWeight: 600, background: caution ? '#FFF3C4' : fullDays.has(d) ? 'var(--clay-tint)' : undefined, color: caution && !fullDays.has(d) ? '#8A6A00' : undefined }}
-                        >
-                          {h >= 1 && (
-                            <>
-                              {caution ? '💛' : fullDays.has(d) ? '❤️' : '💙'}
-                              {/* Hours together that day (on standby: if no call-out). A plain full day needs no number. */}
-                              {(caution || !fullDays.has(d)) && <div style={{ fontSize: 10, lineHeight: 1.2 }}>{Math.round(h)}h</div>}
-                            </>
-                          )}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <h2 className="ph" style={h2}>At a glance</h2>
+          <p style={{ ...soft, margin: '-2px 0 10px' }}>Tap a day to see the times. Swipe for later days.</p>
+          <RosterGlance key={today} days={glance} together={together.windows.map(w => ({ start: w.start, end: w.end }))} people={people.map((p, i) => ({
+            label: label(p, i), color: PERSON_COLOURS[i % 4], bars: (away.get(p.person) ?? []).map(a => ({ start: a.start, end: a.end, label: a.iata })),
+            standby: [...standby.keys()].filter(k => k.startsWith(`${p.person}|`)).map(k => ({ date: k.slice(p.person.length + 1), airport: isAirportStandby(standby.get(k)) })),
+            from: p.start > today ? dayStart(p.start) : null, until: p.end < lastDay ? dayStart(addDays(p.end, 1)) : null,
+          }))} />
         </>
       )}
 
