@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 type Who = 'owner' | 'both' | 'partner'
-export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean; monthly: number | null }
+export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean; monthly: number | null; back: string | null }
 
 async function post(body: object) {
   const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -107,17 +107,18 @@ function Column({ list, items, lists, today, active }: {
 function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists: { key: Who; name: string; icon: string }[]; busy: boolean; act: (b: object) => Promise<boolean> }) {
   const [menu, setMenu] = useState(false)
   const [ed, setEd] = useState<{ title: string; due: string; time: string; list: Who; monthly: boolean } | null>(null)
+  const old = !!t.monthly && !t.back // a newer month is already on the list: this one no longer decides
   const overdue = !t.done && t.due && t.due < today
   const dueToday = !t.done && t.due === today
   if (ed) return (
     <li className="tb-row">
-      <form className="tb-edit" onSubmit={async e => { e.preventDefault(); if (await act({ op: 'edit', id: t.id, title: ed.title, due: ed.due || null, time: ed.due && ed.time ? ed.time : null, for: ed.list, monthly: ed.monthly })) setEd(null) }}>
+      <form className="tb-edit" onSubmit={async e => { e.preventDefault(); if (await act({ op: 'edit', id: t.id, title: ed.title, due: ed.due || null, time: ed.due && ed.time ? ed.time : null, for: ed.list, monthly: old ? undefined : ed.monthly })) setEd(null) }}>
         <label>Task<input value={ed.title} maxLength={140} required autoFocus onChange={e => setEd({ ...ed, title: e.target.value })} /></label>
         <div>
           <label>{ed.monthly ? 'Day' : 'Day (optional)'}<input type="date" value={ed.due} required={ed.monthly} onChange={e => setEd({ ...ed, due: e.target.value })} /></label>
           <label>Time (optional)<input type="time" value={ed.time} disabled={!ed.due} onChange={e => setEd({ ...ed, time: e.target.value })} /></label>
         </div>
-        <label className="tb-mon"><input type="checkbox" checked={ed.monthly} onChange={e => setEd({ ...ed, monthly: e.target.checked })} />Every month{ed.monthly && ed.due && ` ${onThe(ed.due === t.due && t.monthly ? t.monthly : Number(ed.due.slice(8)))}`}</label>
+        {!old && <label className="tb-mon"><input type="checkbox" checked={ed.monthly} onChange={e => setEd({ ...ed, monthly: e.target.checked })} />Every month{ed.monthly && ed.due && ` ${onThe(ed.due === t.due && t.monthly ? t.monthly : Number(ed.due.slice(8)))}`}</label>}
         <label>List<select value={ed.list} onChange={e => setEd({ ...ed, list: e.target.value as Who })}>{lists.map(l => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
         <div><button className="save" disabled={busy || !ed.title.trim()}>{busy ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEd(null)}>Cancel</button></div>
       </form>
@@ -133,6 +134,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
         <span className="tb-meta">
           {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}{t.time ? ` ${t.time}` : ''}</span>}
           {t.monthly && !t.done && <span className="tb-by">🔁 Every month</span>}
+          {t.done && t.back && <span className="tb-by">🔁 Next one shows {fmtDue(t.back)}</span>}
           {t.wish && <span className="tb-tag">🛍️ Bring me back</span>}
           {t.by && <span className="tb-by">by {t.by}</span>}
         </span>
@@ -144,7 +146,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
           {lists.filter(l => l.key !== t.list).map(l => (
             <button key={l.key} disabled={busy} onClick={() => { setMenu(false); act({ op: 'move', id: t.id, for: l.key }) }}>Move to {l.icon} {l.name}</button>
           ))}
-          <button className="del" disabled={busy} onClick={() => { setMenu(false); if (confirm(t.monthly && !t.done ? `Delete “${t.title}”? It will stop coming every month. To finish only this month, tick it instead.` : `Delete “${t.title}”?`)) act({ op: 'remove', id: t.id }) }}>🗑️ Delete</button>
+          <button className="del" disabled={busy} onClick={() => { setMenu(false); if (confirm(t.back ? `Delete “${t.title}”? It will stop coming every month.${t.done ? '' : ' To finish only this month, tick it instead.'}` : `Delete “${t.title}”?`)) act({ op: 'remove', id: t.id }) }}>🗑️ Delete</button>
         </div>
       )}
     </li>

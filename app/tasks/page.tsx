@@ -4,7 +4,7 @@
 import { getRecords, todayISO } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { couple } from '@/lib/couple'
-import { canSee, whoOf, isDone, monthlyOf } from '@/lib/tasks'
+import { canSee, whoOf, isDone, monthlyOf, comesBack } from '@/lib/tasks'
 import TaskBoard, { type TaskItem } from './TaskBoard'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +25,7 @@ export default async function Tasks() {
       by: r.meta?.by ? String(r.meta.by) : null,
       wish: !!r.meta?.wish_id,
       monthly: monthlyOf(r),
+      back: comesBack(r, all, todayISO()),
     }))
     .sort((a, b) => String(a.due ?? '9999').localeCompare(String(b.due ?? '9999')) || b.id - a.id)
 

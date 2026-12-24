@@ -35,8 +35,8 @@ export function listFor(word: unknown, role: Role): Who {
 }
 
 // 🔁 Every month: meta.monthly is the day of the month (1-31) and meta.series ties the copies together. Each month
-// is its own task, so an unpaid one stays on the list. The next one is made when this one is ticked, or by the
-// daily job a week ahead when nobody ticked it. Only the newest copy ever makes the next one.
+// is its own task, so an unpaid one stays on the list. The daily job makes the next one a week before it is due,
+// never earlier: ticking adds nothing, so a bill just paid does not seem to be back. Only the newest copy makes the next one.
 export function nextMonth(due: string, day: number): string {
   const y = Number(due.slice(0, 4)), m = Number(due.slice(5, 7)) // m is already "next month" for Date.UTC
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate() // the 31st becomes the 30th or the 28th, never the 1st
@@ -46,24 +46,34 @@ export const monthlyOf = (r: Rec): number | null => (r.meta?.series && r.due_dat
 const inSeries = (r: Rec, all: Rec[]) => all.filter(x => x.category === 'task' && r.meta?.series && x.meta?.series === r.meta.series)
 const newest = (r: Rec, all: Rec[]) => inSeries(r, all).every(x => x.id <= r.id) // by when it was made: a day can be changed
 
-async function addNext(r: Rec, all: Rec[], ticked: boolean): Promise<Rec | null> {
+async function addNext(r: Rec, all: Rec[]): Promise<Rec | null> {
   const day = monthlyOf(r)
   if (!day || !newest(r, all)) return null
-  const { wish_id: _w, from: _f, ...keep } = r.meta
-  const row = { title: r.title, category: 'task', status: 'open', amount: 0, due_date: nextMonth(String(r.due_date).slice(0, 10), day), meta: { ...keep, ...(ticked ? { from: r.id } : {}) } }
+  const { wish_id: _w, ...keep } = r.meta
+  const row = { title: r.title, category: 'task', status: 'open', amount: 0, due_date: nextMonth(String(r.due_date).slice(0, 10), day), meta: keep }
   const { data, error } = await supabase.from('records').insert(row).select('id').single()
   return error ? null : ({ ...row, id: data.id } as unknown as Rec)
+}
+
+const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const AHEAD = 7 // days before it is due that the next one shows
+// The day the next copy shows up, for the newest one of a monthly task (null for the others).
+export function comesBack(r: Rec, all: Rec[], today: string): string | null {
+  const day = monthlyOf(r)
+  if (!day || !newest(r, all)) return null
+  const on = shift(nextMonth(String(r.due_date).slice(0, 10), day), -AHEAD)
+  return on > today ? on : shift(today, 1) // the daily job runs in the early morning
 }
 
 // For the daily job: whatever is due within a week is on the list, ticked or not.
 export async function rollMonthly(today: string): Promise<number> {
   if (!supabaseConfigured) return 0
-  const all = await getRecords(), soon = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)
+  const all = await getRecords(), soon = shift(today, AHEAD)
   let made = 0
   for (const first of all.filter(r => r.category === 'task' && monthlyOf(r) && newest(r, all))) {
     let r: Rec | null = first
     for (let i = 0; r && i < 12 && nextMonth(String(r.due_date).slice(0, 10), monthlyOf(r)!) <= soon; i++) {
-      r = await addNext(r, all, false)
+      r = await addNext(r, all)
       if (r) { all.push(r); made++ }
     }
   }
@@ -74,7 +84,7 @@ export async function rollMonthly(today: string): Promise<number> {
 async function stopMonthly(r: Rec, all: Rec[]) {
   for (const x of inSeries(r, all)) {
     if (x.id === r.id) continue
-    const { monthly: _m, series: _s, from: _f, ...meta } = x.meta
+    const { monthly: _m, series: _s, ...meta } = x.meta
     await supabase.from('records').update({ meta }).eq('id', x.id)
   }
 }
@@ -146,17 +156,6 @@ export async function setTaskDone(id: unknown, done: unknown, role: Role): Promi
   const { error } = await supabase.from('records').update({ status }).eq('id', r.id)
   if (error) return { ok: false, message: 'Could not update it.' }
   if (r.meta?.wish_id) await supabase.from('records').update({ status }).eq('id', Number(r.meta.wish_id)).eq('category', 'wish')
-  if (monthlyOf(r)) {
-    const all = await getRecords()
-    if (done) {
-      const next = await addNext(r, all, true)
-      if (next) return { ok: true, message: `✅ Done! Next one: ${new Date(`${next.due_date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}.` }
-    } else {
-      // Ticked by mistake: the copy that tick made goes again, unless it was changed or ticked since.
-      const copy = inSeries(r, all).find(x => x.meta.from === r.id && !isDone(x) && x.title === r.title && x.due_date === nextMonth(String(r.due_date).slice(0, 10), monthlyOf(r)!) && newest(x, all))
-      if (copy) await supabase.from('records').delete().eq('id', copy.id)
-    }
-  }
   return { ok: true, message: done ? '✅ Done!' : 'Back on the list.' }
 }
 
@@ -185,7 +184,7 @@ export async function editTask(id: unknown, input: { title?: unknown; due?: unkn
   // Not mentioned (the Calendar) = as it was. No day, or switched off = it stops.
   const was = monthlyOf(r), on = !!input.due && (input.monthly === undefined ? !!was : input.monthly === true)
   if (on) Object.assign(meta, { monthly: was && input.due === r.due_date ? was : Number(String(input.due).slice(8)), series: r.meta?.series ?? randomUUID() })
-  else if (r.meta?.series) { await stopMonthly(r, await getRecords()); delete meta.monthly; delete meta.series; delete meta.from }
+  else if (r.meta?.series) { await stopMonthly(r, await getRecords()); delete meta.monthly; delete meta.series }
   const { error } = await supabase.from('records').update({ title, due_date: input.due, meta }).eq('id', r.id)
   return error ? { ok: false, message: 'Could not save the change.' } : { ok: true, message: 'Saved.' }
 }

@@ -8,6 +8,7 @@ import { agenda, busyOf, nudge, timeOf, warmCalendar, zonesOf } from '@/lib/cale
 import { DOHA, type Item } from '@/lib/calendar-plan'
 import { clock, localDate, outsOf, sessionName, type DayPlan } from '@/lib/trainer-plan'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
+import { comesBack } from '@/lib/tasks'
 import CalendarBoard, { type Day } from './CalendarBoard'
 
 export const dynamic = 'force-dynamic'
@@ -40,7 +41,7 @@ export default async function Calendar() {
     return d.gym === null || gone ? sleeps : [...sleeps, { date: d.date, id: `gym-${d.date}`, kind: 'plan' as const, at: d.gym, time: clock(d.gym, d.tz), title: `🏋️ ${sessionName(mine!.profile!, plan!.ids[d.date])}`, note: [tag(d.tz), d.together && plan!.other ? `Together with ${plan!.other}` : ''].filter(Boolean).join('. ') || null, away: false, task: null, edit: null, out: null }]
   }
   // What the edit box starts with, for the things they added themselves.
-  const raw = (id?: number) => { const r = id ? rows.find((x: Rec) => x.id === id && x.category === 'task') : undefined; return r ? { title: r.title, due: String(r.due_date ?? a.today).slice(0, 10), time: typeof r.meta?.time === 'string' ? r.meta.time : '', both: r.meta?.for === 'both', monthly: !!r.meta?.monthly } : null }
+  const raw = (id?: number) => { const r = id ? rows.find((x: Rec) => x.id === id && x.category === 'task') : undefined; return r ? { title: r.title, due: String(r.due_date ?? a.today).slice(0, 10), time: typeof r.meta?.time === 'string' ? r.meta.time : '', both: r.meta?.for === 'both', monthly: !!comesBack(r, rows, a.today) } : null }
   const line = (x: Item): Line => {
     const o = outs.get(x.id)
     return {
