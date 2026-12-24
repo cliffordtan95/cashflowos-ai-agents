@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
 import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
+import FullDays from './FullDays'
 
 export type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
@@ -25,6 +26,7 @@ export type CrewGlobeData = {
   range: [number, number]
   now: number // server time when the page was made
   ginger: string[]
+  fullDays: string[]
 }
 
 const DOHA: P2 = [25.273, 51.608]
@@ -133,6 +135,16 @@ export function whereIs(d: CrewGlobeData, person: string, t: number): Where {
     if (leg.toCode === 'DOH' && t >= leg.end && t < leg.end + HOME_AFTER_LANDING_MS) return { mode: 'home', work: { out: false, leg } }
   }
   return { mode: 'home' }
+}
+// Everyone in one place away from home: the same layover city, or the same flight.
+export function sharedSpot(ws: Where[]): string | null {
+  if (ws.length < 2) return null
+  const legOf = (w: Where) => (w.mode === 'fly' ? w.leg : w.mode === 'home' ? w.work?.leg : undefined)
+  const [a] = ws
+  if (a.mode === 'away') return ws.every(w => w.mode === 'away' && w.stay.city === a.stay.city) ? `Together in ${a.stay.city}` : null
+  const leg = legOf(a)
+  if (!leg || !ws.every(w => { const l = legOf(w); return w.mode === a.mode && l?.start === leg.start && l.toCode === leg.toCode && l.flight === leg.flight })) return null
+  return a.mode === 'fly' ? 'Flying together' : 'Together'
 }
 // "at work · QR648 to KTM 01:20" / "on the way home" for someone in Doha but not at home.
 export const workText = (w: Where) =>
@@ -420,6 +432,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
     return { p, text, duty }
   })
   const together = data.together.some(w => now >= w.start && now < w.end)
+  const same = sharedSpot(data.people.map(p => whereIs(data, p.name, now)))
 
   return (
     <div ref={wrapRef} className={wide ? 'cg-wide' : 'cg-narrow'} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', marginBottom: 20, background: SKY, color: '#F4EDE2' }}>
@@ -445,14 +458,16 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         .cg-narrow .cg-info { max-width: none; padding: 9px 12px; font-size: 11px; }
         .cg-narrow .cg-info .cg-head { font-size: 11.5px; }
         .cg-narrow .cg-info .cg-duty { font-size: 10px; }
+        .cg-narrow .cg-info, .cg-narrow .cg-ginger { width: 100%; }
         .cg-narrow .cg-ginger { max-width: none; padding: 8px 12px; font-size: 10.5px; }
+        .cg-ginger .fd { pointer-events: auto; }
         .cg-narrow .cg-bar { position: static; padding: 6px 12px 10px; }
       `}</style>
       <div className="cg-top">
         <div className="cg-info">
           <div className="cg-head">{fmt(now)} <span style={{ opacity: 0.7, fontWeight: 400 }}>Doha</span>
             {data.people.length >= 2 && (
-              <span style={{ fontWeight: 400, opacity: 0.8 }}> · {together ? '❤️ Together' : 'Apart'}</span>
+              <span style={{ fontWeight: 400, opacity: 0.8 }}> · {together ? '❤️ Together' : same ? `❤️ ${same}` : 'Apart'}</span>
             )}
           </div>
           {statuses.map(({ p, text, duty }) => (
@@ -465,7 +480,9 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         </div>
         <div className="cg-ginger">
           <span className="cg-gname"><img src={gingerSrc} alt="" width={14} height={14} style={{ verticalAlign: -2 }} /> Ginger · Doha HQ</span>
-          {data.ginger.map((l, i) => <div key={i}>{l}</div>)}
+          {data.ginger.map((l, i) => (
+            <div key={i}>{l}{i === 0 && <FullDays days={data.fullDays} />}</div>
+          ))}
         </div>
       </div>
       <div className="cg-bar">

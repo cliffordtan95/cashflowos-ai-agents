@@ -1,14 +1,13 @@
 // 🏠 "Together in Doha" as tidy cards: when, how long, who arrives / leaves,
 // awake hours, full days, a short sleep plan and any standby days.
 import { HOME_AFTER_LANDING_MS, fmtHours, fmtTime, type Plan, type Window } from '@/lib/layover-weather'
+import FullDays from '@/app/_components/FullDays'
 
 const DAY = (ms: number) =>
   new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Qatar' })
 const dohaDate = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().slice(0, 10)
 const isoDay = (iso: string) =>
   new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const short = (iso: string) =>
-  new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
 
 export default function TogetherCards({ windows, plans }: { windows: Window[]; plans: Plan[] }) {
   const today = dohaDate(new Date().getTime())
@@ -32,9 +31,7 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
                   <span>{w.rosterEnd ? 'end of roster' : fmtTime(w.end)}</span>
                 </p>
                 <div className="tg-chips">
-                  {p.fullDays.length > 0 && (
-                    <span className="tg-chip love">❤️ {p.fullDays.length === 1 ? 'Full day' : `${p.fullDays.length} full days`} · {p.fullDays.map(short).join(', ')}</span>
-                  )}
+                  {p.fullDays.length > 0 && <div className="tg-chip love"><FullDays days={p.fullDays} /></div>}
                   {w.standby.length > 0 && <span className="tg-chip warn">Standby</span>}
                 </div>
               </div>
@@ -136,7 +133,9 @@ const CSS = `
 .tg-when i{font-style:normal;color:var(--ink-faint);margin:0 6px}
 .tg-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .tg-chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--paper-2);color:var(--ink-soft)}
-.tg-chip.love{background:rgba(217,90,120,.10);color:#B0405F}
+.tg-chip.love{background:rgba(217,90,120,.10);color:#B0405F;border-radius:16px}
+.tg-chip .fd summary{min-height:30px}
+.tg-chips{align-items:flex-start}
 .tg-chip.warn{background:rgba(212,151,15,.14);color:#8A6206}
 .tg-total{margin:0;text-align:right;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--clay);white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.1}
 .tg-total small{display:block;font-size:11px;font-weight:500;letter-spacing:0;color:var(--ink-faint)}

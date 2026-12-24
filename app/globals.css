@@ -343,5 +343,12 @@ code {
 .i-dot.warn{background:var(--honey)}
 .i-dot.ok{background:var(--sage)}
 
+/* "17 full days" that opens to the dates (FullDays.tsx) */
+.fd summary { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; cursor: pointer; list-style: none; }
+.fd summary::-webkit-details-marker { display: none; }
+.fd summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); }
+.fd[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
+.fd ul { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.7; }
+
 /* Small sign while a page opened from the phone's saved copy gets its newest times. */
 .updating { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(43,42,51,.88); color: #FBEFE3; font-size: 13px; padding: 5px 12px; border-radius: 999px; pointer-events: none; }

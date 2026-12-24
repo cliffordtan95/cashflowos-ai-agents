@@ -52,6 +52,7 @@ export type GlobeData = {
   range: [number, number]
   now: number
   ginger: string[]
+  fullDays: string[] // full days in the next time together
 }
 
 // 🛬🛬 Both on a layover in the same city at the same time (estimated landing to
@@ -190,6 +191,7 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     .flatMap(r => (Array.isArray(r.meta.standby) ? r.meta.standby : []).map((s: any) => ({ person: String(r.meta.person), date: String(s.date), code: String(s.code ?? 'SBY'), start: typeof s.start === 'string' ? s.start : undefined, pickup: standbyTimes(s, r.meta).pickup ?? undefined })))
 
   const tg = upcomingTogether(rows)
+  const best = tg.windows.find(w => w.end > Date.now())
   return {
     people,
     legs,
@@ -200,20 +202,16 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     overlaps: layoverOverlaps(stays),
     range,
     now: Date.now(),
-    ginger: gingerLines(rows, tg, !!opts.crew),
+    ginger: gingerLines(best, rows, !!opts.crew),
+    fullDays: best ? planWindow(best, rows).fullDays : [],
   }
 }
 
 // crew = a spouse's login: only the together line, never tasks or money.
-function gingerLines(rows: Rec[], tg: ReturnType<typeof upcomingTogether>, crew: boolean): string[] {
+function gingerLines(best: ReturnType<typeof upcomingTogether>['windows'][number] | undefined, rows: Rec[], crew: boolean): string[] {
   const out: string[] = []
   const now = Date.now()
-  const best = tg.windows.find(w => w.end > now)
-  if (best) {
-    const p = planWindow(best, rows)
-    const full = p.fullDays.length ? ` · ❤️ ${p.fullDays.map(fmtDay).join(', ')}` : ''
-    out.push(`${best.start <= now ? 'Together now' : 'Next together'}: ${fmtWhen(best.start)} · ${fmtHours(best.hours)}${full}`)
-  }
+  if (best) out.push(`${best.start <= now ? 'Together now' : 'Next together'}: ${fmtWhen(best.start)} · ${fmtHours(best.hours)}`)
   const done = /^(done|closed|paid|filed|cancelled|canceled)$/i
   const listOf = (r: Rec) => (r.meta?.for === 'both' || r.meta?.for === 'partner' ? r.meta.for : 'owner')
   const myTasks = rows

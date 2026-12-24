@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LAND_DOTS } from '@/lib/land-dots'
 import { travelStats } from '@/lib/travel-stats'
+import FullDays from '@/app/_components/FullDays'
 
 type Window = { start: number; end: number; rosterEnd: boolean; fullDays: string[] }
 type Goal = { id: number; title: string; target: number; saved: number; emoji: string; history: { who: string; amount: number; at: string }[]; done: boolean }
@@ -160,8 +161,8 @@ export default function UsBoard(props: {
             </div>
             <div className="us-hero-sub">
               {isNow ? `left together · until ${when(next!.end)}` : `${when(next!.start)} → ${next!.rosterEnd ? 'end of roster' : when(next!.end)} · ${hrs(next!.end - next!.start)}${next!.rosterEnd ? '+' : ''}`}
-              {next!.fullDays.length ? ` · ❤️ full days: ${next!.fullDays.map(day).join(', ')}` : ''}
             </div>
+            <div className="us-hero-sub"><FullDays days={next!.fullDays} /></div>
             <div className="us-hero-ideas">{ideasFor(next!.start)}</div>
           </>
         ) : (
