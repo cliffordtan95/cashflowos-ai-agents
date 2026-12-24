@@ -3,16 +3,27 @@
 // and gives no score at all when the last sleep is unknown.
 import type { Item } from '@/lib/calendar-plan'
 import { rateOf } from '@/lib/trainer-coach'
-import { addDays, atLocal, clock, localDate as dateIn, hasDrinks, isStrength, outsOf, realSleeps, strengthPerWeek, targets, feelOf, type DayPlan, type LastSleep, type Log, type Profile, type Slept } from '@/lib/trainer-plan'
+import { addDays, atLocal, beatFor, beatsOf, clock, lastMain, type Load, localDate as dateIn, hasDrinks, isStrength, outsOf, realSleeps, strengthPerWeek, targets, feelOf, type DayPlan, type LastSleep, type Log, type Profile, type Slept } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
 const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 export type Level = 'green' | 'amber' | 'red'
-export type Ready = { score: number | null; level: Level | null; title: string; text: string; why: { good: boolean; text: string }[]; ease: boolean; slept: number | null; pulse: { today: number | null; usual: number | null } }
+export type Ready = { score: number | null; level: Level | null; title: string; text: string; why: { good: boolean; text: string }[]; ease: boolean; slept: number | null; pulse: { today: number | null; usual: number | null; count: number } }
 // shift: hours between the clock where it landed and Doha's.
 export type Flight = { start: number; end: number; tiring: boolean; shift: number }
+// One duty: flights with less than 5 hours between them, so there and back is one.
+const dutiesFrom = <T extends { start: number; end: number }>(flights: T[]): T[][] => flights.reduce<T[][]>((all, f) => { const last = all[all.length - 1]; if (last && f.start - last[last.length - 1].end < 5 * HOUR) last.push(f); else all.push([f]); return all }, [])
+const loadOf = (log: Log, end: number): Load | null => Object.values(log).flatMap(d => d.load ?? []).find(x => Math.abs(x.at - end) < 5 * HOUR)?.how ?? null
+// The last duty, to ask how much walking and lifting it was. Never assumed: they say it.
+export function lastDuty(items: Item[], log: Log, now: number): { at: number; flight: string; how: Load | null } | null {
+  const flown = items.filter(x => x.start !== undefined && x.end !== undefined && x.end <= now && /-(out|back|fly)$/.test(x.id)).map(x => ({ start: x.start!, end: x.end!, title: x.title })).sort((a, b) => a.end - b.end)
+  const duty = dutiesFrom(flown).pop(), end = duty?.[duty.length - 1].end
+  if (!duty || !end || now - end > 36 * HOUR) return null
+  return { at: end, flight: duty[0].title.replace(/^[^\p{L}\d]+/u, '') + (duty.length > 1 ? ' and back' : ''), how: loadOf(log, end) }
+}
+const HEAVY: Record<Load, number> = { light: 0.7, ok: 1, heavy: 1.4 }
 const DOHA = 'Asia/Qatar'
 const clockGap = (tz: string, ms: number) => { const m = (z: string) => { const [h, x] = clock(ms, z).split(':').map(Number); return h * 60 + x }; const g = Math.abs(m(tz) - m(DOHA)); return Math.min(g, 1440 - g) / 60 }
 // The flights in a list of duties. Tiring: 6 hours or more, or most of the night.
@@ -25,15 +36,17 @@ export function flightsOf(items: Item[]): Flight[] {
 }
 const sleepRate = (log: Log, start: number): Slept | null => { const h = rateOf(log, start)?.how; return h && h !== 'none' ? h : null }
 
-// Resting pulse, counted by hand: today's, and the middle of the last three weeks once there are four.
-export function pulseOf(log: Log, today: string) {
-  const old = Object.keys(log).filter(d => d < today && d >= addDays(today, -21) && log[d].hr).map(d => log[d].hr!).sort((a, b) => a - b)
-  return { today: log[today]?.hr ?? null, usual: old.length >= 4 ? old[Math.floor(old.length / 2)] : null }
+// Resting pulse, counted by hand after a long sleep. It goes with that sleep, not with a date, so changing time
+// zones never makes it two or none. Usual: the middle of the last four weeks, once there are four.
+export function pulseOf(log: Log, main: [number, number] | null, now: number) {
+  const mine = beatFor(log, main, now), from = main ? main[0] : now - 12 * HOUR
+  const old = beatsOf(log).filter(x => x !== mine && x.at < from && from - x.at < 28 * DAY).map(x => x.v).sort((a, b) => a - b)
+  return { today: mine?.v ?? null, usual: old.length >= 4 ? old[Math.floor(old.length / 2)] : null, count: old.length + (mine ? 1 : 0) }
 }
 
 // The points, looked at from one moment. main: the long sleep just before it.
 function points(log: Log, date: string, main: [number, number] | null, how: Slept | null, flights: Flight[], now: number) {
-  const why: Ready['why'] = [], pulse = pulseOf(log, date)
+  const why: Ready['why'] = [], pulse = pulseOf(log, main, now)
   const real = realSleeps(log).filter(([a, b]) => b && b <= now && b > a)
   let score = 0, slept: number | null = null
   const minus = (n: number, text: string) => { score -= n; why.push({ good: false, text }) }
@@ -55,6 +68,8 @@ function points(log: Log, date: string, main: [number, number] | null, how: Slep
   } else score += 14
   const landed = flights.filter(f => f.end <= now).pop()
   if (landed?.tiring && now - landed.end < DAY) minus(10, 'A long or overnight flight in the last day')
+  const duty = dutiesFrom(flights.filter(f => f.end <= now)).pop()?.pop()
+  if (duty && now - duty.end < DAY && loadOf(log, duty.end) === 'heavy') minus(8, 'A heavy duty: lots of walking and lifting')
   if (landed && landed.shift >= 4 && now - landed.end < 2 * DAY) minus(6, `The clock here is ${Math.round(landed.shift)} hours from Doha`)
   if (Object.values(log).some(x => x.land?.feel === 'drained' && x.land.at <= now && now - x.land.at < DAY)) minus(10, 'You felt drained after landing')
   if (outsOf(log).some(x => hasDrinks(x) && x.end <= now && now - x.end < 18 * HOUR)) minus(15, 'Drinks in the last day')
@@ -68,8 +83,7 @@ function points(log: Log, date: string, main: [number, number] | null, how: Slep
 export const levelOf = (score: number): Level => (score >= 70 ? 'green' : score >= 45 ? 'amber' : 'red')
 
 export function readiness(p: Profile, log: Log, d: DayPlan, session: string, last: LastSleep | null, how: Slept | null, flights: Flight[], now: number): Ready {
-  const pulse = pulseOf(log, d.date), today = log[d.date] ?? {}
-  const main = realSleeps(log).filter(([a, b]) => b && b <= now && b - a >= 3 * HOUR && now - b < 20 * HOUR).pop() ?? null
+  const main = lastMain(log, now), pulse = pulseOf(log, main, now), today = log[d.date] ?? {}
   if (!main && !(last && how)) return { score: null, level: null, title: 'No score yet', text: 'Log or rate your last sleep to get today’s score.', why: [], ease: false, slept: null, pulse }
   const { score, why, slept, level } = points(log, d.date, main, main ? sleepRate(log, main[0]) ?? how : how, flights, now)
 
@@ -156,9 +170,13 @@ export type Point = {
 }
 export function history(log: Log, today: string, days: number, flights: Flight[], tzAt: (ms: number) => string, now: number, score: number | null): Point[] {
   const real = realSleeps(log).filter(([a, b]) => b && b > a && b <= now).map(([a, b]) => ({ a, b, tz: tzAt(b), day: dateIn(b, tzAt(b)) }))
+  // Time worked on board: without the crew rest they typed in, and more or less by how heavy they said it was.
+  const rests = Object.values(log).flatMap(d => [d.rest?.outAt, d.rest?.backAt]).filter((x): x is [number, number] => !!x), over = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c))
+  const work = dutiesFrom(flights).flatMap(g => { const how = HEAVY[loadOf(log, g[g.length - 1].end) ?? 'ok']; return g.map(f => ({ ...f, how })) })
+  const beats = beatsOf(log).map(x => ({ ...x, day: dateIn(x.at, tzAt(x.at)) }))
   return Array.from({ length: days }, (_, i) => addDays(today, i - days + 1)).map(date => {
     const l = log[date] ?? {}, mine = real.filter(x => x.day === date), long = mine.filter(x => x.b - x.a >= 3 * HOUR).sort((x, y) => (y.b - y.a) - (x.b - x.a))[0]
-    const d0 = atLocal(date, 0, DOHA), hours = flights.reduce((s, f) => s + Math.max(0, Math.min(f.end, d0 + DAY, now) - Math.max(f.start, d0)), 0) / HOUR
+    const d0 = atLocal(date, 0, DOHA), hours = work.reduce((s, f) => { const a = Math.max(f.start, d0), b = Math.min(f.end, d0 + DAY, now); return b > a ? s + (b - a - rests.reduce((r, [c, e]) => r + over(a, b, c, e), 0)) * f.how : s }, 0) / HOUR
     const train = [l, ...(l.more ?? [])].filter(x => x.done && x.w && x.w !== 'R').reduce((s, x) => { const f = feelOf(x); return s + (x.time ? (x.time[1] - x.time[0]) / MIN : 50) * (f === 'hard' ? 1.3 : f === 'easy' ? 0.8 : 1) }, 0)
     const t = Math.min(100, Math.round(train)), from = long ? (() => { const [h, m] = clock(long.a, long.tz).split(':').map(Number); return (h * 60 + m - 12 * 60 + 1440) % 1440 })() : 0
     return {
@@ -166,7 +184,7 @@ export function history(log: Log, today: string, days: number, flights: Flight[]
       night: long ? (long.b - long.a) / HOUR : null, nap: mine.filter(x => x !== long).reduce((s, x) => s + x.b - x.a, 0) / HOUR,
       bed: long ? [from, from + (long.b - long.a) / MIN] : null,
       train: t, work: Math.min(100 - t, Math.round(hours * 5)),
-      protein: (l.food?.p ?? 0) > 0 ? Math.round(l.food!.p) : null, pulse: l.hr ?? null,
+      protein: (l.food?.p ?? 0) > 0 ? Math.round(l.food!.p) : null, pulse: beats.filter(x => x.day === date).pop()?.v ?? null,
     }
   })
 }

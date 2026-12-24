@@ -2,13 +2,13 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
 import AskTimes from '@/app/_components/AskTimes'
-import { missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { heavyDuty, lastMain, missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
 import { alarmInfo } from '@/lib/alarm'
 import { dutyItems } from '@/lib/calendar-plan'
-import { flightsOf, history, readiness, weekReview } from '@/lib/trainer-score'
+import { flightsOf, history, lastDuty, readiness, weekReview } from '@/lib/trainer-score'
 import { rosterPeople } from '@/lib/layover-weather'
 import { nextReport, reports } from '@/lib/trainer-report'
 import TrainerBoard, { type Board } from './TrainerBoard'
@@ -42,8 +42,8 @@ export default async function Trainer() {
     const { s, other, notes, ids } = weekPlan(role, rows, mine!, busy, now)
     const d = s.days[0]
     const id = ids[d.date]
-    const place = d.home ? p.home : p.away
     const day = log[d.date] ?? {}
+    const place = day.spot ?? (d.home ? p.home : p.away)
     const where = placeAt(rows, me ?? '', now, 18)
     const result = (w: string, at: typeof place, date: string, log = mine!.log) => { const rows = sessionRows(p, w, at, log, date, mine!.start), x = log[date]; return { id: w, name: workoutName(p, w, x), place: at, strength: isStrength(w), rows, tz: x?.tz ?? (date === d.date ? d.tz : where(Date.parse(date + 'T12:00:00Z')).tz), time: x?.done ? x.time ?? null : null, est: w === 'X' || w === 'M' ? null : workoutMins(p, w, at, log, date, rows), feel: log[date]?.feel ?? null, mins: log[date]?.mins ?? null, hurt: log[date]?.hurt ?? [], wk: log[date]?.wk ?? null, felt: log[date]?.wk?.felt ?? (log[date]?.effort || log[date]?.feel ? feelOf(log[date]) ?? 'ok' as const : null) } }
     // Workouts on top of the day's own one, each with its own sets.
@@ -81,6 +81,7 @@ export default async function Trainer() {
       ask: s.last && landing?.ask !== 'slept' ? { at: s.last.start, night: s.last.night, how: rate?.how ?? null, why: rate?.why ?? null } : null,
       askRest: aboard ? { ...aboard, how: restRate?.how ?? null, why: restRate?.why ?? null } : null,
       askNap: s.nap ? { at: s.nap.start, end: s.nap.end, tz: s.nap.tz, real: s.nap.real, how: napRate?.how ?? null, why: napRate?.why ?? null } : null,
+      askDuty: lastDuty(duties, log, now), heavy: isStrength(id) ? heavyDuty(log, d.date) : false, woke: lastMain(log, now)?.[1] ?? null,
       now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p, adj),

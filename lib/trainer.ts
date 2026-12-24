@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { beatFor, lastMain, drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -337,11 +337,44 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       d.rest = rest
       return (await save(role, t, { profile: p, log: { ...t.log, [key]: d } })) ? { ok: true } : FAIL
     }
-    case 'pulse': { // resting pulse, counted by hand for 30 seconds; undo takes today's away
-      if (b.undo) { delete day.hr; return put() }
+    case 'pulse': { // resting pulse, counted by hand for 30 seconds: one for each long sleep; undo takes it away
+      const now = Date.now(), H = 3_600_000, main = lastMain(t.log, now), was = beatFor(t.log, main, now)
+      const log: Log = Object.fromEntries(Object.entries(t.log).map(([k, d]) => {
+        if (!was || !(d.pulse?.some(x => x.at === was.at) || (!d.pulse && d.hr === was.v && atLocal(k, 10, 'Asia/Qatar') === was.at))) return [k, d]
+        const { hr: _h, pulse, ...rest } = d, left = (pulse ?? []).filter(x => x.at !== was.at)
+        return [k, left.length ? { ...rest, pulse: left } : rest]
+      }))
+      if (b.undo) return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+      if (main && now - main[1] > 3 * H && !b.woke) return { ok: false, message: 'You have been up for a while, so your pulse is not a resting one now. Count it after your next long sleep.' }
       const beats = Math.round(Number(b.beats))
       if (!Number.isFinite(beats) || beats < 15 || beats > 75) return { ok: false, message: 'Enter the beats you counted in 30 seconds, 15 to 75.' }
-      day.hr = beats * 2
+      const at = main && b.woke ? main[1] : now, key = localDate(at, 'Asia/Qatar'), d: DayLog = { ...(log[key] ?? {}) }
+      d.pulse = [...(d.pulse ?? []), { at, v: beats * 2, s: main?.[0] ?? 0 }]
+      log[key] = d
+      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+    }
+    case 'load': { // how much walking and lifting the last duty was
+      const at = Number(b.at), now = Date.now(), log: Log = { ...t.log }
+      if (!Number.isFinite(at) || at > now || now - at > 3 * 86_400_000 || !['light', 'ok', 'heavy'].includes(b.how)) return { ok: false, message: 'Please reload the page.' }
+      for (const [k, d] of Object.entries(log)) if (d.load?.some(x => Math.abs(x.at - at) < 5 * 3_600_000)) log[k] = { ...d, load: d.load.filter(x => Math.abs(x.at - at) >= 5 * 3_600_000) }
+      const key = localDate(at, 'Asia/Qatar')
+      log[key] = { ...(log[key] ?? {}), load: [...(log[key]?.load ?? []), { at, how: b.how }] }
+      return (await save(role, t, { profile: p, log })) ? { ok: true } : FAIL
+    }
+    case 'spot': // where they train today; tomorrow is as usual again
+      if (!['gym', 'dumbbells', 'body'].includes(b.spot)) return { ok: false, message: 'Please choose one.' }
+      if (day.done || Object.values(day.sets ?? {}).some(x => x.length)) return { ok: false, message: 'You already saved sets today.' }
+      day.spot = b.spot
+      delete day.swap
+      return put()
+    case 'swap': { // another exercise for a planned one, today only; to the planned one = back
+      if (!id || id === 'M' || day.done) return { ok: false, message: 'Please reload the page.' }
+      const row = sessionRows(p, id, place, t.log, b.date, t.start).find(r => r.name === b.exercise)
+      if (!row || !(b.to === row.was || row.alts.some(x => x.name === b.to))) return { ok: false, message: 'Please reload the page.' }
+      if (row.logged.length) return { ok: false, message: 'You already saved sets for this one. Undo them first.' }
+      const from = row.was ?? row.name, { [from]: _, ...others } = day.swap ?? {}
+      day.swap = b.to === from ? others : { ...others, [from]: String(b.to) }
+      if (!Object.keys(day.swap).length) delete day.swap
       return put()
     }
     case 'tired':

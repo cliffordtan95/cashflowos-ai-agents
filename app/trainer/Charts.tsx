@@ -121,14 +121,21 @@ export default function Trends({ points, protein, children }: { points: Point[];
       <Chart {...all} title="Effort" has={() => busy} lo={0} hi={100} ticks={[[0, '0'], [50, '50'], [100, '100']]}
         bars={p => [{ from: 0, to: p.train, color: 'var(--c-train)' }, { from: p.train, to: p.train + p.work, color: 'var(--c-work)' }]} legend={[['Workouts', 'var(--c-train)'], ['Flying', 'var(--c-work)']]}
         value={p => <>{p.train + p.work}<small>{[p.train && `workout ${p.train}`, p.work && `flying ${p.work}`].filter(Boolean).join(', ') || 'no workout or flight'}</small></>} say={p => `${p.train + p.work} of 100`}
-        note="An estimate from your workout length, how hard it felt, and your hours in the air." empty="Your workouts and flights show here." />
+        note="An estimate from your workout length and how hard it felt, and your working hours on board and how heavy they were." empty="Your workouts and flights show here." />
+      <details className="tr-card dt-table dt-raise">
+        <summary>How do I raise my effort?</summary>
+        <p><b>Workouts: about 1 point a minute.</b> 50 minutes gives 50 points, 30% more if it felt hard and 20% less if it felt easy. Put in when you started and finished, so all your minutes count.</p>
+        <p><b>To raise it safely,</b> change one thing at a time: add weight when an exercise says “Go up next time”, add one set, or add a 20-minute walk. Do it on days off when Readiness is 70 or more.</p>
+        <p><b>Flying: about 5 points for each hour you work on board.</b> Your crew rest doesn’t count if you enter its times. A duty you rate Heavy under “How was it?” counts 40% more, and a Light one 30% less.</p>
+        <p><b>Don’t try to raise flying.</b> It shows what work already took from you. After a big flying day, a small workout score is the right one.</p>
+      </details>
       {protein !== null && <Chart {...all} title="Protein" has={p => p.protein !== null} lo={0} hi={pMax} ticks={[[0, '0'], [pMax / 2, String(pMax / 2)], [pMax, `${pMax}g`]]}
         bars={p => [{ from: 0, to: p.protein!, color: 'var(--c-food)' }]} goal={{ at: protein, text: `Target, ${protein} g` }}
         value={p => <>{p.protein} g<small>of {protein} g</small></>} say={p => `${p.protein} of ${protein} grams`}
         note={ate.length ? `On target ${ate.filter(p => p.protein! >= protein * 0.9).length} of ${ate.length} logged ${ate.length === 1 ? 'day' : 'days'}.` : null} empty="Add food on Today and it shows here." />}
       <Chart {...all} title="Resting pulse" has={p => p.pulse !== null} lo={pLo} hi={pHi} ticks={[[pLo, String(pLo)], [(pLo + pHi) / 2, String((pLo + pHi) / 2)], [pHi, String(pHi)]]}
         line={{ of: p => p.pulse, color: 'var(--c-pulse)' }} value={p => <>{p.pulse}<small>beats a minute</small></>} say={p => `${p.pulse} beats a minute`}
-        note="Lower than usual often means well rested. Higher can mean tired, unwell or alcohol." empty="Optional. Count your pulse below, right after you wake up." />
+        note="Lower than usual often means well rested. Higher can mean tired, unwell or alcohol." empty="Optional. Count your pulse below, right after a long sleep." />
       {children}
       <details className="tr-card dt-table">
         <summary>See the numbers as a table</summary>

@@ -348,3 +348,16 @@ details.tr-says summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .dt-fold.on > button i { transform: rotate(-135deg) translate(-2px,-2px); }
 .dt-fold > .tr-card { border: 0; border-radius: 0; margin: 0; padding-top: 2px; }
 .dt-fold > .tr-card > h2:first-child, .dt-fold > .tr-card > .tr-title:first-child > h2 { display: none; }
+
+/* swap an exercise, where they train today, how to raise effort */
+.tr-swap { width: 100%; padding: 10px 0 6px; }
+.tr-swap .tr-fine { margin: 0 0 8px !important; }
+.tr-swap .tr-link { min-height: 32px; }
+.tr-swap .tr-feel button small { display: block; font-size: 12px; color: var(--ink-soft); font-weight: 400; }
+.tr-fixed { flex-wrap: wrap; }
+.tr-row > span { flex: none; }
+.tr-row > b { min-width: 0; }
+.tr-spot { margin: 4px 0 10px; }
+.tr-spot .tr-fine { margin: 0 0 8px !important; }
+.dt-raise p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.dt-raise p b { color: var(--ink); }
