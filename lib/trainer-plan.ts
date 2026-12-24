@@ -513,7 +513,10 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
         out.push({ start, end: out2, tz, city, home: false, wake: bd === null ? null : bd.wake, leave: bd === null ? null : bd.pickup, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, ...(leave !== null && dep !== null ? { up: leave - wakeLeadMs(m) } : {}), to: 'Doha', flightH: dur / HOUR, trip: tripKey(m), nextH: dur / HOUR })
     }
     const t0 = dep === null ? 12 : localHour(dep, DOHA), t1 = land === null ? 0 : localHour(land, DOHA)
-    const night = t.status === 'turnaround' && (t0 >= 19 || t0 < 3) && t1 >= 5 && t1 < 17
+    // Worked through the night and landed in the morning, with no crew rest on board (under 9h): a turnaround,
+    // or a flight home from a layover (Paris 00:00 to 06:20). They need a real sleep then, not a short nap.
+    const off = t.status === 'turnaround' ? null : backDuty(m)?.dep ?? null, b0 = off === null ? 12 : localHour(off, DOHA)
+    const night = t.status === 'turnaround' ? (t0 >= 19 || t0 < 3) && t1 >= 5 && t1 < 17 : dur < 9 * HOUR && (b0 >= 19 || b0 < 4) && t1 >= 5 && t1 < 14
     home = { at: land === null ? to : land + HOME_AFTER_LANDING_MS, arrived: land, night, long: night || (dur >= 5 * HOUR && t.status !== 'turnaround'), about: land !== null && land === guess, trip: tripKey(m), h: dur / HOUR }
   }
   if (home.at < to) out.push({ start: home.at, end: to, tz: DOHA, city: 'Doha', home: true, wake: null, leave: null, pickup: false, arrived: home.arrived, longFlight: home.long, about: home.about, to: null, fromTrip: home.trip, flightH: home.h, overnight: home.night })
@@ -882,8 +885,10 @@ function gymWindow(seg: Seg, sleeps: SegSleep[], date: string, slept = false, aw
 // The day they fly out: an hour of gym is still fine when it starts an hour after waking up and is over
 // 1½ hours before they leave or nap. Landed that same day: only after at least 3 hours of sleep.
 function flightDayWindow(seg: Seg, sleeps: SegSleep[], date: string, len: number): [number, number] | null {
-  if (seg.leave === null || localDate(seg.leave, seg.tz) !== date) return null
-  const d0 = atLocal(date, 0, seg.tz), own = sleeps.filter(b => b.seg === seg), before = own.filter(b => b.end <= seg.leave! && b.kind !== 'early')
+  const d0 = atLocal(date, 0, seg.tz)
+  // A pick-up soon after midnight belongs to the evening before.
+  if (seg.leave === null || seg.leave < d0 + 4 * HOUR || seg.leave >= d0 + 28 * HOUR) return null
+  const own = sleeps.filter(b => b.seg === seg), before = own.filter(b => b.end <= seg.leave! && b.kind !== 'early')
   const woke = before.sort((a, b) => a.end - b.end).pop()
   if (seg.arrived !== null && seg.start > d0 - 3 * HOUR && !(woke && woke.end - woke.start >= 2.9 * HOUR)) return null
   const nap = own.find(b => b.kind === 'early' && b.start > (woke?.end ?? d0))
