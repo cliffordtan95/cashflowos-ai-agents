@@ -42,7 +42,7 @@ export type Board = {
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
-  week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'why' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
+  week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'why' | 'pre' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
   landing: LandCheck | null
@@ -626,6 +626,7 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
         <h2>{(review?.s ?? s).name}</h2>
         <span>{[s.strength ? PLACE[s.place] : '', !review && s.est && !rest ? `about ${s.est} min` : ''].filter(Boolean).join(' · ')}</span>
       </div>
+      {board.day.pre && !board.done && <p className="tr-note">You fly today: keep something in the tank, and finish at least 1½ hours before you leave or nap.</p>}
       {why && <p className="tr-note">{why}, so today is for recovery.</p>}
       {!rest && !board.done && (
         <label className="tr-check tr-gentle">
@@ -1046,7 +1047,7 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
           return (
             <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
               <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}{d.tz !== 'Asia/Qatar' && ' · local time'}</span></div>
-              <div><b>{d.session === 'Recovery' && d.why && !/^(Recovering|You reached|A rest day)/.test(d.why) ? 'No gym' : d.session}</b><span>{d.gym ? at(d.gym, d.tz) : d.fresh ? 'No sweat before duty' : d.why ?? 'Rest'}{d.together && ', both free'}</span></div>
+              <div><b>{d.session === 'Recovery' && d.why && !/^(Recovering|You reached|A rest day)/.test(d.why) ? 'No gym' : d.session}</b><span>{d.gym ? at(d.gym, d.tz) : d.fresh ? 'No sweat before duty' : d.why ?? 'Rest'}{d.together ? ', both free' : d.pre && ', before you fly'}</span></div>
               <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} /><b>{b.kind === 'early' ? 'Nap before work' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep'}</b> {at(b.start, b.tz)}–{at(b.end, b.tz)}{dateIn(b.start, b.tz) > d.date && ` (${day(dateIn(b.start, b.tz)).slice(0, 3)} morning)`}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
             </li>
           )

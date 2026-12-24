@@ -86,7 +86,7 @@ export default async function Trainer() {
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: targets(p, adj),
       weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },
-      week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, fresh: x.fresh, why: x.why, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
+      week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, fresh: x.fresh, why: x.why, pre: x.pre, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
       recent: recent.map(x => ({ date: x, name: workoutName(p, log[x].w ?? 'R', log[x]), feel: feelOf(log[x]) })),
       rosterEnd: s.rosterEnd, hasRoster: !!me && !!s.rosterEnd,
       landing,
