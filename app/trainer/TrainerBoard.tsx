@@ -640,7 +640,7 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
       {s.id !== 'X' && <ul className="tr-ex">
         {s.rows.map(r => r.fixed
           ? <li key={r.name} className="tr-fixed"><b>{r.name}</b><HowTo name={r.name} place={s.place} /><span>{r.did === '' ? 'Skipped' : r.did ?? r.fixed}{r.nextFixed && <small>Next time: {r.nextFixed.text}</small>}</span>{!board.done && <Swap r={r} busy={busy} send={send} />}</li>
-          : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} done={board.done} place={s.place} busy={busy} send={send} />)}
+          : <Exercise key={`${board.day.date}${r.name}${r.logged.length}`} r={r} done={board.done || s.id === 'M'} place={s.place} busy={busy} send={send} />)}
       </ul>}
       {board.go && <p className="tr-note tr-going">Started at <b>{at(board.go, board.day.tz)}</b>. <button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'go', on: false })}>Undo</button></p>}
       <div className="tr-actions">
@@ -669,11 +669,17 @@ const restText = (s: number) => (s % 60 && s !== 150 ? `${s} s` : s === 150 ? '2
 const kgText = (kg: number) => `${kg} kg`
 // The same muscles with something else, for today only.
 function Swap({ r, busy, send }: { r: Row; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
-  if (r.logged.length || (!r.was && !r.alts.length)) return null
+  const [typing, setTyping] = useState(false), [name, setName] = useState('')
+  if (r.logged.length || (r.fixed && !r.was && !r.alts.length)) return null
   const go = (to: string) => send({ op: 'swap', exercise: r.name, to })
   return <div className="tr-swap">
     <p className="tr-fine">{r.was ? <>Today instead of {r.was}. <button type="button" className="tr-link" disabled={busy} onClick={() => go(r.was!)}>Change back</button></> : r.fixed ? 'No treadmill? Swap it for today:' : 'Not available? Swap it for today:'}</p>
-    {!r.was && <div className="tr-feel tr-why" role="group" aria-label={`Swap ${r.name}`}>{r.alts.map(x => <button type="button" key={x.name} disabled={busy} onClick={() => go(x.name)}>{x.name}{x.body && !/body weight|walk/i.test(x.name) && <small> no equipment</small>}</button>)}</div>}
+    {!r.was && <div className="tr-feel tr-why" role="group" aria-label={`Swap ${r.name}`}>{r.alts.map(x => <button type="button" key={x.name} disabled={busy} onClick={() => go(x.name)}>{x.name}{x.body && !/body weight|walk/i.test(x.name) && <small> {x.name === 'Sliding leg curl' ? 'just a towel' : 'no equipment'}</small>}</button>)}
+      {!typing && <button type="button" disabled={busy} onClick={() => setTyping(true)}>Something else</button>}</div>}
+    {!r.was && typing && <form className="tr-inputs" onSubmit={async e => { e.preventDefault(); if (name.trim()) await send({ op: 'swap', exercise: r.name, own: name }) }}>
+      <label>What will you do instead?<input value={name} maxLength={40} autoFocus placeholder="Name of the exercise" onChange={e => setName(e.target.value)} /></label>
+      <button className="btn" disabled={busy || !name.trim()}>Use it</button>
+    </form>}
   </div>
 }
 function Exercise({ r, done, place, busy, send }: { r: Row; done: boolean; place: Place; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
@@ -691,17 +697,17 @@ function Exercise({ r, done, place, busy, send }: { r: Row; done: boolean; place
         <span className={full ? 'ok' : ''}>{r.logged.length ? `${r.logged.length} of ${r.sets} sets` : plan}</span>
       </button></div>
       {r.hurt && <p className="tr-next down">This hurt last time. Leave it out until it feels normal.</p>}
-      {r.next && full && <p className={`tr-next ${r.next.word.toLowerCase()}`}>{word[r.next.word]}: {r.sets} x {r.next.reps}{r.weighted ? `, ${kgText(r.next.kg)}` : ''}{r.next.why && <small>Because {r.next.why}</small>}</p>}
+      {r.next && full && <p className={`tr-next ${r.next.word.toLowerCase()}`}>{word[r.next.word]}: {r.sets} x {r.next.reps}{r.weighted && r.next.kg > 0 ? `, ${kgText(r.next.kg)}` : ''}{r.next.why && <small>Because {r.next.why}</small>}</p>}
       {open && (
         <div className="tr-log">
           <p className="tr-fine">
-            {r.logged.length > 0 && <>Today: {r.logged.map(s => (r.weighted ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}<br /></>}
-            {r.last ? <>Last time: {r.last.map(s => (r.weighted ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}</> : r.weighted ? `First time: choose a weight you could lift 2 or 3 more times than ${r.reps}.` : `First time: stop when you have 2 or 3 left in you.`}
+            {r.logged.length > 0 && <>Today: {r.logged.map(s => (s[0] > 0 ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}<br /></>}
+            {r.last ? <>Last time: {r.last.map(s => (s[0] > 0 ? `${s[0]} kg x ${s[1]}` : s[1])).join(', ')}</> : r.weighted && !r.step ? `First time: stop when you have 2 or 3 left in you. Leave kg empty if you use no weight.` : r.weighted ? `First time: choose a weight you could lift 2 or 3 more times than ${r.reps}.` : `First time: stop when you have 2 or 3 left in you.`}
           </p>
           <div className="tr-inputs">
             {r.weighted && <label>{r.each ? 'Kg each side' : 'Kg'}<input id={`kg-${r.name}`} inputMode="decimal" value={kg} placeholder="0" onChange={e => setKg(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} /></label>}
             <label>Reps<input id={`reps-${r.name}`} inputMode="numeric" value={reps} onChange={e => setReps(e.target.value.replace(/\D/g, ''))} /></label>
-            <button className="btn" disabled={busy || !reps || (r.weighted && !kg)} onClick={() => send({ op: 'set', exercise: r.name, kg, reps })}>Save set</button>
+            <button className="btn" disabled={busy || !reps || (r.weighted && r.step > 0 && !kg)} onClick={() => send({ op: 'set', exercise: r.name, kg, reps })}>Save set</button>
           </div>
           {r.logged.length > 0 && <button className="tr-link" disabled={busy} onClick={() => send({ op: 'unset', exercise: r.name })}>Undo last set</button>}
           {!done && <Swap r={r} busy={busy} send={send} />}

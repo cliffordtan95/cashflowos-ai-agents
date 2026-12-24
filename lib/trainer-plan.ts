@@ -123,30 +123,46 @@ const LIKE: string[][] = [
   ['Bench press', 'Chest press', 'Dumbbell press', 'Incline press', 'Floor press', 'Push-up', 'Wide push-up', 'Push-up (knees are fine)'],
   ['Cable row', 'Seated row', 'One-arm row', 'Dumbbell row', 'Superman hold', 'Reverse snow angel'],
   ['Squat', 'Leg press', 'Goblet squat', 'Split squat', 'Squat (body weight)'],
-  ['Romanian deadlift', 'Lower back', 'Hip thrust', 'Glute bridge'],
+  ['Romanian deadlift', 'Lower back', 'Hip thrust', 'Glute bridge', 'Sliding leg curl'],
 ]
+// Never planned, only offered as a swap or in their own mix.
+const DUMBBELL_CURL = E('Dumbbell leg curl', 3, 8, 12, 1), SLIDE_CURL = E('Sliding leg curl', 3, 6, 12)
+const EXTRA: Record<Place, Ex[]> = { gym: [DUMBBELL_CURL, SLIDE_CURL], dumbbells: [DUMBBELL_CURL, SLIDE_CURL], body: [SLIDE_CURL] }
 const ALSO: Record<string, string[]> = {
   'Cable crossover': ['Chest press', 'Dumbbell press', 'Push-up', 'Wide push-up'], 'Lat pulldown': ['Seated row', 'One-arm row', 'Dumbbell row', 'Reverse snow angel'],
   'Shoulder press': ['Lateral raise', 'Pike push-up'], 'Pike push-up': ['Shoulder press'], 'Lateral raise': ['Shoulder press', 'Pike push-up'], 'Face pull': ['One-arm row', 'Reverse snow angel'],
   'Triceps pulldown': ['Floor press', 'Chair dip'], 'Chair dip': ['Triceps pulldown', 'Push-up'], 'EZ bar curl': ['Dumbbell curl', 'One-arm row'], 'Dumbbell curl': ['EZ bar curl', 'One-arm row'],
-  'Leg curl': ['Romanian deadlift', 'Hip thrust', 'Glute bridge'], 'Incline walk': ['Brisk walk'], 'Brisk walk': ['Incline walk'],
+  'Leg curl': ['Dumbbell leg curl', 'Sliding leg curl', 'Romanian deadlift', 'Hip thrust', 'Glute bridge'], 'Incline walk': ['Brisk walk'], 'Brisk walk': ['Incline walk'],
 }
 // Everything that can be done with what is there: a gym has dumbbells and a floor too.
 function poolOf(p: Profile, place: Place): Map<string, Ex & { body: boolean }> {
-  const all = new Map<string, Ex & { body: boolean }>(), bare = new Set([...Object.values(FULL), ...Object.values(SPLIT)].flatMap(x => x.body.map(e => e.name)))
-  for (const at of (place === 'gym' ? ['gym', 'dumbbells', 'body'] : place === 'dumbbells' ? ['dumbbells', 'body'] : ['body']) as Place[])
-    for (const s of [...Object.values(program(p)), ...Object.values(FULL), ...Object.values(SPLIT), OTHER.W]) for (const x of s[at]) if (!all.has(x.name)) all.set(x.name, { ...x, body: !x.step && bare.has(x.name) })
+  const all = new Map<string, Ex & { body: boolean }>(), bare = new Set([...Object.values(FULL), ...Object.values(SPLIT)].flatMap(x => x.body).concat(EXTRA.body).map(e => e.name)), add = (x: Ex) => { if (!all.has(x.name)) all.set(x.name, { ...x, body: !x.step && bare.has(x.name) }) }
+  for (const at of (place === 'gym' ? ['gym', 'dumbbells', 'body'] : place === 'dumbbells' ? ['dumbbells', 'body'] : ['body']) as Place[]) {
+    for (const s of [...Object.values(program(p)), ...Object.values(FULL), ...Object.values(SPLIT), OTHER.W]) s[at].forEach(add)
+    EXTRA[at].forEach(add)
+  }
   return all
 }
 export type Alt = { name: string; body: boolean } // body: needs no equipment
-function altsOf(p: Profile, name: string, place: Place, taken: string[]): Alt[] {
+// Swaps they typed in themselves for this exercise, the latest first.
+const typedFor = (p: Profile, log: Log, name: string) => { const known = poolOf(p, 'gym'); return [...new Set(Object.keys(log).sort().reverse().map(d => log[d].swap?.[name]).filter((n): n is string => !!n && !known.has(n)))] }
+// What they typed, as we know it: one of ours, one they used before, or a new name.
+export function typedName(p: Profile, log: Log, name: string, text: unknown): string {
+  const t = String(text ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+  return [...poolOf(p, 'gym').keys(), ...typedFor(p, log, name)].find(n => n.toLowerCase() === t.toLowerCase()) ?? t
+}
+function altsOf(p: Profile, name: string, place: Place, taken: string[], log: Log): Alt[] {
+  const mine = typedFor(p, log, name).filter(n => !taken.includes(n)).slice(0, 2).map(n => ({ name: n, body: false }))
   const pool = poolOf(p, place), all = [...new Set([...(LIKE.find(g => g.includes(name)) ?? []), ...(ALSO[name] ?? [])])].filter(n => n !== name && !taken.includes(n) && pool.has(n)).map(n => ({ name: n, body: pool.get(n)!.body }))
-  return all.length > 4 ? [...all.slice(0, 3), all.slice(3).find(x => x.body) ?? all[3]] : all
+  return [...mine, ...(all.length > 4 ? [...all.slice(0, 3), all.slice(3).find(x => x.body) ?? all[3]] : all)]
 }
 // The stand-in keeps the planned number of sets (or minutes), with its own reps and weight steps.
-function swapped(p: Profile, x: Ex, to: string | undefined, place: Place): Ex {
-  const n = to ? poolOf(p, place).get(to) : undefined
-  if (!n || !!n.fixed !== !!x.fixed) return x
+function swapped(p: Profile, x: Ex, to: string | undefined, place: Place, log: Log): Ex {
+  if (!to) return x
+  const n = poolOf(p, place).get(to) ?? poolOf(p, 'gym').get(to)
+  // Their own: kg is up to them, and it moves up like the others once they use it.
+  if (!n) return x.fixed ? { ...x, name: to, was: x.name, own: true } : { ...E(to, x.sets, 8, 12, Object.values(log).some(d => parts(d).some(y => y.sets?.[to]?.some(s => s[0] > 0))) ? 2.5 : 0), was: x.name, own: true }
+  if ( !!n.fixed !== !!x.fixed) return x
   const { body: _b, ...ex } = n
   return x.fixed ? { ...x, name: ex.name, fixed: x.fixed.match(/^\d+ min/)?.[0] ?? x.fixed, was: x.name } : { ...ex, sets: x.sets, was: x.name }
 }
@@ -321,7 +337,7 @@ const sized = (x: Ex, size: number, i: number): Ex => (!x.sets || !size ? x : si
 // a plank and a walk, and names they typed in before.
 export function libraryOf(p: Profile, place: Place, log: Log): Ex[] {
   const all = new Map<string, Ex>()
-  for (const s of [...Object.values(program(p)), ...Object.values(FULL), ...Object.values(SPLIT), OTHER.W]) for (const x of s[place]) if (!all.has(x.name) && !/stretch/i.test(x.name)) all.set(x.name, x.fixed && isWalk(x.name) ? { ...x, fixed: '20 min' } : x)
+  for (const s of [...Object.values(program(p)), ...Object.values(FULL), ...Object.values(SPLIT), OTHER.W, { name: '', ...EXTRA }]) for (const x of s[place]) if (!all.has(x.name) && !/stretch/i.test(x.name)) all.set(x.name, x.fixed && isWalk(x.name) ? { ...x, fixed: '20 min' } : x)
   for (const d of Object.keys(log).sort()) for (const x of parts(log[d])) if (x.w === 'M') for (const [name, sets] of Object.entries(x.sets ?? {})) {
     if (all.has(name) && !all.get(name)!.own) continue
     all.set(name, { ...E(name, 3, 8, 12, sets.some(s => s[0] > 0) || all.get(name)?.step ? 2.5 : 0), own: true })
@@ -341,7 +357,7 @@ function listOf(p: Profile, id: string, place: Place, log: Log, date: string): E
   const list = (program(p)[id] ?? OTHER[id] ?? OTHER.R)[place].map((x, i) => sized(x, size, i))
   const plan = lift || id === 'W' ? fitted(list, place, lift, size > 0 ? LONG_LIMIT : LIMIT, learnPace(p, log, date)) : list
   const swap = log[date]?.swap
-  return swap ? plan.map(x => swapped(p, x, swap[x.name], place)) : plan
+  return swap ? plan.map(x => swapped(p, x, swap[x.name], place, log)) : plan
 }
 // How long their last workouts really took next to the estimate, from the times they put in.
 // The middle one of the last five, from two on; 1 = as planned.
@@ -349,7 +365,7 @@ export function learnPace(p: Profile, log: Log, before: string): number {
   const all = Object.keys(log).filter(d => d < before && !log[d].tired).sort().flatMap(d => parts(log[d])).flatMap(x => {
     if (!x.done || !x.time || !isStrength(x.w) || !program(p)[x.w!]) return []
     const place = x.place ?? p.home
-    const rows = program(p)[x.w!][place].map(e => swapped(p, e, x.swap?.[e.name], place)).flatMap(e => {
+    const rows = program(p)[x.w!][place].map(e => swapped(p, e, x.swap?.[e.name], place, log)).flatMap(e => {
       if (e.fixed) return x.did?.[e.name] ? [{ ...e, reps: 0, fixed: x.did[e.name] }] : []
       const s = x.sets?.[e.name] ?? []
       return s.length ? [{ ...e, sets: s.length, reps: s.reduce((n, y) => n + y[1], 0) / s.length }] : []
@@ -383,11 +399,11 @@ export function sessionRows(p: Profile, id: string, place: Place, log: Log, date
     const fixed = was ? fixedNext(x, was.did, was.effort)?.text ?? x.fixed : x.fixed
     const did = x.fixed ? today.did?.[x.name] ?? null : null
     return {
-      was: x.was ?? null, alts: list || id === 'M' ? [] : altsOf(p, x.was ?? x.name, place, names),
+      was: x.was ?? null, alts: list || id === 'M' ? [] : altsOf(p, x.was ?? x.name, place, names, log),
       rest: x.fixed ? 0 : restSec(x, place), hurt: hurtLately(log, x.name, date),
       nextFixed: did && !today.tired ? fixedNext(x, did, effortOf(today, x.name)) : null,
       name: x.name, fixed, sets: id === 'M' && logged.length ? logged.length : lighter && x.sets && size >= 0 ? Math.max(2, x.sets - 1) : x.sets,
-      reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0, step: x.step, each: !!x.each,
+      reps: goal?.reps ?? x.low, kg: x.step ? goal?.kg ?? null : null, weighted: x.step > 0 || (!!x.own && !!x.was && !x.fixed), step: x.step, each: !!x.each,
       logged, last, next: logged.length ? (today.tired ? (goal ? { ...goal, word: 'Same' } : null) : nextFor(x, triesOf(log, x.name, date))) : null,
       effort: effortOf(today, x.name) ?? null, did,
     }

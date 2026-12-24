@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { beatFor, lastMain, drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { typedName, beatFor, lastMain, drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -370,10 +370,15 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
     case 'swap': { // another exercise for a planned one, today only; to the planned one = back
       if (!id || id === 'M' || day.done) return { ok: false, message: 'Please reload the page.' }
       const row = sessionRows(p, id, place, t.log, b.date, t.start).find(r => r.name === b.exercise)
-      if (!row || !(b.to === row.was || row.alts.some(x => x.name === b.to))) return { ok: false, message: 'Please reload the page.' }
+      if (!row) return { ok: false, message: 'Please reload the page.' }
+      const to = b.own === undefined ? b.to : typedName(p, t.log, row.was ?? row.name, b.own)
+      if (b.own !== undefined) {
+        if (!/\p{L}/u.test(to)) return { ok: false, message: 'Type the name of the exercise.' }
+        if (sessionRows(p, id, place, t.log, b.date, t.start).some(r => r.name.toLowerCase() === to.toLowerCase() || (r !== row && r.was?.toLowerCase() === to.toLowerCase()))) return { ok: false, message: `${to} is already in today’s workout.` }
+      } else if (!(to === row.was || row.alts.some(x => x.name === to))) return { ok: false, message: 'Please reload the page.' }
       if (row.logged.length) return { ok: false, message: 'You already saved sets for this one. Undo them first.' }
       const from = row.was ?? row.name, { [from]: _, ...others } = day.swap ?? {}
-      day.swap = b.to === from ? others : { ...others, [from]: String(b.to) }
+      day.swap = to === from ? others : { ...others, [from]: String(to) }
       if (!Object.keys(day.swap).length) delete day.swap
       return put()
     }
