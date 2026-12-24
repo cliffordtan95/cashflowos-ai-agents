@@ -3,6 +3,7 @@ import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover, editMemory, removeUs, couple, addWish, setWishDone, addBucket } from '@/lib/couple'
 import { dateIdeas } from '@/lib/date-ideas'
 import { setPickup, setBody, setWakeBack, setFlightTime, markRosterChecked, setStandby, setStandbyPickup } from '@/lib/pickup'
+import { editDuty, removeDuty } from '@/lib/duty-edit'
 import { getRecords } from '@/lib/records'
 import { notifyPartner } from '@/lib/us-notify'
 
@@ -48,6 +49,9 @@ export async function POST(req: Request) {
     case 'roster-checked': return Response.json(await markRosterChecked(rows, me, b.id, b.sig)) // own roster only
     case 'standby': return Response.json(await setStandby(b.person, b.date, b.start, b.end)) // standby times the roster did not show
     case 'standby-pickup': return Response.json(await setStandbyPickup(b.person, b.date, b.time, me)) // airport standby only
+    case 'duty-check': return Response.json(await editDuty(rows, me, b, false)) // one duty by hand, own roster only: what it would save
+    case 'duty-save': return Response.json(await editDuty(rows, me, b, true))
+    case 'duty-remove': return Response.json(await removeDuty(rows, me, b))
     case 'body': return Response.json(await setBody(b.id, b.body))
     case 'remove': return Response.json(await removeUs(b.id))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })

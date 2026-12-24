@@ -2,6 +2,8 @@
 // when they're home again, and the layover weather in a small strip.
 import type { Rec } from '@/lib/records'
 import { describe, packingTip, type DayForecast } from '@/lib/weather'
+import DutyEdit from './DutyEdit'
+import { isAirportStandby } from '@/lib/duty'
 import StandbyCard, { type Standby } from './StandbyCard'
 import { liveOf } from '@/lib/live-times'
 import { reportOf, pickupOf, leaveHomeOf, dohaMs, HOME_AFTER_LANDING_MS } from '@/lib/duty'
@@ -17,13 +19,17 @@ const isoShort = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateStrin
 const local = (ms: number, tz?: string) => { try { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz || TZ }) } catch { return time(ms) } }
 const mins = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}m` : ''}`)
 
+const qr = (f: unknown) => (f ? `QR${String(f).replace(/^QR/i, '')}` : '')
+// The same moment as the form shows it, on the layover's clock: "2026-12-28T17:55".
+const there = (ms: number, tz?: string) => { try { return new Date(ms).toLocaleString('sv-SE', { timeZone: tz || TZ }).slice(0, 16).replace(' ', 'T') } catch { return '' } }
+
 // "Helsinki (HEL)" → ["Helsinki", "HEL"]
 const splitTitle = (t: string): [string, string | null] => {
   const m = t.match(/^(.*?)\s*\(([A-Z]{3})\)\s*$/)
   return m ? [m[1], m[2]] : [t, null]
 }
 
-export default function TripCards({ rows, forecasts, color, standby = [], person = '' }: { rows: Rec[]; forecasts: Map<number, DayForecast[]>; color: string; standby?: Standby[]; person?: string }) {
+export default function TripCards({ rows, forecasts, color, standby = [], person = '', mine = false }: { rows: Rec[]; forecasts: Map<number, DayForecast[]>; color: string; standby?: Standby[]; person?: string; mine?: boolean }) {
   // Flights and standby days in roster order.
   const list: { on: string; r?: Rec; s?: Standby }[] = [...rows.map(r => ({ on: String(r.meta?.leave_doh ?? r.due_date), r })), ...standby.map(s => ({ on: `${s.date}T${s.start ?? '00:00'}`, s }))].sort((a, b) => a.on.localeCompare(b.on))
   if (!list.length) return <p className="cap">No upcoming trips.</p>
@@ -31,7 +37,8 @@ export default function TripCards({ rows, forecasts, color, standby = [], person
     <div className="tc" style={{ ['--pc' as string]: color }}>
       <style>{CSS}</style>
       {list.map(({ r, s }) => {
-        if (s) return <StandbyCard key={`${s.date}-${s.start ?? ''}-${s.end ?? ''}`} s={s} person={person} />
+        if (s) return <div key={`${s.date}-${s.code}-${s.start ?? ''}-${s.end ?? ''}`}><StandbyCard s={s} person={person} />
+          {mine && <DutyEdit plain label="Change or remove this standby" edit={{ was: s.date, kind: 'standby', date: s.date, at: isAirportStandby(s.code) ? 'airport' : 'home', start: s.start, end: s.end }} />}</div>
         if (!r) return null
         const [city, code] = splitTitle(r.title)
         const turn = r.status === 'turnaround'
@@ -120,6 +127,10 @@ export default function TripCards({ rows, forecasts, color, standby = [], person
                 <p className="tc-pack muted">Weather shows closer to the date</p>
               )
             )}
+            {mine && (m.leave_doh || m.return_doh) && <DutyEdit key={JSON.stringify([m.leave_doh, m.land_out, m.depart_back, m.return_doh, m.flight_out, r.status])} plain label="Change" edit={{
+              id: r.id, kind: turn ? 'turnaround' : 'layover', code: String(m.iata ?? ''), city: String(m.city ?? city), flightOut: qr(m.flight_out), flightBack: qr(m.flight_back),
+              leave: m.leave_doh ?? '', land: m.land_out ? there(dohaMs(m.land_out), m.tz) : '', dep: m.depart_back ? there(dohaMs(m.depart_back), m.tz) : '', ret: m.return_doh ?? '',
+            }} />}
           </article>
         )
       })}

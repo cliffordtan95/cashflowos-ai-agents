@@ -361,3 +361,6 @@ details.tr-says summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .tr-spot .tr-fine { margin: 0 0 8px !important; }
 .dt-raise p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
 .dt-raise p b { color: var(--ink); }
+
+.tr-week .sl span b { display: inline; font-weight: 600; }
+@media (max-width: 420px) { .tr-week .sl span { display: block; } }

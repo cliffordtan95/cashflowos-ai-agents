@@ -42,7 +42,7 @@ export type Board = {
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
   targets: { protein: number; kcal: number } | null
-  week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
+  week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'why' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
   landing: LandCheck | null
@@ -619,12 +619,14 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
   const [review, setReview] = useState<{ s: Result; extra?: number | 'new' } | null>(null)
   const [list, setList] = useState<'instead' | 'onTop' | null>(null)
   const choices = list ? board[list] : []
+  const why = rest && !board.done ? board.day.why : undefined
   return (
     <section className="tr-card tr-work">
       <div className="tr-title">
         <h2>{(review?.s ?? s).name}</h2>
         <span>{[s.strength ? PLACE[s.place] : '', !review && s.est && !rest ? `about ${s.est} min` : ''].filter(Boolean).join(' · ')}</span>
       </div>
+      {why && <p className="tr-note">{why}, so today is for recovery.</p>}
       {!rest && !board.done && (
         <label className="tr-check tr-gentle">
           <input type="checkbox" checked={board.tired} disabled={busy} onChange={e => send({ op: 'tired', on: e.target.checked })} />
@@ -1044,12 +1046,13 @@ function Week({ board, busy, send }: { board: Board; busy: boolean; send: (b: Re
           return (
             <li key={d.date} className={board.rosterEnd && d.date > board.rosterEnd ? 'dim' : ''}>
               <div><b>{day(d.date)}</b><span>{d.headline}{d.event && `, ${d.event.label.toLowerCase()} ${d.event.about ? '~' : ''}${at(d.event.at, d.tz)}`}{d.standby && `, ${d.standby.toLowerCase()}`}{d.tz !== 'Asia/Qatar' && ' · local time'}</span></div>
-              <div><b>{d.session}</b><span>{d.gym ? at(d.gym, d.tz) : d.fresh ? 'No sweat before duty' : 'Rest'}{d.together && ', both free'}</span></div>
-              <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} />{at(b.start, b.tz)}–{at(b.end, b.tz)}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
+              <div><b>{d.session === 'Recovery' && d.why && !/^(Recovering|You reached|A rest day)/.test(d.why) ? 'No gym' : d.session}</b><span>{d.gym ? at(d.gym, d.tz) : d.fresh ? 'No sweat before duty' : d.why ?? 'Rest'}{d.together && ', both free'}</span></div>
+              <div className="sl">{s.map((b, i) => <span key={i}><i className={b.kind} /><b>{b.kind === 'early' ? 'Nap before work' : b.end - b.start < 4 * HOUR ? 'Nap' : 'Sleep'}</b> {at(b.start, b.tz)}–{at(b.end, b.tz)}{dateIn(b.start, b.tz) > d.date && ` (${day(dateIn(b.start, b.tz)).slice(0, 3)} morning)`}{b.tz !== d.tz && ` ${b.city}`}</span>)}</div>
             </li>
           )
         })}
       </ul>
+      <p className="tr-fine">Roster changed? <a className="tr-link" href="/trips#duty">Add or change a duty</a></p>
       <p className="tr-fine">Times are local to where you are. “~” means estimated. Add your pick-up on the Trips page and your sleep moves with it.{board.rosterEnd && board.week.some(d => d.date > board.rosterEnd!) && ' Grey days are after your saved roster.'}</p>
       {board.recent.length > 0 && <p className="tr-note">Lately: {board.recent.map(x => `${day(x.date)} ${x.name}${x.feel ? ` (${x.feel})` : ''}`).join(' · ')}</p>}
       {!past && board.past.map(x => <button key={x.date} className="tr-link tr-fix" onClick={() => setFix(x.date)}>Edit {day(x.date)}, {x.name}{x.time && `, ${at(x.time[0], x.tz)}–${at(x.time[1], x.tz)}`}</button>)}

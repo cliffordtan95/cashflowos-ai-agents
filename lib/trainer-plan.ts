@@ -435,7 +435,8 @@ export type DayPlan = {
   date: string; tz: string; city: string; home: boolean
   headline: string; event: { label: string; at: number; about: boolean } | null
   sleeps: (Block & { tz: string; city: string })[]; gym: number | null; together: boolean; kind: 'strength' | 'cardio' | 'rest'; coffee: number | null
-  blocks: Block[]; standby: string | null; outs: Busy[]; fresh?: boolean; sbOpen?: boolean // sbOpen: on standby, but its times are not known
+  blocks: Block[]; standby: string | null; outs: Busy[]; fresh?: boolean; why?: string; sbOpen?: boolean // why: the reason for a rest day.
+  // sbOpen: on standby, but its times are not known
 }
 
 // Great-circle distance from Doha → a rough flight time, when nothing better is known.
@@ -1031,7 +1032,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
       const want = seg.home ? p.home : p.away
       if (gym !== null && want !== 'body' && localHour(gym, z) < 7) { gym = null; together = false }
     }
-    const landedToday = landedOn(seg, date)
+    const wasFree = gym !== null, landedToday = landedOn(seg, date)
     const nightOut = sleeps.some(b => b.seg === seg && b.kind === 'early' && b.start >= d0 && b.start < d1 && b.end - b.start > 2.5 * HOUR)
     const recent = Array.from({ length: 6 }, (_, k) => addDays(date, -1 - k))
     const did = (d: string) => (log[d]?.done ? log[d].w : undefined) ?? planned[d]
@@ -1083,8 +1084,21 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
     for (let k = 0; k + 1 < segs.length; k++) duty.push({ kind: 'duty', start: segs[k].end, end: segs[k + 1].start })
     for (const s of onCall) if (!s.open) duty.push({ kind: 'duty', start: s.from, end: s.to })
     const clip = (b: Block) => ({ kind: b.kind, start: Math.max(b.start, d0), end: Math.min(b.end, d1) })
+    // Why there is no workout, in words: a rest day should never look like a mistake.
+    const t = (ms: number) => clock(ms, z), called = onCall.some(s => s.start < d1 && s.end > d0 + 6 * HOUR), night = seg.arrived !== null && localDate(seg.arrived, z) === date
+    const why = kind !== 'rest' || log[date]?.w ? undefined
+      : !inDay ? 'You are flying'
+      : leaves !== null && night ? `You land at ${t(seg.arrived!)} and leave again at ${t(leaves)}`
+      : leaves !== null && localDate(leaves, z) === date ? seg.pickup || !seg.home ? `Too close to your pick-up at ${t(leaves)}` : `Too close to leaving home, about ${t(leaves)}`
+      : lands !== null ? `You land at ${t(lands)}`
+      : landedToday && seg.longFlight ? 'Recovering from a long flight'
+      : seg.home && called ? 'You are on standby'
+      : busy.some(x => hasDrinks(x) && x.end + 12 * HOUR > d0 + 10 * HOUR && x.start < d1) ? 'Going out with drinks'
+      : trained >= p.days ? `You reached your ${p.days} workouts this week`
+      : saveIt ? 'Saved for a day you can train together'
+      : wasFree ? 'A rest day between workouts' : 'No good time left today'
     const blocks = [...mine.map(({ kind, start, end }) => ({ kind, start, end })), ...duty, ...(gym !== null ? [{ kind: 'gym' as const, start: gym, end: really?.[1] ?? gym + gymLen }] : []), ...busy.filter(x => !x.cal).map(x => ({ kind: 'out' as const, start: x.start, end: x.end }))].map(clip).filter(b => b.end - b.start >= 5 * MIN)
-    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, ...(kind === 'rest' && fresh.some(x => clashes(d0 + 12 * HOUR, [x])) ? { fresh: true } : {}), standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
+    out.push({ date, tz: z, city: seg.city, home: seg.home, headline, event, sleeps: list.map(({ kind, start, end, real, seg: s }) => ({ kind, start, end, tz: s.tz, city: s.city, ...(real ? { real } : {}) })), gym, together, kind, coffee, blocks, ...(why ? { why } : {}), ...(kind === 'rest' && fresh.some(x => clashes(d0 + 12 * HOUR, [x])) ? { fresh: true } : {}), standby: seg.home ? codes.get(date) ?? null : null, ...(seg.home && onCall.some(s => s.open && localDate(s.start, DOHA) === date) ? { sbOpen: true } : {}), outs: busy.filter(x => x.end > d0 && x.start < d1) })
   }
   // The long sleep that just ended, to ask how it was.
   // The nap before an afternoon, evening or night pick-up is asked about on its own.

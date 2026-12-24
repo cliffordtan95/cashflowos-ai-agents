@@ -15,6 +15,7 @@ import { globeData, personLabel } from '@/lib/globe'
 import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs, standbyList, standbyTimes, isAirportStandby } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
+import DutyEdit from './DutyEdit'
 import RosterUpload from './RosterUpload'
 import { backDuty, missingTimes } from '@/lib/trainer-plan'
 import RosterCheck from '@/app/_components/RosterCheck'
@@ -187,6 +188,8 @@ export default async function Trips() {
 
       <RosterUpload />
 
+      {people.some(p => crew === !!p.role) && <DutyEdit label="Add a duty" />}
+
       <DutyBoard items={duty} now={nowMs} />
 
       {people.length > 0 && days.length > 1 && (
@@ -319,7 +322,7 @@ export default async function Trips() {
           <p style={{ ...soft, margin: '-4px 0 10px', color: 'var(--ink-faint)' }}>
             Roster {fmtD(p.start)} – {fmtD(p.end)}
           </p>
-          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} standby={standbyDays(p.person)} person={p.person} />
+          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} standby={standbyDays(p.person)} person={p.person} mine={crew === !!p.role} />
         </section>
       ))}
 
