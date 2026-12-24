@@ -104,8 +104,8 @@ export default async function Approvals() {
 
   return (
     <>
-      <h1 className="ph">Approvals 🙋</h1>
-      <p className="cap">What your robots want to do — approve or reject here, or from Telegram. Same decision either way.</p>
+      <h1 className="ph">Approvals</h1>
+      <p className="cap">Say yes or no here, or on Telegram.</p>
 
       {/* ---- Pending: the "needs your YES" list ---- */}
       <p className="rowlabel">Pending{live.length ? ` (${live.length})` : ''}</p>

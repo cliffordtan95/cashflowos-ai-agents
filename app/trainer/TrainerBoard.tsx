@@ -118,7 +118,7 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
       </header>
       {!board.hasRoster && <div className="banner info">No roster found for you yet, so this is a plan for days at home. Send your roster to Ginger on Telegram and it will plan around your flights.</div>}
       {error && <div className="banner" role="alert">{error}</div>}
-      <div className="dt-tabs" role="tablist" aria-label="Trainer">
+      <div className="dt-tabs seg" role="tablist" aria-label="Trainer">
         {([['today', 'Today'], ['data', 'My data']] as const).map(([v, t]) => <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{t}{v === 'data' && news && <i aria-label="New" />}</button>)}
       </div>
       {tab === 'today' ? <>

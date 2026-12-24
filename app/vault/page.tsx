@@ -80,8 +80,8 @@ export default async function Vault() {
 
   return (
     <>
-      <h1 className="ph">Vault 📸</h1>
-      <p className="cap">Every receipt &amp; document your robot filed — shown via short-lived signed links.</p>
+      <h1 className="ph">Vault</h1>
+      <p className="cap">Your receipts and documents.</p>
 
       {/* A read error (usually schema not run yet) — calm, plain English. */}
       {error ? (

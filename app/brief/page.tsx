@@ -45,7 +45,7 @@ export default async function Brief() {
       <style>{CSS}</style>
       <p className="br-date">{fmtDay(today)}</p>
       <h1 className="ph">Today&apos;s brief</h1>
-      <p className="cap">Your day, trips and weather, always up to date.</p>
+      <p className="cap">Your day, trips and weather.</p>
 
       {cal ? (
         <section className="br-card">
@@ -115,7 +115,7 @@ export default async function Brief() {
 const CSS = `
 .br{max-width:720px}
 .br-date{margin:0 0 2px;font-size:12px;font-weight:600;color:var(--clay);letter-spacing:.04em;text-transform:uppercase}
-.br-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.br-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px;margin-bottom:14px}
 .br-card h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px;font-size:14px;font-weight:600;color:var(--ink)}
 .br-card h2 a{font-size:12px;font-weight:500;color:var(--clay);text-decoration:none}
 .br-card ul{list-style:none;margin:0;padding:0}

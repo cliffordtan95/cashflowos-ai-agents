@@ -6,7 +6,6 @@ import { getRole } from '@/lib/role'
 import { couple } from '@/lib/couple'
 import { canSee, whoOf, isDone } from '@/lib/tasks'
 import TaskBoard, { type TaskItem } from './TaskBoard'
-import TaskTick from '@/app/_components/TaskTick'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,13 +29,10 @@ export default async function Tasks() {
 
   return (
     <>
-      <h1 className="ph">Tasks <TaskTick open={items.filter(i => !i.done && (i.list === 'both' || i.list === (role === 'crew' ? 'partner' : 'owner'))).length} /></h1>
-      <p className="cap">
-        {role === 'crew'
-          ? `Your own list and the one you share with ${owner}. Tell Ginger “add task …” to add one from Telegram.`
-          : `Your own list, the one you share with ${partner ?? 'her'}, and hers. ${partner ?? 'She'} sees “Both of us” and her own, never yours. Tell Ginger “add task … for both of us” from Telegram.`}
-      </p>
+      <h1 className="ph">Tasks</h1>
+      <p className="cap">Your own list, and the one you share.</p>
       <TaskBoard items={items} crew={role === 'crew'} owner={owner} partner={partner ?? 'Her'} today={todayISO()} />
+      <p className="cap" style={{ marginTop: 14 }}>{role === 'crew' ? 'On Telegram: “add task …”.' : 'On Telegram: “add task …” or “add task … for both of us”.'}</p>
     </>
   )
 }

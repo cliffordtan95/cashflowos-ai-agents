@@ -23,8 +23,8 @@ export default async function Customers() {
 
   return (
     <>
-      <h1 className="ph">Customers 🤝</h1>
-      <p className="cap">Who's bought — what they owe, last touch, next action.</p>
+      <h1 className="ph">Customers</h1>
+      <p className="cap">Who bought, what they owe, what's next.</p>
 
       {customers.length === 0 ? (
         <Empty label="customers" />

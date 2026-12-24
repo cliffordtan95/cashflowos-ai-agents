@@ -49,7 +49,7 @@ export default function RosterUpload() {
       <div className="ru-row">
         <div>
           <b>✈️ New roster?</b>
-          <span>Upload the PDF or a screenshot. Your trips, duty times, sleep and workouts update by themselves.</span>
+          <span>Upload the PDF or a screenshot, or send it to Ginger on Telegram with the caption “roster”. Your trips, duty times, sleep and workouts update by themselves.</span>
         </div>
         <button type="button" className="btn ru-btn" disabled={busy} onClick={() => pick.current?.click()}>
           {busy ? 'Reading…' : 'Upload roster'}
@@ -63,7 +63,7 @@ export default function RosterUpload() {
 }
 
 const CSS = `
-.ru{background:var(--card,#fff);border:1px solid var(--line,#eadfce);border-radius:18px;padding:14px 16px;margin:18px 0}
+.ru{background:var(--card,#fff);border:1px solid var(--line,#eadfce);border-radius:var(--r-20);padding:14px 16px;margin:18px 0}
 .ru-row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .ru-row>div{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ru-row span{font-size:13px;color:var(--ink-soft,#6b6257)}

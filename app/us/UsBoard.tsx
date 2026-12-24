@@ -143,10 +143,10 @@ export default function UsBoard(props: {
   return (
     <div className="us">
       <style>{CSS}</style>
-      <h1 className="ph">Us ❤️</h1>
-      <p className="cap">{owner} &amp; {partner}: time together, shared goals, who owes who, and everywhere you&apos;ve been.</p>
+      <h1 className="ph">Us</h1>
+      <p className="cap">Time together, goals, money and places.</p>
       {note && <div className="us-note" role="status" onClick={() => setNote(null)}>{note}</div>}
-      <a href="/us/wrapped" className="us-wrapped-link">🎁 <b>Our {new Date(now).getMonth() === 0 ? new Date(now).getFullYear() - 1 : new Date(now).getFullYear()} Wrapped</b> · your year together <span>→</span></a>
+      <a href="/us/wrapped" className="us-wrapped-link">🎁 <b>Our {new Date(now).getMonth() === 0 ? new Date(now).getFullYear() - 1 : new Date(now).getFullYear()} Wrapped</b> <span>→</span></a>
 
       {/* 1 · Together countdown */}
       <section className="us-hero">
@@ -574,14 +574,14 @@ const CSS = `
 .us-hero-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
 .us-count { display: flex; gap: 14px; margin: 10px 0 6px; flex-wrap: wrap; }
 .us-count span { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.1); border-radius: 14px; padding: 8px 12px; min-width: 64px; }
-.us-count b { font-family: Georgia, serif; font-weight: 400; font-size: clamp(30px, 6vw, 44px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.us-count b { font-weight: 650; letter-spacing: -.02em; font-size: clamp(30px, 6vw, 44px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .us-count i { font-style: normal; font-size: 11px; opacity: .75; }
 .us-hero-sub { font-size: 14px; opacity: .92; }
 .us-windows { list-style: none; padding: 0; margin: 14px 0 0; border-top: 1px solid rgba(255,255,255,.15); }
 .us-windows li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
 .us-hero-foot { font-size: 11.5px; opacity: .65; margin-top: 10px; }
 .us-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.us-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 16px; }
+.us-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-20); padding: 16px 18px; margin-bottom: 16px; }
 .us-card h2 { font-size: 16px; margin: 0 0 10px; }
 .us-soft { color: var(--ink-soft); font-size: 13px; }
 .us-goal { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -593,7 +593,7 @@ const CSS = `
 .us-inline input { width: 110px; }
 .us-split input[name=title] { flex: 1 1 140px; } .us-split input[name=amount] { width: 90px; }
 .us-new form input[name=title], .us-new form input[name=city], .us-new form input[name=note] { flex: 1 1 150px; }
-.us button { border: 0; background: var(--clay); color: #fff; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+.us button { border: 0; background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .us button:disabled { opacity: .5; }
 .us .us-x { background: none; color: var(--ink-faint); padding: 2px 8px; font-size: 18px; line-height: 1; }
 .us-new { margin-top: 10px; } .us-new summary { cursor: pointer; color: var(--clay-deep); font-weight: 600; font-size: 14px; }
@@ -607,7 +607,7 @@ const CSS = `
 .us-settled { opacity: .45; }
 .us-travel-totals { display: flex; gap: 10px; margin: 4px 0 10px; }
 .us-travel-totals span { flex: 1; background: var(--clay-tint); border-radius: 12px; padding: 8px 10px; text-align: center; font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; }
-.us-travel-totals b { font-family: Georgia, serif; font-weight: 400; font-size: 26px; color: var(--clay-deep); line-height: 1.1; }
+.us-travel-totals b { font-weight: 650; letter-spacing: -.02em; font-size: 26px; color: var(--clay-deep); line-height: 1.1; }
 .us-countries { list-style: none; padding: 0; margin: 0 0 6px; }
 .us-countries li { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .us-flag { grid-row: span 2; font-size: 22px; line-height: 1.2; }
@@ -615,14 +615,14 @@ const CSS = `
 .us-map { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 16px; align-items: start; margin-top: 8px; }
 .us-globe { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
 .us-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.us .us-photo { position: relative; background: var(--paper); color: var(--ink); border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; text-align: left; display: flex; flex-direction: column; }
+.us .us-photo { position: relative; font-weight: 400; background: var(--paper); color: var(--ink); border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; text-align: left; display: flex; flex-direction: column; }
 .us .us-photo.on { border-color: var(--clay); }
 .us-photo img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
 .us-nophoto { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 28px; background: var(--clay-tint); }
 .us-cap { padding: 6px 8px; font-size: 12.5px; }
 .us-cap em { display: block; font-style: normal; color: var(--ink-soft); font-size: 12px; }
-.us-wrapped-link { display: flex; align-items: center; gap: 8px; text-decoration: none; margin: 0 0 14px; padding: 12px 16px; border-radius: 16px; color: #FBF3EA;
-  background: linear-gradient(110deg, #1E3258, #6B4E7A 55%, #C9703F); box-shadow: 0 6px 16px rgba(30,30,60,.2); font-size: 14px; }
+.us-wrapped-link { display: flex; align-items: center; gap: 8px; text-decoration: none; margin: 0 0 14px; padding: 14px 18px; border-radius: var(--r-20); color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); font-size: 14px; }
 .us-wrapped-link span { margin-left: auto; font-size: 18px; }
 .us-hero-ideas { margin-top: 10px; }
 .us .us-ideas-btn { background: rgba(255,240,225,.16); color: #FBE9DA; border: 1px solid rgba(255,220,190,.3); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
@@ -663,7 +663,7 @@ const CSS = `
 .us-thumb .us-cover-tag { left: 4px; bottom: 4px; font-size: 10px; padding: 1px 6px; }
 .us-strip img { height: min(320px, 56vw); width: auto; max-width: 88%; object-fit: cover; border-radius: 10px; scroll-snap-align: center; flex: none; }
 .us-gallery-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-.us-addphotos { background: var(--clay); color: #fff; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+.us-addphotos { background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .us .us-ghost { background: none; color: var(--rust); border: 1px solid var(--line); }
 .us-pick { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); flex: 1 1 200px; }
 .us .us-del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.5); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }

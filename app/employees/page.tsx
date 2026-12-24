@@ -42,8 +42,8 @@ export default async function Employees() {
 
   return (
     <>
-      <h1 className="ph">AI Employees 🤖</h1>
-      <p className="cap">Your robot team — each one&apos;s job and how much it&apos;s allowed to do on its own.</p>
+      <h1 className="ph">AI Employees</h1>
+      <p className="cap">What each robot does, and what it may do alone.</p>
       {AGENTS.map(a => {
         const run = lastRuns[a.key]
         return (

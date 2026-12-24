@@ -163,10 +163,9 @@ export default async function Trips() {
 
   return (
     <>
-      <h1 className="ph">Trips ✈️</h1>
+      <h1 className="ph">Trips</h1>
       <p className="cap">
-        Each roster side by side, when you&apos;re both in Doha, and the weather where you&apos;re going. Send a roster to
-        Ginger with the caption &quot;roster&quot; (or &quot;wife roster&quot; for hers). All times are Doha time.
+        Both rosters and the weather, in Doha time.
       </p>
 
       <CrewGlobe data={await globeData(all, { crew })} />

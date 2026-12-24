@@ -6,7 +6,7 @@ type Mode = 'app' | 'telegram' | 'both'
 const b64 = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)) }
 const post = (body: object) => fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => ({ ok: false, message: 'No connection. Please try again.' }))
 
-export default function NotifyBoard({ publicKey, crew }: { publicKey: string; crew: boolean }) {
+export default function NotifyBoard({ publicKey }: { publicKey: string }) {
   const [support, setSupport] = useState<'checking' | 'ok' | 'install' | 'no'>('checking')
   const [on, setOn] = useState(false)
   const [denied, setDenied] = useState(false)
@@ -55,7 +55,7 @@ export default function NotifyBoard({ publicKey, crew }: { publicKey: string; cr
   async function test() { setBusy(true); const r = await post({ op: 'test' }); setBusy(false); setMsg({ ok: !!r.ok, text: r.message }) }
 
   return (
-    <div className={`nt${crew ? ' nt-blue' : ''}`}>
+    <div className="nt">
       <style>{CSS}</style>
       <h2 className="ph" style={{ fontSize: 18 }}>Notifications</h2>
       <p className="nt-sub">Pick-ups, wake-ups, landings, tasks, the morning brief and Us updates, straight to this phone. Free, no AI.</p>
@@ -89,7 +89,7 @@ export default function NotifyBoard({ publicKey, crew }: { publicKey: string; cr
 const CSS = `
 .nt{max-width:560px}
 .nt-sub{color:var(--ink-soft);margin:4px 0 16px}
-.nt-card{background:var(--card,#fff);border:1px solid var(--line,#eadfce);border-radius:18px;padding:16px;margin-bottom:14px}
+.nt-card{background:var(--card,#fff);border:1px solid var(--line,#eadfce);border-radius:var(--r-20);padding:16px;margin-bottom:14px}
 .nt-card h2{font-size:15px;margin:0 0 10px}
 .nt-card p{margin:0;font-size:14px;color:var(--ink-soft)}
 .nt-main{width:100%;min-height:44px}
@@ -98,8 +98,7 @@ const CSS = `
 .nt-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--clay-deep);cursor:pointer;min-height:32px}
 .nt-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .nt-pick button{min-height:44px;border-radius:12px;border:1px solid var(--line,#eadfce);background:transparent;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
-.nt-pick button.on{background:var(--ink,#1f2a44);color:#fff;border-color:transparent;font-weight:600}
-.nt-blue .nt-pick button.on{background:#7FB5E0;color:#0C2A44}
+.nt-pick button.on{background:var(--btn);color:var(--btn-ink);border-color:transparent;font-weight:600}
 .nt-fine{margin-top:10px!important;font-size:12.5px!important}
 .nt-msg{font-size:14px;color:#1E7B34}.nt-msg.bad{color:#B3261E}
 `

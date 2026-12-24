@@ -14,10 +14,10 @@ async function post(body: object) {
 const fmtDue = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 export default function TaskBoard({ items, crew, owner, partner, today }: { items: TaskItem[]; crew: boolean; owner: string; partner: string; today: string }) {
-  const lists: { key: Who; name: string; icon: string; color: string; ink?: string; hint: string }[] = crew
+  const lists: { key: Who; name: string; icon: string; color: string; hint: string }[] = crew
     ? [
-        { key: 'partner', name: 'Mine', icon: '🌸', color: '#A9D6F5', ink: '#17375E', hint: 'Only you (and ' + owner + ') see these' },
-        { key: 'both', name: 'Both of us', icon: '💞', color: '#F2A93B', ink: '#3A2405', hint: 'You both see these' },
+        { key: 'partner', name: 'Mine', icon: '🌸', color: '#A9D6F5', hint: 'Only you (and ' + owner + ') see these' },
+        { key: 'both', name: 'Both of us', icon: '💞', color: '#F2A93B', hint: 'You both see these' },
       ]
     : [
         { key: 'owner', name: 'Mine', icon: '🙋', color: '#6E96C4', hint: 'Only you see these' },
@@ -30,10 +30,10 @@ export default function TaskBoard({ items, crew, owner, partner, today }: { item
   return (
     <div className="tb">
       <style>{CSS}</style>
-      <div className="tb-tabs" role="tablist">
+      <div className="tb-tabs seg" role="tablist">
         {lists.map(l => (
-          <button key={l.key} role="tab" aria-selected={tab === l.key} className={tab === l.key ? 'on' : ''} style={{ ['--c' as any]: l.color, ['--on' as any]: l.ink ?? '#fff' }} onClick={() => setTab(l.key)}>
-            {l.icon} {l.name} <span className="tb-n">{openCount(l.key)}</span>
+          <button key={l.key} role="tab" aria-selected={tab === l.key} onClick={() => setTab(l.key)}>
+            {l.name} <span className="tb-n">{openCount(l.key)}</span>
           </button>
         ))}
       </div>
@@ -47,7 +47,7 @@ export default function TaskBoard({ items, crew, owner, partner, today }: { item
 }
 
 function Column({ list, items, lists, today, active }: {
-  list: { key: Who; name: string; icon: string; color: string; ink?: string; hint: string }
+  list: { key: Who; name: string; icon: string; color: string; hint: string }
   items: TaskItem[]; lists: { key: Who; name: string; icon: string }[]; today: string; active: boolean
 }) {
   const router = useRouter()
@@ -74,7 +74,7 @@ function Column({ list, items, lists, today, active }: {
   }
 
   return (
-    <section className={`tb-col${active ? ' tb-active' : ''}`} style={{ ['--c' as any]: list.color, ['--on' as any]: list.ink ?? '#fff' }}>
+    <section className={`tb-col${active ? ' tb-active' : ''}`} style={{ ['--c' as any]: list.color }}>
       <header className="tb-head">
         <span>{list.icon} {list.name}</span>
         <small>{list.hint}</small>
@@ -82,7 +82,7 @@ function Column({ list, items, lists, today, active }: {
       <form className="tb-add" onSubmit={add}>
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Add a task…" aria-label={`Add a task to ${list.name}`} maxLength={140} />
         <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date (optional)" />
-        <button disabled={busy || !title.trim()}>Add</button>
+        <button className="btn" disabled={busy || !title.trim()}>Add</button>
       </form>
       {err && <p className="tb-err">⚠️ {err}</p>}
       {open.length === 0 && <p className="tb-empty">Nothing here. ✨</p>}
@@ -145,22 +145,19 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
 }
 
 const CSS = `
-.tb-tabs{display:none;gap:6px;margin:4px 0 12px;overflow-x:auto}
-.tb-tabs button{flex:1;white-space:nowrap;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:8px 12px;font-weight:600;color:var(--ink-soft);cursor:pointer}
-.tb-tabs button.on{background:var(--c);border-color:var(--c);color:var(--on)}
+.tb-tabs{display:none}
+.tb .tb-tabs button{font-size:14px;padding:0 4px}
 .tb-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.08);font-size:11px;margin-left:2px}
-.tb-tabs button.on .tb-n{background:rgba(255,255,255,.3)}
 .tb-cols{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:14px;align-items:start}
-.tb-col{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:13px;padding:12px}
+.tb-col{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:var(--r-20);padding:16px}
 .tb-head{display:flex;flex-direction:column;margin-bottom:10px}
 .tb-head span{font-weight:700;font-size:16px}
 .tb-head small{color:var(--ink-faint);font-size:12px}
 .tb-add{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-.tb-add input{font:inherit;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--card);min-width:0}
+.tb-add input{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--line-2);border-radius:12px;background:var(--paper);color:var(--ink);min-width:0}
 .tb-add input:first-child{flex:1 1 140px}
 .tb-add input[type=date]{flex:0 0 auto;font-size:13px;color:var(--ink-soft)}
-.tb-add button{background:var(--c);color:var(--on);border:0;border-radius:9px;padding:8px 14px;font-weight:700;cursor:pointer}
-.tb-add button:disabled{opacity:.45}
+.tb-add .btn{min-height:44px}
 .tb-err{color:#A33;font-size:13px;margin:4px 0}
 .tb-empty{color:var(--ink-faint);font-size:13px;margin:10px 2px}
 .tb-list{list-style:none;margin:0;padding:0}
@@ -186,12 +183,15 @@ const CSS = `
 .tb-edit label{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink-soft)}
 .tb-edit input,.tb-edit select{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--card);color:var(--ink);box-sizing:border-box}
 .tb-edit button{min-height:44px;padding:8px 16px;font:inherit;border:1px solid var(--line-2);border-radius:9px;background:none;color:var(--ink-soft);cursor:pointer}
-.tb-edit .save{background:var(--c);color:var(--on);border-color:var(--c);font-weight:700}
+.tb-edit .save{background:var(--btn);color:var(--btn-ink);border-color:transparent;font-weight:600}
 .tb-donebtn{background:none;border:0;color:var(--ink-soft);font-size:13px;cursor:pointer;padding:8px 2px 2px}
 @media (max-width:760px){
   .tb-tabs{display:flex}
   .tb-cols{display:block}
   .tb-col{display:none}
-  .tb-col.tb-active{display:block}
+  .tb-col.tb-active{display:block;border-top:1px solid var(--line)}
+  .tb-head span{display:none}
+  .tb .tb-add input:first-child{flex:1 1 100%}
+  .tb .tb-add input[type=date]{flex:1;font-size:16px}
 }
 `

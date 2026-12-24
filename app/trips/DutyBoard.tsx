@@ -213,7 +213,7 @@ const CSS = `
 .dt-edit label{display:flex;align-items:center;gap:8px;font-weight:600}
 .dt-edit input{font:inherit;font-size:18px;padding:6px 8px;border:1px solid var(--line-2);border-radius:9px;background:var(--card)}
 .dt-prev{color:var(--ink-soft);font-size:13px}
-.dt-save{background:var(--clay);color:#fff;border:0;border-radius:9px;padding:8px 16px;font-weight:700;cursor:pointer}
+.dt-save{background:var(--btn);color:var(--btn-ink);border:0;border-radius:var(--r-13);min-height:40px;padding:8px 16px;font-weight:600;cursor:pointer}
 .dt-save:disabled{opacity:.5}
 .dt-ghost{background:none;border:1px solid var(--line-2);border-radius:9px;padding:7px 12px;cursor:pointer;color:var(--ink-soft)}
 .dt-note{margin:8px 0 0;font-size:13px;color:#2F6B3A}

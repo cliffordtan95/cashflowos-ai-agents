@@ -94,9 +94,9 @@ export default function MoneyBoard({ kind, items, today }: { kind: 'cash_in' | '
       <style>{CSS}</style>
       <form className="mb-card mb-form" onSubmit={save}>
         {isIn ? (
-          <div className="mb-seg" role="tablist">
-            <button type="button" className={mode === 'owed' ? 'on' : ''} onClick={() => setMode('owed')}>Someone owes me</button>
-            <button type="button" className={mode === 'got' ? 'on' : ''} onClick={() => setMode('got')}>I received money</button>
+          <div className="mb-seg seg" role="tablist">
+            <button type="button" role="tab" aria-selected={mode === 'owed'} onClick={() => setMode('owed')}>Someone owes me</button>
+            <button type="button" role="tab" aria-selected={mode === 'got'} onClick={() => setMode('got')}>I received money</button>
           </div>
         ) : null}
         <div className="mb-fields">
@@ -141,24 +141,22 @@ export default function MoneyBoard({ kind, items, today }: { kind: 'cash_in' | '
 
 const CSS = `
 .mb{display:flex;flex-direction:column;gap:28px;max-width:760px}
-.mb-card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.mb-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20)}
 .mb-form{padding:16px;display:flex;flex-direction:column;gap:12px}
-.mb-seg{display:inline-flex;background:var(--paper-2);border-radius:10px;padding:3px;align-self:flex-start}
-.mb-seg button{border:0;background:none;padding:7px 12px;border-radius:8px;font:inherit;font-size:13px;color:var(--ink-soft);cursor:pointer}
-.mb-seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.mb .mb-seg{margin:0}
 .mb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .mb input{font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--paper);color:var(--ink);min-width:0}
 .mb input:focus{outline:none;border-color:var(--clay);box-shadow:0 0 0 3px var(--clay-tint)}
 .mb-labels{display:flex;flex-wrap:wrap;gap:6px}
 .mb-labels button{font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--ink-soft);cursor:pointer}
-.mb-labels button.on{background:var(--btn);border-color:var(--btn);color:var(--card)}
+.mb-labels button.on{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 .mb-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mb-note{font-size:13px;color:var(--sage)}
 .mb-note.err{color:var(--rust)}
-.mb-btn{font:inherit;font-size:13px;font-weight:500;padding:7px 12px;border-radius:9px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.mb-btn{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:var(--r-13);border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
 .mb-btn:hover:not(:disabled){background:var(--paper-2)}
 .mb-btn:disabled{opacity:.5;cursor:default}
-.mb-btn.primary{background:var(--btn);border-color:var(--btn);color:var(--card)}
+.mb-btn.primary{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 .mb-btn.primary:hover:not(:disabled){background:var(--clay-deep);border-color:var(--clay-deep)}
 .mb-btn.lg{padding:10px 22px;font-size:14px}
 .mb-btn.danger{color:var(--rust)}

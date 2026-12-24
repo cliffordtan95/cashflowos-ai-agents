@@ -21,8 +21,8 @@ export default async function Content() {
 
   return (
     <>
-      <h1 className="ph">Content 📣</h1>
-      <p className="cap">Your marketing calendar — posts, reels, carousels & ads.</p>
+      <h1 className="ph">Content</h1>
+      <p className="cap">Your posts, reels and ads.</p>
 
       <div className="grid">
         <Stat label="Drafts" value={count('draft')} />

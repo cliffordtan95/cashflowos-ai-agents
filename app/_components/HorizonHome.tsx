@@ -446,7 +446,7 @@ const CSS = `
 .hz-brief:hover { background: rgba(244,230,214,.24); }
 .hz-top { position: absolute; top: 12px; right: 16px; z-index: 2; display: flex; align-items: center; gap: 10px; font-size: 13px; color: #D8CFC8; }
 .hz-hello { position: absolute; top: 44px; left: 0; right: 0; text-align: center; padding: 0 16px; }
-.hz-hello h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(24px, 3.2vw, 36px); color: #FBF3EA; margin: 0; }
+.hz-hello h1 { font-weight: 650; letter-spacing: -.02em; font-size: clamp(24px, 3.2vw, 36px); color: #FBF3EA; margin: 0; }
 .hz-hello p { margin: 6px 0 0; font-size: 13px; color: #C9C3CF; }
 .hz-globe { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(48%, 62vh); aspect-ratio: 1; touch-action: none; cursor: grab; }
 .hz-shadow { position: absolute; left: 50%; top: calc(50% + min(24%, 31vh)); width: min(24%, 30vh); height: 14px; transform: translateX(-50%);
@@ -468,7 +468,7 @@ const CSS = `
 .hz-call i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .hz-call b { font-weight: 600; }
 .hz-shared { background: rgba(255,214,107,.2); border-color: rgba(255,214,107,.4); color: #FFF6DE; }
-.hz-count b { font-family: Georgia, serif; font-weight: 400; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
+.hz-count b { font-weight: 650; letter-spacing: -.02em; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
 .hz-install { position: absolute; bottom: 16px; left: 16px; width: max-content; max-width: calc(50% - 140px); z-index: 3; display: flex; align-items: center; gap: 8px; justify-content: center;
   background: rgba(250,242,232,.96); color: #3E3431; border-radius: 14px; padding: 8px 34px 8px 12px; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .hz-install .hz-x { top: 3px; }
@@ -503,9 +503,11 @@ const CSS = `
 .hz-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; color: #8A7D77; cursor: pointer; }
 /* Phones: one column that flows top to bottom (greeting, countdown, globe,
    moons, chips), so a longer greeting can never slide under the globe. */
-.hz-narrow { height: auto; min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; padding: 40px 0 84px; }
-.hz-narrow .hz-hello { position: relative; top: auto; order: 1; }
+.hz-narrow { height: auto; min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; padding: 60px 0 84px; }
+.hz-narrow .hz-hello { position: relative; top: auto; order: 1; width: 100%; }
 .hz-narrow .hz-hello h1 { font-size: 24px; }
+.hz-narrow .hz-next, .hz-narrow .hz-count { max-width: 100%; border-radius: 20px; }
+.hz-narrow .hz-count { flex-wrap: wrap; justify-content: center; gap: 0 6px; }
 .hz-narrow .hz-count b { font-size: 17px; }
 .hz-narrow .hz-call { font-size: 11px; }
 .hz-narrow .hz-globe { position: relative; left: auto; top: auto; transform: none; width: 86%; order: 2; margin-top: 10px; }

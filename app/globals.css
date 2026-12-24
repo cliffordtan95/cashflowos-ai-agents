@@ -10,9 +10,17 @@
 
   --ink:       #2B2A3D; /* primary text           */
   --ink-soft:  #6A5A55; /* secondary text         */
-  --ink-faint: #846F63; /* faint labels / micro-caps */
+  --ink-faint: #776357; /* faint labels / micro-caps */
 
-  --btn:       #1E3258;             /* buttons              */
+  --btn:       #1E3258;             /* main button: ground, ink, hover */
+  --btn-ink:   #FFFFFF;
+  --btn-hover: #2B4577;
+  --btn2:      var(--paper-2);      /* second button        */
+  --btn2-ink:  var(--ink);
+  --btn2-line: var(--line-2);
+  --btn2-hover:#EFD2B6;
+  --navy:      linear-gradient(180deg, #0C172C, #1A2D50); /* dark cards: the top of the Home sky */
+  --navy-mid:  #13223E;
   --nav:       rgba(255,250,244,.9); /* phone menu bar      */
   --clay:      #3D5A94;             /* primary accent       */
   --clay-deep: #2C4678;             /* hover / pressed      */
@@ -57,6 +65,17 @@
   --f-nurture: var(--rust);
 }
 
+/* 🩵 The crew login: baby blue with peach on every page (set on <html> in layout.tsx).
+   It sits on the same element as :root, so the aliases above follow it. */
+html[data-theme=blue] {
+  --paper: #EFF7FD; --paper-2: #CFE8FA; --card: #FFFFFF; --nav: rgba(255,255,255,.88);
+  --ink: #17375E; --ink-soft: #48658A; --ink-faint: #546C87; --dim: #5A7291;
+  --line: #D3E6F5; --line-2: #BEDAEF; --clay: #2F6FA8; --clay-deep: #245C8E;
+  --clay-tint: rgba(47,111,168,.10); --clay-tint-2: rgba(47,111,168,.18);
+  --btn: #A9D6F5; --btn-ink: #17375E; --btn-hover: #93C9EF;
+  --btn2: #FFEDE5; --btn2-ink: #8F3A1B; --btn2-line: transparent; --btn2-hover: #FFDFD2;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -94,10 +113,16 @@ code {
 
 .main { flex: 1; min-width: 0; padding: 40px 44px; max-width: 1180px; }
 .ph { font-size: 26px; font-weight: 700; margin: 0; color: var(--ink); letter-spacing: -0.02em; }
-.cap { color: var(--ink-faint); font-size: 14px; margin: 6px 0 28px; }
+.cap { color: var(--ink-faint); font-size: 14px; margin: 4px 0 20px; }
+
+/* one tab switch for the whole app */
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--clay-tint); margin-bottom: 14px; }
+.seg button { position: relative; flex: 1; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+.seg button:is([aria-selected=true], [aria-pressed=true]) { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(20,30,60,.14); }
+.seg button:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 24px; }
-.stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-20); padding: 18px; }
 .stat .l { color: var(--ink-faint); font-size: 12px; font-weight: 500; margin: 0 0 8px; }
 .stat .v { font-size: 26px; font-weight: 650; margin: 0; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stat.yes { border-color: var(--clay-tint-2); background: var(--clay-tint); }
@@ -234,7 +259,7 @@ code {
 .ms-foot .ms-close { margin-top: 0; }
 .ms-grid button { position: relative; font-family: inherit; cursor: pointer; }
 .ms-grid button[aria-pressed=true] { background: var(--paper-2); border-color: var(--btn); font-weight: 600; }
-.ms-num { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--btn); color: #fff; font-size: 11.5px; }
+.ms-num { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: 11.5px; }
 .ms-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ms-grid a, .ms-grid button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -282,11 +307,11 @@ code {
 .tag.live { background: rgba(75,122,90,.16); color: #2E5A40; }         /* 🟢 sage */
 .tag.proactive { background: rgba(182,128,42,.18); color: #6E521A; }   /* 🟡 honey */
 .tag.soon { background: var(--paper-2); color: var(--ink-faint); }
-.btn { background: var(--btn); color: #FFFFFF; border: none; border-radius: var(--r-13); padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
-.btn:hover:not(:disabled) { background: #2B4577; }
+.btn { background: var(--btn); color: var(--btn-ink); border: none; border-radius: var(--r-13); padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.btn:hover:not(:disabled) { background: var(--btn-hover); }
 .btn:disabled { opacity: 0.55; cursor: default; }
-.btn.ghost { background: var(--paper-2); color: var(--ink); border: 1px solid var(--line-2); }
-.btn.ghost:hover:not(:disabled) { background: #EFD2B6; }
+.btn.ghost { background: var(--btn2); color: var(--btn2-ink); border: 1px solid var(--btn2-line); }
+.btn.ghost:hover:not(:disabled) { background: var(--btn2-hover); }
 .btn.danger { background: var(--rust); color: #FFFDF9; }
 .btn.danger:hover:not(:disabled) { background: #8A3E2D; }
 .btnrow { display: flex; gap: 8px; }

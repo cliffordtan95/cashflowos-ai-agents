@@ -140,15 +140,15 @@ const CSS = `
 .wr-back { align-self: flex-start; text-decoration: none; color: var(--clay, #C9703F); font-size: 14px; }
 .wr-card { border-radius: 24px; padding: 24px 22px; color: #FBF3EA; box-shadow: 0 10px 28px rgba(20,20,50,.18); }
 .wr-hero { background: linear-gradient(160deg,#0C172C 0%,#1E3258 40%,#6B4E7A 75%,#D39762 100%); text-align: center; padding: 40px 22px; }
-.wr-hero h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 44px; line-height: 1.05; margin: 10px 0; color: #fff; }
+.wr-hero h1 { font-weight: 700; letter-spacing: -.03em; font-size: 44px; line-height: 1.05; margin: 10px 0; color: #fff; }
 .wr-hero p { margin: 0; opacity: .85; }
 .wr-c1 { background: linear-gradient(150deg,#C9566F,#E08A6B); }
 .wr-c2 { background: linear-gradient(150deg,#2E4A7A,#4D5F88); }
 .wr-c3 { background: linear-gradient(150deg,#1E3258,#3F86D6); }
 .wr-c4 { background: linear-gradient(150deg,#6B4E7A,#C9703F); }
 .wr-kicker { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
-.wr-big { font-family: Georgia, serif; font-size: 52px; line-height: 1.1; margin: 8px 0 4px; color: #fff; }
-.wr-big span { font-family: -apple-system, system-ui, sans-serif; font-size: 18px; opacity: .9; }
+.wr-big { font-weight: 700; letter-spacing: -.03em; font-size: 52px; line-height: 1.1; margin: 8px 0 4px; color: #fff; }
+.wr-big span { font-size: 18px; font-weight: 500; letter-spacing: 0; opacity: .9; }
 .wr-row { font-size: 15px; opacity: .95; }
 .wr-row b { font-size: 17px; }
 .wr-soft { opacity: .85; font-size: 14px; }

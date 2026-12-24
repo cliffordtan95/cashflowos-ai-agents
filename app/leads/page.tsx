@@ -34,8 +34,8 @@ export default async function Leads() {
 
   return (
     <>
-      <h1 className="ph">Leads 🎯</h1>
-      <p className="cap">Your funnel: new → appointment → closed → nurture.</p>
+      <h1 className="ph">Leads</h1>
+      <p className="cap">From new lead to closed.</p>
 
       {leads.length === 0 ? (
         <Empty label="leads" />

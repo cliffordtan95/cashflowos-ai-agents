@@ -129,7 +129,7 @@ export default function TogetherCards({ windows, plans }: { windows: Window[]; p
 
 const CSS = `
 .tg{display:flex;flex-direction:column;gap:12px;max-width:760px}
-.tg-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.tg-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px}
 .tg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
 .tg-when{margin:0;font-size:15px;font-weight:600;color:var(--ink);line-height:1.4}
 .tg-when span{font-variant-numeric:tabular-nums}

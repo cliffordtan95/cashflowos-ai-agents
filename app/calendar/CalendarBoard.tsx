@@ -60,8 +60,9 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
     <div className="cal">
       <style>{CSS}</style>
       <h1 className="ph">Calendar</h1>
+      <p className="cap">Your duties, plans and sleep in one place.</p>
       <form className="cal-card cal-add" onSubmit={add} ref={top}>
-        <div className="cal-mode" role="group" aria-label="What to add">
+        <div className="cal-mode seg" role="group" aria-label="What to add">
           <button type="button" aria-pressed={mode === 'do'} onClick={() => pick('do')}>To do</button>
           <button type="button" aria-pressed={mode === 'out'} onClick={() => pick('out')}>Going out</button>
         </div>
@@ -162,7 +163,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
 
 const CSS = `
 .cal{max-width:720px}
-.cal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px;font-size:14px;line-height:1.5}
+.cal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px;margin-bottom:14px;font-size:14px;line-height:1.5}
 .cal-card h2{margin:0 0 10px;font-size:17px;font-weight:650;line-height:1.35;color:var(--ink)}
 .cal-card p{margin:0 0 12px;color:var(--ink-soft)}
 .cal input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;min-height:44px;font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--line-2);border-radius:12px;background:var(--paper);color:var(--ink)}
@@ -170,9 +171,6 @@ const CSS = `
 .cal-when label{font-size:13px;color:var(--ink-soft);min-width:0}
 .cal-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
 .cal-when.cal-when3{grid-template-columns:1fr 1fr}.cal-when3 label:first-child{grid-column:1/-1}
-.cal-mode{display:flex;gap:4px;padding:4px;margin-bottom:14px;border-radius:14px;background:var(--clay-tint)}
-.cal-mode button{flex:1;min-height:44px;border:0;border-radius:11px;background:none;font:inherit;font-weight:600;color:var(--ink-soft);cursor:pointer}
-.cal-mode button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .cal-foot .cal-fine{flex:1;margin:0 12px 0 0}
 .cal-msg span{display:block;margin-top:4px}
 .cal-day .k-plan{color:var(--ink-soft)}

@@ -129,8 +129,8 @@ export default function TripCards({ rows, forecasts, color, standby = [], person
 
 const CSS = `
 .tc{display:flex;flex-direction:column;gap:10px;max-width:760px}
-.tc-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:16px;padding:14px 16px}
-.tc-sb{background:#FFF8E1;border:1px solid #EFDDA6;border-left:3px solid #D9A928;border-radius:16px;padding:6px 16px;color:#4A3B08}
+.tc-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:var(--r-20);padding:14px 16px}
+.tc-sb{background:#FFF8E1;border:1px solid #EFDDA6;border-left:3px solid #D9A928;border-radius:var(--r-20);padding:6px 16px;color:#4A3B08}
 .tc-sbrow{display:flex;align-items:center;gap:12px;min-height:44px}
 .tc-sb b{font-size:14px;font-weight:650}
 .tc-sb small{display:block;font-size:12px;font-weight:400;color:#6F5A14}

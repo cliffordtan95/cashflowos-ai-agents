@@ -103,7 +103,7 @@ export default function Trends({ points, protein, children }: { points: Point[];
   const count = (k: number, what: string) => `${k} of ${n} days ${what}.`
   return (
     <div className="dt">
-      <div className="dt-range" role="group" aria-label="How many days">{[7, 28].map(x => <button key={x} type="button" aria-pressed={n === x} onClick={() => { setN(x); setPick(null) }}>{x === 7 ? '7 days' : '4 weeks'}</button>)}</div>
+      <div className="dt-range seg" role="group" aria-label="How many days">{[7, 28].map(x => <button key={x} type="button" aria-pressed={n === x} onClick={() => { setN(x); setPick(null) }}>{x === 7 ? '7 days' : '4 weeks'}</button>)}</div>
       <Chart {...all} title="Readiness" has={p => p.score !== null} lo={0} hi={100} ticks={[[0, '0'], [50, '50'], [100, '100']]}
         bars={p => [{ from: 0, to: p.score!, color: `var(--lv-${levelOfScore(p.score!)})` }]}
         value={p => <>{p.score}<small>{WORD[levelOfScore(p.score!)]}</small></>} say={p => `${p.score} of 100, ${WORD[levelOfScore(p.score!)]}`}
