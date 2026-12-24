@@ -13,7 +13,7 @@
 // 3) FOOD: targets from the setup form. Hidden in "careful" mode.
 import type { Rec } from '@/lib/records'
 import { dohaMs, isDohaDateTime, leaveHomeOf, wakeLeadMs, pickupOf, HOME_AFTER_LANDING_MS, standbyList, standbyTimes, standbyRest, lateNight, USUAL_NIGHT } from '@/lib/duty'
-import { liveOf } from '@/lib/live-times'
+import { liveOf, outLand } from '@/lib/live-times'
 import { fitted, isWalk, minsOf, restSec, LIMIT, LONG_LIMIT } from '@/lib/workout-time'
 
 const MIN = 60_000
@@ -386,19 +386,33 @@ export function flightMs(lat: unknown, lon: unknown): number {
 }
 
 const tripKey = (m: any) => String(m.leave_doh ?? m.return_doh)
-// The flight home from a layover. Crew rule there: wake-up call 3h before take-off, pick-up 2h
-// before. A wake-up call they keyed in (meta.wake_back, Doha time) wins: pick-up is 1h after it,
-// and without a live time take-off is 3h after it. Else take-off is live, or guessed from the landing.
-// Take-off: live (FlightAware), else the roster's time, else the roster landing minus the flight time.
-// The wake-up call never moves it: 3h before take-off is only the guess until the real call is keyed in.
-export function backDuty(m: any): { dep: number; land: number; wake: number; pickup: number; keyed: boolean; depLive: boolean; depFrom: 'live' | 'roster' | 'estimate' } | null {
+// The flight home from a layover. Crew rule there: wake-up call 3h before take-off, pick-up 1h after it.
+// Take-off is live (FlightAware) or the roster's own time. NEVER guessed: without one, dep is null, and so
+// are the wake-up call and pick-up, unless the real wake-up call was keyed in (meta.wake_back, Doha time).
+// The wake-up call never moves the take-off.
+// planEnd: how far a day at the layover may be planned. With no take-off that is hours before the earliest
+// it could be. It is only a limit for the planner, never a time to show.
+export type BackDuty = { dep: number | null; land: number; wake: number | null; pickup: number | null; keyed: boolean; depLive: boolean; planEnd: number }
+export function backDuty(m: any): BackDuty | null {
   if (!isDohaDateTime(m?.return_doh)) return null
   const live = liveOf(m), land = live.back?.on ?? live.back?.eon ?? dohaMs(m.return_doh)
   const keyed = isDohaDateTime(m.wake_back) ? dohaMs(m.wake_back) : null, known = live.back?.off ?? live.back?.eoff
-  const roster = isDohaDateTime(m.depart_back) ? dohaMs(m.depart_back) : null
-  const dep = known ?? roster ?? dohaMs(m.return_doh) - flightMs(m.lat, m.lon)
-  const wake = keyed ?? dep - 3 * HOUR
-  return { dep, land, wake, pickup: wake + HOUR, keyed: keyed !== null, depLive: known !== undefined, depFrom: known !== undefined ? 'live' : roster !== null ? 'roster' : 'estimate' }
+  const dep = known ?? (isDohaDateTime(m.depart_back) ? dohaMs(m.depart_back) : null)
+  const wake = keyed ?? (dep === null ? null : dep - 3 * HOUR), pickup = wake === null ? null : wake + HOUR
+  return { dep, land, wake, pickup, keyed: keyed !== null, depLive: known !== undefined, planEnd: pickup ?? dohaMs(m.return_doh) - 1.35 * flightMs(m.lat, m.lon) - 5 * HOUR }
+}
+// Flight times at a layover that nobody has told the app: asked for on Home, Trips, Trainer and Crew rest.
+export type Missing = { id: number; what: 'dep' | 'land'; flight: string; city: string; near: number; who?: string }
+export function missingTimes(rows: Rec[], person: string | null, now: number): Missing[] {
+  return rows.filter(r => r.category === 'trip' && r.status !== 'turnaround' && r.meta?.person && (!person || r.meta.person === person) && isDohaDateTime(r.meta.return_doh) && dohaMs(r.meta.return_doh) > now)
+    .sort((a, b) => String(a.meta.return_doh).localeCompare(String(b.meta.return_doh)))
+    .flatMap(r => {
+      const m = r.meta, city = String(m.city ?? m.iata ?? 'the layover'), qr = (f: unknown, or: string) => (f ? `QR${String(f).replace(/^QR/i, '')}` : or)
+      const base = { id: r.id as number, city, near: dohaMs(m.return_doh), ...(person ? {} : { who: String(m.person) }) }, out: Missing[] = []
+      if (isDohaDateTime(m.leave_doh) && outLand(m) === null && dohaMs(m.leave_doh) + flightMs(m.lat, m.lon) > now) out.push({ ...base, what: 'land', flight: qr(m.flight_out, 'your flight') })
+      if (backDuty(m)?.dep === null) out.push({ ...base, what: 'dep', flight: qr(m.flight_back, 'your flight home') })
+      return out
+    })
 }
 // A sleep they told the app about (tapped "Going to sleep", or typed in after): [start, end], end 0 = still asleep.
 export function realSleeps(log: Log): [number, number][] {
@@ -419,14 +433,14 @@ function segments(rows: Rec[], person: string, from: number, to: number): Seg[] 
     if (leave !== null && leave > home.at)
       out.push({ start: home.at, end: leave, tz: DOHA, city: 'Doha', home: true, wake: leave - wakeLeadMs(m), leave, pickup: pickupOf(m) !== null, arrived: home.arrived, longFlight: home.long, about: home.about, to: city, fromTrip: home.trip, flightH: home.h, overnight: home.night, nextTrip: tripKey(m), nextH: dur / HOUR })
     if (t.status !== 'turnaround') {
-      const known = live.out?.on ?? live.out?.eon
+      const known = outLand(m) ?? undefined
       const a = dep === null ? from : known ?? dep + dur
       const bd = land === null ? null : backDuty(m)
       const start = dep === null ? from : a + 75 * MIN
-      const out2 = bd === null ? to : bd.pickup // pick-up at the layover
+      const out2 = bd === null ? to : bd.planEnd // pick-up at the layover
       const tz = validTz(m.tz) ? m.tz : `Etc/GMT${-Math.round(Number(m.lon ?? 45) / 15) >= 0 ? '+' : ''}${-Math.round(Number(m.lon ?? 45) / 15)}`
       if (out2 - start >= 5 * HOUR)
-        out.push({ start, end: out2, tz, city, home: false, wake: bd === null ? null : bd.wake, leave: bd === null ? null : out2, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha', flightH: dur / HOUR, trip: tripKey(m), nextH: dur / HOUR })
+        out.push({ start, end: out2, tz, city, home: false, wake: bd === null ? null : bd.wake, leave: bd === null ? null : bd.pickup, pickup: false, arrived: dep === null ? null : a, longFlight: dur >= 5 * HOUR, about: known === undefined, to: 'Doha', flightH: dur / HOUR, trip: tripKey(m), nextH: dur / HOUR })
     }
     const t0 = dep === null ? 12 : localHour(dep, DOHA), t1 = land === null ? 0 : localHour(land, DOHA)
     const night = t.status === 'turnaround' && (t0 >= 19 || t0 < 3) && t1 >= 5 && t1 < 17
@@ -456,7 +470,7 @@ function sleepsOf(s: Seg, standby: Map<string, number>, own: Night = NIGHT): Blo
     for (const x of out) if (a < x.end + HOUR && b > x.start - HOUR) { if (x.start > a) b = Math.min(b, x.start - HOUR); else a = Math.max(a, x.end + HOUR) }
     a = Math.max(a, s.start); b = Math.min(b, limit)
     a = Math.round(a / (15 * MIN)) * 15 * MIN
-    if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b, ...(hard || b === limit ? { hard: true } : {}) })
+    if (b - a >= (least - 0.2) * HOUR) out.push({ kind, start: a, end: b, ...(hard || (b === limit && s.wake !== null) ? { hard: true } : {}) })
   }
   // By the local time at the hotel (or home) after landing:
   // night → sleep first; before 06:00 → sleep 5h; morning to 14:00 after a long flight → a nap before
@@ -668,13 +682,15 @@ function legsOf(t: Rec): RestLeg[] {
   const m = t.meta, live = liveOf(m), est = flightMs(m.lat, m.lon), city = String(m.city ?? m.iata ?? 'the layover')
   const legs: RestLeg[] = []
   if (isDohaDateTime(m.leave_doh)) {
-    const dep = live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh), land = live.out?.on ?? live.out?.eon ?? dep + est
-    legs.push({ off: !!live.out?.off, src: live.out?.on ?? live.out?.eon ? 'live' : 'distance', dir: 'out', dep, land, leave: leaveHomeOf(m, t.status) ?? dep - 3 * HOUR, flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : `your flight to ${city}` })
+    const dep = live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh), land = outLand(m) ?? dep + est
+    legs.push({ off: !!live.out?.off, src: live.out?.on ?? live.out?.eon ? 'live' : outLand(m) !== null ? 'roster' : 'distance', dir: 'out', dep, land, leave: leaveHomeOf(m, t.status) ?? dep - 3 * HOUR, flight: m.flight_out ? `QR${String(m.flight_out).replace(/^QR/i, '')}` : `your flight to ${city}` })
   }
-  if (isDohaDateTime(m.return_doh)) {
-    const bd = backDuty(m)!, { dep, land } = bd, leave = bd.pickup
+  // Flight home: only with a real take-off time, never a guessed one.
+  const bd = backDuty(m)
+  if (bd && bd.dep !== null && bd.wake !== null && bd.pickup !== null) {
+    const { dep, land } = bd, leave = bd.pickup
     // The card for the flight home shows for the whole layover, so the wake-up call can go in early.
-    legs.push({ off: !!live.back?.off, src: live.back?.on ?? live.back?.eon ? 'live' : 'roster', dir: 'back', dep, land, leave, from: isDohaDateTime(m.leave_doh) ? (live.out?.on ?? live.out?.eon ?? (live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh)) + est) : leave - 12 * HOUR, est: bd.wake, keyed: bd.keyed, flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : 'your flight home' })
+    legs.push({ off: !!live.back?.off, src: live.back?.on ?? live.back?.eon ? 'live' : 'roster', dir: 'back', dep, land, leave, from: isDohaDateTime(m.leave_doh) ? (outLand(m) ?? (live.out?.off ?? live.out?.eoff ?? dohaMs(m.leave_doh)) + est) : leave - 12 * HOUR, est: bd.wake, keyed: bd.keyed, flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : 'your flight home' })
   }
   return legs
 }

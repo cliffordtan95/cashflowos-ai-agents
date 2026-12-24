@@ -2,7 +2,7 @@
 // a phone calendar's link (iCalendar text), and writing Ginger's own calendar.
 import type { Rec } from '@/lib/records'
 import { dohaMs, isDohaDateTime, leaveHomeOf, pickupOf, reportOf, standbyList, standbyTimes } from '@/lib/duty'
-import { liveOf } from '@/lib/live-times'
+import { liveOf, outLand } from '@/lib/live-times'
 import { addDays, atLocal, backDuty, clock, flightMs, localDate } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -29,18 +29,20 @@ export function dutyItems(rows: Rec[], person: string, from: number, to: number)
       const report = rep ? `Report ${clock(rep.ms, DOHA)}${rep.source === 'roster' ? '' : ' (estimate)'}, Doha time.` : ''
       if (t.status === 'turnaround') {
         const back = home ?? dep + 2 * dur + 75 * MIN
-        timed(`${key}-fly`, `✈️ ${qr(m.flight_out)} ${city} and back`, dep, back, DOHA, `${report}${home === null ? ' Return time is an estimate.' : ''}`.trim(), { city: 'Doha', tz: DOHA })
+        timed(`${key}-fly`, `✈️ ${qr(m.flight_out)} ${city} and back`, dep, back, DOHA, `${report}${home === null ? ' The return time is not on the roster yet, so the end shown here is only rough.' : ''}`.trim(), { city: 'Doha', tz: DOHA })
         continue
       }
-      const known = live.out?.on ?? live.out?.eon, land = known ?? dep + dur
-      timed(`${key}-out`, `✈️ ${qr(m.flight_out)} Doha to ${city}`, dep, land, DOHA, `${report} Lands ${known ? '' : 'about '}${clock(land, tz)}, ${city} time. ${known && (live.out?.off ?? live.out?.eoff) ? '' : 'About '}${span(land - dep)} flying.`.trim(), { city, tz })
+      const known = outLand(m), land = known ?? dep + dur
+      timed(`${key}-out`, `✈️ ${qr(m.flight_out)} Doha to ${city}`, dep, land, DOHA, `${report} Lands ${known ? '' : 'about '}${clock(land, tz)}, ${city} time. ${known ? '' : 'About '}${span(land - dep)} flying.`.trim(), { city, tz })
     }
     if (t.status === 'turnaround') { if (home !== null) timed(`${key}-back`, `✈️ ${city} to Doha`, home - dur, home, DOHA); continue }
-    const bd = backDuty(m), off = home === null ? null : bd?.dep ?? home - dur
-    if (bd && home !== null) timed(`${key}-pickback`, `🚐 Pick-up in ${city}${bd.keyed ? '' : ' (estimate)'}`, bd.pickup, bd.pickup + 30 * MIN, tz, `Wake-up call ${clock(bd.wake, tz)}, ${city} time.${bd.keyed ? '' : ' Put the real one in Ginger, Trips.'}`)
-    if (home !== null && off !== null) timed(`${key}-back`, `✈️ ${qr(m.flight_back)} ${city} to Doha`, off, home, tz, `Lands ${clock(home, DOHA)}, Doha time. ${bd && bd.depFrom !== 'estimate' ? '' : 'About '}${span(home - off)} flying.${bd && bd.depFrom !== 'estimate' ? '' : ' Take-off is an estimate.'}`, { city: 'Doha', tz: DOHA })
-    if (dep !== null && off !== null) {
-      const a = localDate(dep + dur, tz), b = localDate(off, tz)
+    const bd = backDuty(m), off = home === null ? null : bd?.dep ?? null
+    if (bd && bd.wake !== null && bd.pickup !== null && home !== null) timed(`${key}-pickback`, `🚐 Pick-up in ${city}${bd.keyed ? '' : ' (estimate)'}`, bd.pickup, bd.pickup + 30 * MIN, tz, `Wake-up call ${clock(bd.wake, tz)}, ${city} time.${bd.keyed ? '' : ' Put the real one in Ginger, Trips.'}`)
+    if (home !== null && off !== null) timed(`${key}-back`, `✈️ ${qr(m.flight_back)} ${city} to Doha`, off, home, tz, `Lands ${clock(home, DOHA)}, Doha time. ${span(home - off)} flying.`, { city: 'Doha', tz: DOHA })
+    // No take-off time: said so, never guessed.
+    if (home !== null && off === null) { const d = localDate(home, DOHA); out.push({ id: `${key}-back`, kind: 'duty', title: `❓ ${qr(m.flight_back)} ${city} to Doha`, date: d, last: d, tz: DOHA, note: `The departure time is not saved. Add it in Ginger, Trips. Lands ${clock(home, DOHA)}, Doha time.` }) }
+    if (dep !== null && home !== null) {
+      const a = localDate(outLand(m) ?? dep + dur, tz), b = off !== null ? localDate(off, tz) : isDay(m.depart_date) ? m.depart_date : a
       out.push({ id: `${key}-stay`, kind: 'stay', title: `Layover in ${city}`, date: a, last: b < a ? a : b, tz })
     }
   }

@@ -1,7 +1,8 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer } from '@/lib/trainer'
-import { restCheck } from '@/lib/trainer-plan'
+import { missingTimes, restCheck } from '@/lib/trainer-plan'
+import AskTimes from '@/app/_components/AskTimes'
 import { rosterPeople } from '@/lib/layover-weather'
 import RestBoard from './RestBoard'
 import '../trainer/trainer.css'
@@ -18,5 +19,5 @@ export default async function Rest() {
   const rows = await getRecords(), people = rosterPeople(rows)
   const me = (role === 'crew' ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null
   const mine = await early.catch(() => null) // the sums work without it
-  return <RestBoard rest={me ? restCheck(rows, me, mine?.log ?? {}, Date.now(), true) : null} canSave={!!mine?.profile} crew={role === 'crew'} />
+  return <><AskTimes items={me ? missingTimes(rows, me, Date.now()) : []} /><RestBoard rest={me ? restCheck(rows, me, mine?.log ?? {}, Date.now(), true) : null} canSave={!!mine?.profile} crew={role === 'crew'} /></>
 }

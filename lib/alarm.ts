@@ -26,7 +26,7 @@ export function nextWake(rows: Rec[], person: string, now: number): Wake | null 
     const w = wakeOf(m), city = String(m.city ?? m.iata ?? 'your flight')
     if (w !== null && m.leave_doh) all.push({ at: w, tz: DOHA, why: `your flight to ${city}` })
     const bd = status === 'turnaround' ? null : backDuty(m)
-    if (bd?.keyed && dohaMs(m.return_doh) > now) all.push({ at: bd.wake, tz: placeAt(rows, person, bd.wake, 7)(bd.wake).tz, why: 'your flight home' })
+    if (bd?.keyed && bd.wake !== null && dohaMs(m.return_doh) > now) all.push({ at: bd.wake, tz: placeAt(rows, person, bd.wake, 7)(bd.wake).tz, why: 'your flight home' })
   }
   return all.filter(x => x.at > now + 2 * 60_000).sort((a, b) => a.at - b.at)[0] ?? null
 }

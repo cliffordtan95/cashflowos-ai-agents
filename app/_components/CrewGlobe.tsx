@@ -11,8 +11,8 @@ import FullDays from './FullDays'
 
 export type P2 = [number, number]
 type Person = { name: string; label: string; look: 'male' | 'female'; color: string }
-type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null; leaveHome?: number; pickup?: number | null; wake?: number | null }
-type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number; tz: string }
+type Leg = { person: string; from: P2; to: P2; fromCode: string; toCode: string; start: number; end: number; flight: string | null; about?: boolean; leaveHome?: number; pickup?: number | null; wake?: number | null }
+type Stay = { person: string; at: P2; code: string; city: string; start: number; end: number; tz: string; about?: boolean; flightBack?: string | null }
 type Duty = { person: string; signOn: number; end: number; estimated: boolean; where: string; tz: string; flight: string | null; route: string; pickup?: number | null; wake?: number | null }
 export type CrewGlobeData = {
   people: Person[]
@@ -406,7 +406,9 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
   const statuses = data.people.map(p => {
     const w = whereIs(data, p.name, now)
     const text =
-      w.mode === 'fly'
+      w.mode === 'fly' && w.leg.about
+        ? `❓ ${w.leg.flight ?? 'Flight home'} from ${w.leg.fromCode}: departure time not saved · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
+        : w.mode === 'fly'
         ? `✈️ ${w.leg.flight ?? ''} ${w.leg.fromCode}→${w.leg.toCode} · lands ${clock(w.leg.end, 'Asia/Qatar')} Doha`
         : w.mode === 'away'
           ? `🏨 ${w.stay.city} · 🕘 ${clock(now, w.stay.tz)} local`
@@ -427,6 +429,7 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
         (next.pickup && next.where === 'Doha' ? ` · 🚐 pick-up ${clock(next.pickup, 'Asia/Qatar')}` : '') +
         (next.wake && next.wake > now ? ` · ⏰ wake ${clock(next.wake, next.tz)}` : '')
     else duty = '⏱️ No more duties on the saved roster'
+    if (w.mode === 'away' && w.stay.about) duty = `❓ ${w.stay.flightBack ?? 'Flight home'}: departure time not saved`
     if (sbToday) duty = `🟡 On standby today (${sbToday.code}${sbToday.start ? `, report ${sbToday.start}` : ''}) · ` + duty
     else if (sbNext) duty += ` · 🟡 standby ${sbNext.date.slice(8)}/${sbNext.date.slice(5, 7)} first`
     return { p, text, duty }

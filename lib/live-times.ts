@@ -12,6 +12,13 @@ export function liveOf(meta: unknown): Live {
   return l && typeof l === 'object' ? (l as Live) : {}
 }
 
+// The landing at the layover: live, else as printed on the roster (meta.land_out, Doha time).
+// null = not known. Anything shown from the distance instead must say "about".
+export function outLand(meta: any): number | null {
+  const o = liveOf(meta).out
+  return o?.on ?? o?.eon ?? (typeof meta?.land_out === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(meta.land_out) ? Date.parse(meta.land_out + ':00+03:00') : null)
+}
+
 const HOUR = 3_600_000
 const dohaStr = (ms: number) => new Date(ms + 3 * HOUR).toISOString().slice(0, 16)
 

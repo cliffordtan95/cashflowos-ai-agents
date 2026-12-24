@@ -3,7 +3,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
 import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, standbyList, standbyTimes, type Body } from '@/lib/duty'
-import { backDuty } from '@/lib/trainer-plan'
+import { backDuty, flightMs } from '@/lib/trainer-plan'
 import { deliver } from '@/lib/notify'
 
 // 🚐 Pick-up times (and the wide/narrow choice) for flights out of Doha.
@@ -106,7 +106,8 @@ export async function setWakeBack(id: unknown, clock: unknown, by?: string | nul
   if (raw) {
     const hm = raw.match(/^(\d{1,2})[:.h]?(\d{2})$/)
     if (!hm || Number(hm[1]) > 23 || Number(hm[2]) > 59) return { ok: false, message: 'Use a time like 17:10.' }
-    const est = backDuty({ ...m, wake_back: undefined })!.wake, want = Number(hm[1]) * 60 + Number(hm[2])
+    const est = backDuty({ ...m, wake_back: undefined })?.wake ?? null, want = Number(hm[1]) * 60 + Number(hm[2])
+    if (est === null) return { ok: false, message: `I don't have the departure time of ${qr(m.flight_back) || 'the flight home'} from ${city}. Tell me that first: I won't guess it.` }
     let best = NaN
     for (let x = Math.floor((est - 14 * HOUR) / 60_000) * 60_000; x <= est + 14 * HOUR; x += 60_000) {
       const [h, mi] = local(x, { hour: '2-digit', minute: '2-digit' }).split(':').map(Number)
@@ -133,6 +134,32 @@ export async function setWakeBack(id: unknown, clock: unknown, by?: string | nul
     if (chat) await deliver(chat, msg, { url: '/trips' })
   }
   return { ok: true, wake, message: wake ? `Wake-up call ${say(w)}, pick-up ${say(w + HOUR)}, ${city} time.` : 'Wake-up call cleared.' }
+}
+
+// ✈️ A flight time at the layover that the roster did not give: 'dep' = take-off of the flight home,
+// 'land' = landing of the flight out. clock = "HH:MM" local time there. Saved as Doha time. It has to fit
+// the flight's other end and the distance, so a slip of the finger is refused instead of saved.
+export async function setFlightTime(id: unknown, what: unknown, clock: unknown): Promise<Result> {
+  if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
+  if (what !== 'dep' && what !== 'land') return { ok: false, message: 'Unknown time.' }
+  const trip = (await getRecords()).find(r => r.id === Number(id) && r.category === 'trip' && r.status !== 'turnaround' && (what === 'dep' ? r.meta?.return_doh : r.meta?.leave_doh))
+  if (!trip) return { ok: false, message: 'That flight was not found.' }
+  const m = trip.meta, city = String(m.city ?? m.iata ?? 'the layover'), hm = String(clock ?? '').trim().match(/^(\d{1,2})[:.h]?(\d{2})$/)
+  if (!hm || Number(hm[1]) > 23 || Number(hm[2]) > 59) return { ok: false, message: 'Use a time like 16:55.' }
+  let tz = ''; try { if (m.tz) { new Intl.DateTimeFormat('en', { timeZone: m.tz }); tz = m.tz } } catch {}
+  if (!tz) return { ok: false, message: `I don't know the time zone of ${city}, so I can't save this safely.` }
+  const est = flightMs(m.lat, m.lon), want = Number(hm[1]) * 60 + Number(hm[2]), end = dohaMs(what === 'dep' ? m.return_doh : m.leave_doh), way = what === 'dep' ? -1 : 1
+  const hits: number[] = []
+  for (let d = 0.65 * est; d <= 1.45 * est + HOUR; d += 60_000) {
+    const x = Math.round((end + way * d) / 60_000) * 60_000
+    const [h, mi] = new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).split(':').map(Number)
+    if (h * 60 + mi === want && !hits.includes(x)) hits.push(x)
+  }
+  const other = what === 'dep' ? `landing in Doha at ${time(end)}` : `leaving Doha at ${time(end)}`
+  if (hits.length !== 1) return { ok: false, message: `${clock} in ${city} does not fit ${other}. Check that it is ${city} time.` }
+  const meta = { ...m, [what === 'dep' ? 'depart_back' : 'land_out']: new Date(hits[0] + 3 * HOUR).toISOString().slice(0, 16) }
+  const { error } = await supabase.from('records').update({ meta }).eq('id', trip.id)
+  return error ? { ok: false, message: 'Could not save the time.' } : { ok: true, message: 'Saved.' }
 }
 
 export async function setBody(id: unknown, body: unknown): Promise<Result> {
@@ -193,7 +220,7 @@ export const PICKUP_TOOLS = [
     name: 'set_layover_wakeup',
     description:
       'Save (or clear) the WAKE-UP CALL at a layover hotel for the flight home to Doha. Pick-up is 1h after it. Until one is ' +
-      'saved Ginger estimates: wake-up call 3h and pick-up 2h before take-off. person = whose (omit for the speaker); city ' +
+      'saved the guide is: wake-up call 3h and pick-up 2h before the roster take-off. If the take-off is not saved it says so: ask for it, never guess. person = whose (omit for the speaker); city ' +
       'optional (else their current or next layover). time = "HH:MM" LOCAL time at the layover, or "" to clear. Use for ' +
       '"my wake up call is 17:10", "wake-up call in Sao Paulo 5.10pm". The other person is messaged.',
     input_schema: {

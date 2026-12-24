@@ -2,7 +2,7 @@ import 'server-only'
 import { type Rec, rm } from '@/lib/records'
 import { rosterPeople, upcomingTogether, planWindow, fmtWhen, fmtHours, fmtDay } from '@/lib/layover-weather'
 import { isDohaDateTime, reportOf, pickupOf, wakeOf, leaveHomeOf, standbyTimes } from '@/lib/duty'
-import { liveOf } from '@/lib/live-times'
+import { liveOf, outLand } from '@/lib/live-times'
 import { backDuty } from '@/lib/trainer-plan'
 
 // 🌍 Data for the crew globe (app/_components/CrewGlobe.tsx). Pure reshaping of
@@ -23,11 +23,12 @@ export type GlobeLeg = {
   start: number
   end: number
   flight: string | null
+  about?: boolean            // no real take-off time: never show start
   leaveHome?: number         // out of Doha: pick-up, else the 3h estimate
   pickup?: number | null     // keyed-in pick-up time
   wake?: number | null       // wake-up from the pick-up
 }
-export type GlobeStay = { person: string; at: [number, number]; code: string; city: string; start: number; end: number; tz: string }
+export type GlobeStay = { person: string; at: [number, number]; code: string; city: string; start: number; end: number; tz: string; about?: boolean; flightBack?: string | null }
 // A duty = one flight's working day: from sign-on until the plane lands.
 export type GlobeDuty = {
   person: string
@@ -62,7 +63,7 @@ export function layoverOverlaps(stays: GlobeStay[], minHours = 2): Overlap[] {
   const out: Overlap[] = []
   for (let i = 0; i < stays.length; i++) for (let j = i + 1; j < stays.length; j++) {
     const a = stays[i], b = stays[j]
-    if (a.person === b.person) continue
+    if (a.person === b.person || a.about || b.about) continue // no real take-off time: no claim about hours together
     const same = a.code === b.code || a.city.toLowerCase() === b.city.toLowerCase()
     const start = Math.max(a.start, b.start), end = Math.min(a.end, b.end)
     if (same && end - start >= minHours * HOUR) out.push({ code: a.code, city: a.city, at: a.at, tz: a.tz, start, end, people: [a.person, b.person] })
@@ -159,10 +160,11 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
     const leave0 = m.leave_doh ? dohaMs(m.leave_doh) : null
     const leave = leave0 === null ? null : o.off ?? Math.max(leave0, o.eoff ?? 0)
     const back = m.return_doh ? b.on ?? b.eon ?? dohaMs(m.return_doh) : null
-    const landed = leave !== null ? o.on ?? o.eon ?? leave + dur : range[0]
-    // The take-off home: live, else the roster's own time, else guessed back from the landing.
-    const roster = isDohaDateTime(m.depart_back) ? dohaMs(m.depart_back) : null
-    const takeoff = back !== null ? b.off ?? b.eoff ?? roster ?? back - dur : range[1]
+    const landed = leave !== null ? outLand(m) ?? leave + dur : range[0]
+    // The take-off home: live or the roster's own time. Without one the globe still needs a point to
+    // move the figure, but it is marked "about" and its time is never shown.
+    const bd = backDuty(m), about = t.status !== 'turnaround' && !!bd && bd.dep === null
+    const takeoff = back !== null ? bd?.dep ?? back - dur : range[1]
     const tz = tzOf.get(code) ?? 'UTC'
     const city = String(m.city ?? code)
     if (leave !== null) {
@@ -175,14 +177,13 @@ export async function globeData(rows: Rec[], opts: { crew?: boolean } = {}): Pro
       })
     }
     if (back !== null) {
-      legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: qr(m.flight_back) })
+      legs.push({ person, from: at, to: DOHA, fromCode: code, toCode: 'DOH', start: takeoff, end: back, flight: qr(m.flight_back), about })
       // A turnaround (no layover) is one duty that started in Doha; only a real layover gets its own sign-on.
-      const bd = backDuty(m)
       if (leave === null || takeoff - landed > 3 * HOUR) {
-        if (bd) duties.push({ person, signOn: bd.pickup, end: back, estimated: !bd.keyed, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH`, pickup: bd.pickup, wake: bd.wake })
+        if (bd && bd.wake !== null && bd.pickup !== null) duties.push({ person, signOn: bd.pickup, end: back, estimated: !bd.keyed, where: city, tz, flight: qr(m.flight_back), route: `${code} → DOH`, pickup: bd.pickup, wake: bd.wake })
       } else if (duties.length && duties[duties.length - 1].person === person) duties[duties.length - 1].end = back
     }
-    if (takeoff > landed) stays.push({ person, at, code, city, start: landed, end: takeoff, tz })
+    if (takeoff > landed) stays.push({ person, at, code, city, start: landed, end: takeoff, tz, about, flightBack: qr(m.flight_back) })
   }
   legs.sort((a, b) => a.start - b.start)
   duties.sort((a, b) => a.signOn - b.signOn)

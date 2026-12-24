@@ -1,7 +1,8 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
-import { lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import AskTimes from '@/app/_components/AskTimes'
+import { missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
@@ -92,5 +93,5 @@ export default async function Trainer() {
       asleep: asleepSince(log, now),
     }
   }
-  return <TrainerBoard key={p ? 'on' : 'setup'} profile={p} board={board} name={me} crew={role === 'crew'} />
+  return <>{p && me ? <AskTimes items={missingTimes(rows, me, now)} /> : null}<TrainerBoard key={p ? 'on' : 'setup'} profile={p} board={board} name={me} crew={role === 'crew'} /></>
 }

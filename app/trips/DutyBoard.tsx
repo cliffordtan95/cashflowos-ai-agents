@@ -25,7 +25,7 @@ export type DutyItem = {
   wakeLeadH: number
   // A flight home from a layover: times in tz (the layover), landing in Doha time.
   // Standby: dep is its start and land its end. at: at the airport, so with a pick-up.
-  kind?: 'back' | 'standby'; at?: 'airport' | 'home'; date?: string; tz?: string; land?: number; keyed?: boolean; depFrom?: 'live' | 'roster' | 'estimate'
+  kind?: 'back' | 'standby'; at?: 'airport' | 'home'; date?: string; tz?: string; land?: number; keyed?: boolean; depLive?: boolean; noDep?: boolean // noDep: the take-off time is not saved, so dep holds the landing (for the order only)
 }
 
 const TZ = 'Asia/Qatar'
@@ -55,7 +55,7 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
         pick-up: wake-up is set {[...new Map(items.map(i => [i.person, i])).values()].map(i => `${i.wakeLeadH}h before it for ${i.person}`).join(' and ')},
         and the other person gets a Telegram message. You can also just tell Ginger, e.g. “pick up 21:30 for Kathmandu”.
         At a layover, times are local there: the wake-up call is about 3h and pick-up 2h before take-off until you key in
-        the real wake-up call (pick-up is then 1h after it), e.g. “my wake-up call is 17:10”. Airport standby has a pick-up
+        the real wake-up call (pick-up is then 1h after it). A flight home with no saved departure time shows “—” and is never guessed, e.g. “my wake-up call is 17:10”. Airport standby has a pick-up
         like a flight. Home standby has none: wake-up is 15 min before it starts.
       </p>
       <div className="dt-list">
@@ -114,9 +114,9 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
       ]
     : back
     ? [
-        { key: 'wake', icon: '⏰', name: 'Wake-up call', at: it.wake, sub: it.keyed ? 'keyed in' : 'est. · tap to add' },
-        { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.keyed ? '1h after wake-up' : 'est. 2h before take-off' },
-        { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.depFrom === 'live' ? 'live' : it.depFrom === 'roster' ? 'roster' : 'estimate' },
+        { key: 'wake', icon: '⏰', name: 'Wake-up call', at: it.wake, sub: it.keyed ? 'keyed in' : it.noDep ? 'not known yet' : 'guide 3h before · tap to add' },
+        { key: 'pickup', icon: '🚐', name: 'Pick-up', at: it.pickup, sub: it.keyed ? '1h after wake-up' : it.noDep ? 'not known yet' : 'guide 2h before take-off' },
+        { key: 'dep', icon: '✈️', name: 'Departs', at: it.noDep ? null : it.dep, sub: it.noDep ? 'add it above' : it.depLive ? 'live' : 'roster' },
         { key: 'land', icon: '🛬', name: 'Lands Doha', at: it.land ?? null, sub: 'Doha time', tz: TZ },
       ]
     : [
@@ -126,7 +126,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
         { key: 'dep', icon: '✈️', name: 'Departs', at: it.dep, sub: it.aircraft || undefined },
       ]
   const next = steps.find(s => s.at && s.at > now)?.key ?? 'dep'
-  const tapKey = back ? 'wake' : 'pickup'
+  const tapKey = it.noDep && !it.keyed ? '' : back ? 'wake' : 'pickup'
   const what = back ? 'wake-up call' : 'pick-up'
 
   return (
@@ -134,7 +134,7 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
       <header className="dt-top">
         <span className="dt-who">{it.label}</span>
         <span className="dt-flt">{sb ? (still ? 'Home standby' : 'Airport standby') : back ? `${it.flight} ${it.city} → Doha` : `${it.flight} → ${it.city}`}</span>
-        <span className="dt-when">{day(it.dep, z)} · {back ? `${it.city} time · ` : ''}{inWords((back ? it.wake ?? it.dep : it.report) - now)}</span>
+        <span className="dt-when">{day(it.dep, z)} · {it.noDep ? 'lands ' : back ? `${it.city} time · ` : ''}{inWords((back ? it.wake ?? it.dep : it.report) - now)}</span>
       </header>
 
       <ol className="dt-steps">
@@ -153,7 +153,9 @@ function Card({ it, now }: { it: DutyItem; now: number }) {
         ))}
       </ol>
 
-      {still ? null : editing ? (
+      {still ? null : it.noDep && !it.keyed ? (
+        <p className="dt-note">❓ <a href="#ask">Add the departure time</a> first. The wake-up call and pick-up follow from it.</p>
+      ) : editing ? (
         <div className="dt-edit">
           <label>
             {back ? `⏰ Wake-up call (${it.city} time)` : '🚐 Pick-up'}

@@ -59,8 +59,8 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, next, moons, crew, pins = [], wants = [],
-}: { data: CrewGlobeData; me: string; next?: NextDuty | null; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
+  data, me, next, need, moons, crew, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
@@ -348,6 +348,12 @@ export default function HorizonHome({
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
         {sub && <p>{sub}</p>}
+        {need && (
+          <Link href="/trips#ask" className="hz-next">
+            ❓ <b>What time does {need.flight} leave {need.city}?</b>
+            <span>Tap to add it. Ginger won&apos;t guess.</span>
+          </Link>
+        )}
         {next && next.at > now && (
           <Link href="/trips" className="hz-next">
             ⏭️ <b>{next.label} {next.about ? 'about ' : ''}{new Date(next.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: next.tz })}</b>

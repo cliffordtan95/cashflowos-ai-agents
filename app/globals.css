@@ -343,6 +343,15 @@ code {
 .i-dot.warn{background:var(--honey)}
 .i-dot.ok{background:var(--sage)}
 
+/* A flight time that is missing (AskTimes.tsx) */
+.ask { background: var(--card); border: 2px solid #C0702A; border-radius: var(--r-20); padding: 14px 16px; margin: 0 0 18px; }
+.ask h2 { font-size: 16px; margin: 0; }
+.ask-row { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ask-row > span { font-size: 13px; color: var(--ink-soft); }
+.ask-in { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.ask-in input { font-size: 16px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-13); background: var(--card); color: var(--ink); }
+.ask-row p { margin: 0; font-size: 14px; font-weight: 600; }
+
 /* "17 full days" that opens to the dates (FullDays.tsx) */
 .fd summary { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; cursor: pointer; list-style: none; }
 .fd summary::-webkit-details-marker { display: none; }

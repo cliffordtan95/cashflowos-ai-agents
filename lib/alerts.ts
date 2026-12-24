@@ -9,7 +9,8 @@ import { LEAVE_HOME_BEFORE_MS, HOME_AFTER_LANDING_MS } from '@/lib/commute'
 import { reportOf, pickupOf, wakeOf, leaveHomeOf, standbyList, standbyTimes } from '@/lib/duty'
 import { globeData } from '@/lib/globe'
 import { refreshLive } from '@/lib/flight-live'
-import { liveOf, withLiveLandings } from '@/lib/live-times'
+import { liveOf, outLand, withLiveLandings } from '@/lib/live-times'
+import { backDuty } from '@/lib/trainer-plan'
 import { reportsReady } from '@/lib/trainer-ready'
 import { morningFor } from '@/lib/morning'
 import { wishes, tripMatchesCity, memories, PHOTO_BUCKET } from '@/lib/couple'
@@ -175,14 +176,23 @@ export async function runAlerts(now = Date.now(), dry = false): Promise<{ sent: 
       // With live tracking: sent once FlightAware shows the landing (or 30 min after its estimate).
       if (est && t.status !== 'turnaround') alerts.push({
         key: `landed:${t.id}:${m.leave_doh}`,
-        due: polite(lo.on ?? (lo.eon ?? dep + est) + (tracking ? 30 * 60_000 : 0)),
+        due: polite(lo.on ?? (outLand(m) ?? dep + est) + (tracking ? 30 * 60_000 : 0)),
         to: othersOf(who),
         text: async () => lo.on
           ? `✈️ <b>${who} has landed in ${city}</b> (${hhmm(lo.on)} Doha time)${await weatherNow(lat, lon)}`
-          : `✈️ <b>${who} should have landed in ${city}</b> (about ${hhmm(lo.eon ?? dep + est)} Doha time)${await weatherNow(lat, lon)}`,
+          : `✈️ <b>${who} should have landed in ${city}</b> (about ${hhmm(outLand(m) ?? dep + est)} Doha time)${await weatherNow(lat, lon)}`,
       })
     }
     if (m.return_doh) {
+      // ❓ No departure time for the flight home: ask once, days ahead. Never guessed.
+      const me = chatOf(who), home0 = dohaMs(m.return_doh)
+      if (me && t.status !== 'turnaround' && backDuty(m)?.dep === null) alerts.push({
+        key: `askdep:${t.id}:${m.return_doh}`,
+        due: polite(home0 - 96 * HOUR),
+        until: home0 - 12 * HOUR,
+        to: [me],
+        text: async () => `❓ <b>What time does ${m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : 'your flight home'} leave ${city}?</b> It is not saved, and I won't guess it. Add it in Trips and your wake-up call and pick-up follow.`,
+      })
       const land = lb.on ?? lb.eon ?? dohaMs(m.return_doh)
       // 🛬 Landed for real (FlightAware): the actual time and home by +1h30.
       if (lb.on) alerts.push({

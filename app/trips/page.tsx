@@ -16,7 +16,8 @@ import { getRole } from '@/lib/role'
 import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs, standbyList, standbyTimes, isAirportStandby } from '@/lib/duty'
 import DutyBoard, { type DutyItem } from './DutyBoard'
 import RosterUpload from './RosterUpload'
-import { backDuty } from '@/lib/trainer-plan'
+import { backDuty, missingTimes } from '@/lib/trainer-plan'
+import AskTimes from '@/app/_components/AskTimes'
 import TogetherCards from './TogetherCards'
 import TripCards from './TripCards'
 import type { Standby } from './StandbyCard'
@@ -135,8 +136,8 @@ export default async function Trips() {
     duty.push({
       id: r.id, person: String(m.person), label: people[i] ? label(people[i], i) : String(m.person), color: PERSON_COLOURS[i % 4],
       flight: m.flight_back ? `QR${String(m.flight_back).replace(/^QR/i, '')}` : '', city: String(m.city ?? m.iata), iata: String(m.iata ?? ''),
-      dep: bd.dep, report: bd.pickup, reportFrom: 'roster', guessed: false, body: null, aircraft: null,
-      pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depFrom: bd.depFrom,
+      dep: bd.dep ?? bd.land, noDep: bd.dep === null, report: bd.pickup ?? bd.land, reportFrom: 'roster', guessed: false, body: null, aircraft: null,
+      pickup: bd.pickup, wake: bd.wake, wakeLeadH: 1, kind: 'back', tz, land: bd.land, keyed: bd.keyed, depLive: bd.depLive,
     })
   }
   // …and each standby with known times, from the day it is.
@@ -167,6 +168,8 @@ export default async function Trips() {
       <p className="cap">
         Both rosters and the weather, in Doha time.
       </p>
+
+      <AskTimes items={missingTimes(all, null, nowMs)} />
 
       <CrewGlobe data={await globeData(all, { crew })} />
 
