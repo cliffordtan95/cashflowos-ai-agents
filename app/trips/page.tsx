@@ -17,6 +17,8 @@ import { reportOf, pickupOf, wakeOf, wakeLeadMs, leaveHomeOf, dohaMs, standbyLis
 import DutyBoard, { type DutyItem } from './DutyBoard'
 import RosterUpload from './RosterUpload'
 import { backDuty, missingTimes } from '@/lib/trainer-plan'
+import RosterCheck from '@/app/_components/RosterCheck'
+import { rosterChecks } from '@/lib/roster-check'
 import AskTimes from '@/app/_components/AskTimes'
 import TogetherCards from './TogetherCards'
 import TripCards from './TripCards'
@@ -170,6 +172,8 @@ export default async function Trips() {
       </p>
 
       <AskTimes items={missingTimes(all, null, nowMs)} />
+
+      <RosterCheck checks={rosterChecks(all, (crew ? people.find(p => p.role) : people.find(p => !p.role))?.person ?? null, nowMs)} />
 
       <CrewGlobe data={await globeData(all, { crew })} />
 

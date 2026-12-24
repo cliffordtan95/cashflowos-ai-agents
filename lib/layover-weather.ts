@@ -303,7 +303,7 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
   const said = !n ? '' : ` ${n} standby day${n > 1 ? 's' : ''}${blank ? `, ${blank} without times: add them in Trips` : ', times filled in'}.${air ? ` Add the pick-up for ${air} airport standby in Trips.` : ''}`
   const need = ask.length ? ` ❓ I could not read when these leave, so please add it in Trips: ${ask.join(', ')}.` : ''
   const more = r.hidden?.length ? ` ❓ A flight is hidden behind a “+1” on ${r.hidden.map(fmtDay).join(', ')}: open that day and check it is in Trips.` : ''
-  return { trips: saved, standby: said + need + more }
+  return { trips: saved, standby: said + need + more + ' 📋 Now open Trips and check every time against your roster.' }
 }
 
 // Typed trips ("add trip London 20-22 Dec") — no times, so they don't count for

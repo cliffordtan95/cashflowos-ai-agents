@@ -352,6 +352,10 @@ code {
 .ask-in input { font-size: 16px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-13); background: var(--card); color: var(--ink); }
 .ask-row p { margin: 0; font-size: 14px; font-weight: 600; }
 
+.rk { list-style: none; margin: 10px 0 4px; padding: 0; }
+.rk li { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+.rk em { font-style: normal; font-weight: 600; color: #9A3412; }
+
 /* "17 full days" that opens to the dates (FullDays.tsx) */
 .fd summary { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; cursor: pointer; list-style: none; }
 .fd summary::-webkit-details-marker { display: none; }

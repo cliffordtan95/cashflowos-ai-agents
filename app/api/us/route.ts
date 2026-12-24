@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { addGoal, addToGoal, addSplit, settleUp, addMemory, addPhotos, setCover, editMemory, removeUs, couple, addWish, setWishDone, addBucket } from '@/lib/couple'
 import { dateIdeas } from '@/lib/date-ideas'
-import { setPickup, setBody, setWakeBack, setFlightTime, setStandby, setStandbyPickup } from '@/lib/pickup'
+import { setPickup, setBody, setWakeBack, setFlightTime, markRosterChecked, setStandby, setStandbyPickup } from '@/lib/pickup'
 import { getRecords } from '@/lib/records'
 import { notifyPartner } from '@/lib/us-notify'
 
@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     case 'pickup': return Response.json(await setPickup(b.id, b.time, me)) // pick-up for a flight out of Doha; messages the other person
     case 'wake': return Response.json(await setWakeBack(b.id, b.time, me)) // wake-up call at a layover for the flight home
     case 'flight-time': return Response.json(await setFlightTime(b.id, b.what, b.time)) // a layover landing or take-off the roster did not give
+    case 'roster-checked': return Response.json(await markRosterChecked(rows, me, b.id, b.sig)) // own roster only
     case 'standby': return Response.json(await setStandby(b.person, b.date, b.start, b.end)) // standby times the roster did not show
     case 'standby-pickup': return Response.json(await setStandbyPickup(b.person, b.date, b.time, me)) // airport standby only
     case 'body': return Response.json(await setBody(b.id, b.body))

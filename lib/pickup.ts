@@ -4,6 +4,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { sendMessage } from '@/lib/telegram'
 import { reportOf, pickupFromClock, pickupOf, wakeOf, wakeLeadMs, dohaMs, standbyList, standbyTimes, type Body } from '@/lib/duty'
 import { backDuty, flightMs } from '@/lib/trainer-plan'
+import { rosterChecks } from '@/lib/roster-check'
 import { deliver } from '@/lib/notify'
 
 // 🚐 Pick-up times (and the wide/narrow choice) for flights out of Doha.
@@ -160,6 +161,16 @@ export async function setFlightTime(id: unknown, what: unknown, clock: unknown):
   const meta = { ...m, [what === 'dep' ? 'depart_back' : 'land_out']: new Date(hits[0] + 3 * HOUR).toISOString().slice(0, 16) }
   const { error } = await supabase.from('records').update({ meta }).eq('id', trip.id)
   return error ? { ok: false, message: 'Could not save the time.' } : { ok: true, message: 'Saved.' }
+}
+
+// 📋 "All correct": the person compared the saved times with their real roster. Only for the exact times they saw.
+export async function markRosterChecked(rows: Rec[], me: string | null | undefined, id: unknown, sig: unknown): Promise<Result> {
+  if (!supabaseConfigured || !me) return { ok: false, message: 'Could not save.' }
+  const c = rosterChecks(rows, me, Date.now()).find(x => x.id === Number(id)), row = rows.find(r => r.id === c?.id)
+  if (!c || !row) return { ok: false, message: 'This was already checked.' }
+  if (c.sig !== sig) return { ok: false, message: 'A time changed while you were looking. Please check again.' }
+  const { error } = await supabase.from('records').update({ meta: { ...row.meta, checked: c.sig } }).eq('id', row.id)
+  return error ? { ok: false, message: 'Could not save.' } : { ok: true, message: 'Checked.' }
 }
 
 export async function setBody(id: unknown, body: unknown): Promise<Result> {
