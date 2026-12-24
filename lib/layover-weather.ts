@@ -56,6 +56,7 @@ export type Roster = {
   end: string                // YYYY-MM-DD
   standby: { date: string; code: string; start?: string; end?: string }[]
   trips: Trip[]
+  weekday?: string           // as printed on the first day: proves the year
   hidden?: string[]          // days with a "+1" badge: a flight the picture does not show
   role?: string | null       // "wife", "husband"… from the caption, for labels
 }
@@ -113,6 +114,9 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
       model: 'claude-sonnet-5-5', // rosters are dense grids: the stronger model lines up dates reliably
       max_tokens: 8000,
       system:
+        `Today is ${new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)}. A roster is for this month or the next one, so in December a January roster is NEXT year. The date and clock ` +
+        `at the top of the page are only when the picture was taken: take the period from the roster's own range (such as "01 Jan - 31 Jan"), and check the year with the weekdays printed on the days. ` +
+        `first_weekday = the weekday printed on the period's first day (Mon, Tue...), or "". ` +
         `You read airline crew rosters. Home base is ${HOME_BASE} (Doha, UTC+3). ` +
         `Give: crew_name = the crew member's usual first name as printed (for "Mr. Guan Yu Clifford Tan" use ` +
         `"Clifford"); period_start and period_end = the roster's date range; standby = every standby duty day, ` +
@@ -150,6 +154,7 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
               crew_name: { type: 'string' },
               period_start: { type: 'string', description: 'YYYY-MM-DD' },
               period_end: { type: 'string', description: 'YYYY-MM-DD' },
+              first_weekday: { type: 'string', description: 'weekday printed on period_start, e.g. Fri, or ""' },
               hidden_days: { type: 'array', items: { type: 'string', description: 'YYYY-MM-DD' } },
               standby: {
                 type: 'array',
@@ -216,60 +221,90 @@ export async function readRoster(base64: string, mime: string): Promise<Roster |
         return { date: s.date, code: clean(s.code, 6).toUpperCase(), start: hm(s.start), end: hm(s.end) }
       })
     const hidden = (Array.isArray(u.hidden_days) ? u.hidden_days : []).filter(isDate).slice(0, 31)
-    return { person: clean(u.crew_name, 30) || 'Crew', start: u.period_start, end: u.period_end, standby, trips, hidden }
+    return { person: clean(u.crew_name, 30) || 'Crew', start: u.period_start, end: u.period_end, standby, trips, hidden, weekday: clean(u.first_weekday, 12) }
   } catch (e) {
     console.error('[CFO] roster read failed:', e)
     return null
   }
 }
 
-// Save a roster: replaces this person's earlier copy of the same period (rosters
-// change), then writes one "roster" row + one "trip" row per trip.
-export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: number; standby: string }> {
-  if (!supabaseConfigured) return { trips: 0, standby: '' }
+// Does this roster make sense before it touches anything? null = yes, else what is wrong.
+export function rosterProblem(r: Roster, now = Date.now()): string | null {
+  const DAY = 86_400_000, t = (d: string) => Date.parse(`${d}T12:00:00Z`), days = Math.round((t(r.end) - t(r.start)) / DAY) + 1
+  const said = `I read it as ${fmtRange(r.start, r.end)} ${r.start.slice(0, 4)}`
+  if (t(r.start) < now - 62 * DAY || t(r.start) > now + 62 * DAY) return `${said}, which is too far from today`
+  if (days > 45) return `${said}, which is longer than a month`
+  const day = new Date(t(r.start)).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }).toLowerCase(), printed = String(r.weekday ?? '').toLowerCase().slice(0, 3)
+  if (/^(mon|tue|wed|thu|fri|sat|sun)$/.test(printed) && !day.startsWith(printed)) return `${said}, but the weekdays do not match that month`
+  const out = [...r.trips.flatMap(x => [x.arrive_date, x.depart_date]), ...r.standby.map(x => x.date)].find(d => t(d) < t(r.start) - 2 * DAY || t(d) > t(r.end) + 20 * DAY)
+  return out ? `${said}, but a duty on ${fmtDay(out)} is outside it` : null
+}
+
+// Save a roster: replaces this person's earlier copy of the SAME days only (rosters change), then writes one
+// "roster" row + one "trip" row per trip. Another month stays as it is: where two rosters share a few days, the
+// older one keeps its other days. A trip over the end of the month (out on one roster, home on the next) becomes
+// one trip again. The new rows go in first: if that fails, nothing old has been touched.
+export async function saveRoster(r: Roster, chatId?: number): Promise<{ ok: boolean; trips: number; standby: string }> {
+  if (!supabaseConfigured) return { ok: false, trips: 0, standby: '' }
   const all = await getRecords()
   const same = (x: Rec) => String(x.meta?.person ?? '').toLowerCase() === r.person.toLowerCase()
-  const stale = all.filter(
-    x =>
-      same(x) &&
-      ((x.category === 'roster' && x.meta?.start <= r.end && x.meta?.end >= r.start) ||
-        (x.category === 'trip' && String(x.meta?.depart_date ?? x.due_date) >= r.start && String(x.due_date) <= r.end)),
-  )
-  // Pick-up times and wide/narrow choices were keyed in by hand: carry them over
-  // to the same flight in the new copy of the roster.
-  const kept = new Map<string, { pickup?: string; body?: string; wake_back?: string }>()
-  // Layover times typed in by hand fill a gap in the new copy, as long as that flight did not move.
-  const typed = (t: Trip) => stale.find(x => x.category === 'trip' && x.meta?.iata === t.iata && ((t.leave_doh && x.meta.leave_doh === t.leave_doh) || (t.return_doh && x.meta.return_doh === t.return_doh)))?.meta
-  for (const x of stale)
-    if (x.category === 'trip' && x.meta?.leave_doh && (x.meta?.pickup || x.meta?.body || x.meta?.wake_back))
-      kept.set(String(x.meta.leave_doh), { pickup: x.meta.pickup, body: x.meta.body, ...(x.meta.wake_back ? { wake_back: x.meta.wake_back } : {}) })
-  // The same for standby times: typed in by hand when the roster photo did not show them.
-  const times = new Map<string, { start?: string; end?: string; pickup?: string }>(stale.filter(x => x.category === 'roster').flatMap(x => (Array.isArray(x.meta?.standby) ? x.meta.standby : []).filter((s: any) => s?.start || s?.pickup).map((s: any) => [String(s.date), { start: s.start, end: s.end, pickup: s.pickup }] as const)))
+  const mine = all.filter(x => same(x) && x.category === 'trip' && (x.meta?.leave_doh || x.meta?.return_doh))
+  const from = (x: Rec) => String(x.meta.leave_doh ?? x.meta.arrive_date ?? x.due_date).slice(0, 10), till = (x: Rec) => String(x.meta.return_doh ?? x.meta.depart_date ?? x.due_date).slice(0, 10)
+  const oldRosters = all.filter(x => same(x) && x.category === 'roster' && x.meta?.start <= r.end && x.meta?.end >= r.start)
+  // This person's saved trips on these days. One that starts before the period or ends after it is on the
+  // neighbouring roster too: it only goes when its other half is in the new copy (see "half" below).
+  const stale = mine.filter(x => from(x) >= r.start && till(x) <= r.end)
+  const across = mine.filter(x => from(x) <= r.end && till(x) >= r.start && !stale.includes(x))
+  const near = (a: string, b: string) => Math.abs(dohaMs(a) - dohaMs(b)) < 10 * 86_400_000
+  const half = (t: Trip): Rec | undefined =>
+    !t.leave_doh && t.return_doh
+      ? mine.filter(x => x.meta.iata === t.iata && x.meta.leave_doh && !r.trips.some(y => y.leave_doh === x.meta.leave_doh) && dohaMs(x.meta.leave_doh) < dohaMs(t.return_doh!) && near(x.meta.leave_doh, t.return_doh!)).sort((a, b) => from(b).localeCompare(from(a)))[0]
+      : t.leave_doh && !t.return_doh
+      ? mine.filter(x => x.meta.iata === t.iata && x.meta.return_doh && !r.trips.some(y => y.return_doh === x.meta.return_doh) && dohaMs(x.meta.return_doh) > dohaMs(t.leave_doh!) && near(x.meta.return_doh, t.leave_doh!)).sort((a, b) => till(a).localeCompare(till(b)))[0]
+      : undefined
+  const known = [...stale, ...across]
+  // The same flight in the old copy: times keyed in by hand (pick-up, wide/narrow, wake-up call, layover times)
+  // carry over, as long as that flight did not move.
+  const wasOf = (t: Trip) => known.find(x => x.meta.iata === t.iata && ((t.leave_doh && x.meta.leave_doh === t.leave_doh) || (t.return_doh && x.meta.return_doh === t.return_doh)))?.meta
+  const times = new Map<string, { start?: string; end?: string; pickup?: string }>(oldRosters.flatMap(x => (Array.isArray(x.meta?.standby) ? x.meta.standby : []).filter((s: any) => s?.start || s?.pickup).map((s: any) => [String(s.date), { start: s.start, end: s.end, pickup: s.pickup }] as const)))
   const standby = r.standby.map((s): StandbyDay => {
     const old = times.get(s.date), now = { ...s, start: s.start ?? old?.start, end: s.start ? s.end : old?.end }
     return old?.pickup && old.start === now.start && isAirportStandby(s.code) ? { ...now, pickup: old.pickup } : now // a new start time needs a new pick-up
   })
-  if (stale.length) await supabase.from('records').delete().in('id', stale.map(x => x.id))
 
-  await supabase.from('records').insert({
+  const ask: string[] = [] // flights home with no departure time: asked for, never guessed
+  const gone = new Set<number>([...stale.map(x => x.id as number), ...oldRosters.map(x => x.id as number)])
+  const fresh: Record<string, unknown>[] = [{
     title: `Roster · ${r.person} · ${r.start} to ${r.end}`,
     category: 'roster',
     status: 'active',
     amount: 0,
     due_date: r.start,
     meta: { person: r.person, role: r.role ?? null, start: r.start, end: r.end, standby, chat_id: chatId ?? null },
-  })
+  }]
+  // An older roster that also covers other days keeps them.
+  const step = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  for (const x of oldRosters) for (const [start, end] of [[x.meta.start, step(r.start, -1)], [step(r.end, 1), x.meta.end]] as [string, string][])
+    if (start <= end) fresh.push({ title: `Roster · ${x.meta.person} · ${start} to ${end}`, category: 'roster', status: 'active', amount: 0, due_date: start,
+      meta: { ...x.meta, start, end, standby: (Array.isArray(x.meta.standby) ? x.meta.standby : []).filter((s: any) => String(s?.date) >= start && String(s?.date) <= end) } })
 
-  let saved = 0
-  const ask: string[] = [] // flights home with no departure time: asked for, never guessed
-  for (const t of r.trips) {
-    const place = await geocode(t.city, t.country_code), was = typed(t)
-    const depart_back = t.depart_back ?? (was && was.return_doh === t.return_doh ? was.depart_back : null), land_out = t.land_out ?? (was && was.leave_doh === t.leave_doh ? was.land_out : null)
-    if (t.arrive_date !== t.depart_date && t.return_doh && !depart_back) ask.push(`${t.flight_back ? `QR${t.flight_back.replace(/^QR/i, '')}` : 'the flight home'} from ${t.city}`)
-    const { error } = await supabase.from('records').insert({
+  for (const t0 of r.trips) {
+    const other = half(t0), o = other?.meta, home = !t0.leave_doh // home: this roster has the flight home, the other one the flight out
+    if (other) gone.add(other.id as number)
+    const t: Trip = !o ? t0 : home
+      ? { ...t0, leave_doh: o.leave_doh, report_doh: o.report_doh ?? null, land_out: o.land_out ?? null, flight_out: o.flight_out, aircraft: o.aircraft, arrive_date: o.arrive_date ?? t0.arrive_date }
+      : { ...t0, return_doh: o.return_doh, depart_back: o.depart_back ?? null, flight_back: o.flight_back ?? t0.flight_back, depart_date: o.depart_date ?? t0.depart_date }
+    const place = await geocode(t.city, t.country_code), was = wasOf(t0) ?? {}
+    for (const x of across) if (x.meta === was) gone.add(x.id as number)
+    const depart_back = t.depart_back ?? (was.return_doh === t.return_doh ? was.depart_back : null), land_out = t.land_out ?? (was.leave_doh === t.leave_doh ? was.land_out : null)
+    const turn = t.arrive_date === t.depart_date
+    if (!turn && t.return_doh && !depart_back) ask.push(`${t.flight_back ? `QR${t.flight_back.replace(/^QR/i, '')}` : 'the flight home'} from ${t.city}`)
+    // Typed in by hand, for a flight that is still the same.
+    const out = o && home ? o : was.leave_doh && was.leave_doh === t.leave_doh ? was : {}, back = o && !home ? o : was.return_doh && was.return_doh === t.return_doh ? was : {}
+    fresh.push({
       title: `${t.city} (${t.iata})`,
       category: 'trip',
-      status: t.arrive_date === t.depart_date ? 'turnaround' : 'layover',
+      status: turn ? 'turnaround' : 'layover',
       amount: 0,
       due_date: t.arrive_date,
       meta: {
@@ -287,7 +322,9 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         ...(depart_back ? { depart_back } : {}),
         ...(land_out ? { land_out } : {}),
         aircraft: t.aircraft,
-        ...(t.leave_doh ? kept.get(t.leave_doh) ?? {} : {}),
+        ...(t.leave_doh && out.pickup ? { pickup: out.pickup } : {}),
+        ...(t.leave_doh && out.body ? { body: out.body } : {}),
+        ...(back.wake_back ? { wake_back: back.wake_back } : {}),
         flight_out: t.flight_out,
         flight_back: t.flight_back,
         lat: place?.lat,
@@ -295,15 +332,25 @@ export async function saveRoster(r: Roster, chatId?: number): Promise<{ trips: n
         tz: place?.tz && place.tz !== 'auto' ? place.tz : undefined, // saved once, so pages never look it up again
       },
     })
-    if (error) console.error('[CFO] trip insert failed:', error.message)
-    else saved++
   }
+  // A saved trip over the edge of these days that the new copy no longer shows: the flight that is gone goes.
+  for (const x of across) if (!gone.has(x.id as number)) {
+    gone.add(x.id as number)
+    if (from(x) < r.start && x.meta.leave_doh) fresh.push({ title: x.title, category: 'trip', status: x.status, amount: 0, due_date: x.due_date, meta: { ...x.meta, return_doh: null, depart_back: undefined, wake_back: undefined, live: x.meta.live?.out ? { out: x.meta.live.out } : undefined } })
+  }
+  const { error } = await supabase.from('records').insert(fresh)
+  if (error) { console.error('[CFO] roster not saved:', error.message); return { ok: false, trips: 0, standby: '' } }
+  if (gone.size) {
+    const { error } = await supabase.from('records').delete().in('id', [...gone])
+    if (error) console.error('[CFO] old roster rows not removed:', error.message)
+  }
+  const saved = r.trips.length
   // In words: which standbys were read, and what is still missing.
   const n = standby.length, blank = standby.filter(s => !s.start).length, air = standby.filter(s => isAirportStandby(s.code) && !s.pickup).length
   const said = !n ? '' : ` ${n} standby day${n > 1 ? 's' : ''}${blank ? `, ${blank} without times: add them in Trips` : ', times filled in'}.${air ? ` Add the pick-up for ${air} airport standby in Trips.` : ''}`
   const need = ask.length ? ` ❓ I could not read when these leave, so please add it in Trips: ${ask.join(', ')}.` : ''
   const more = r.hidden?.length ? ` ❓ A flight is hidden behind a “+1” on ${r.hidden.map(fmtDay).join(', ')}: open that day and check it is in Trips.` : ''
-  return { trips: saved, standby: said + need + more + ' 📋 Now open Trips and check every time against your roster.' }
+  return { ok: true, trips: saved, standby: said + need + more + ' 📋 Now open Trips and check every time against your roster.' }
 }
 
 // Typed trips ("add trip London 20-22 Dec") — no times, so they don't count for
@@ -697,7 +744,16 @@ export async function runRosterPipeline(msg: any): Promise<void> {
     30,
   )
   if (named) roster.person = named
-  const { standby } = await saveRoster(roster, chatId)
+  const wrong = rosterProblem(roster)
+  if (wrong) {
+    await sendMessage(chatId, `✈️ I did not save this roster. ${wrong}. Nothing in the app was changed. Please send the PDF, or a screenshot that shows the whole month.`)
+    return
+  }
+  const { ok, standby } = await saveRoster(roster, chatId)
+  if (!ok) {
+    await sendMessage(chatId, '✈️ The roster could not be saved. Your old one is still there. Please try again.')
+    return
+  }
   await logRun('layover-weather', 'ok', { person: roster.person, trips: roster.trips.length })
 
   const rows = await getRecords()
@@ -742,7 +798,10 @@ export async function rosterFromApp(bytes: Buffer, mime: string, role: 'owner' |
   roster.person = person
   roster.role = mine?.meta?.role ?? null
   const chat = Number(mine?.meta?.chat_id)
-  const { standby } = await saveRoster(roster, Number.isFinite(chat) && chat ? chat : undefined)
+  const wrong = rosterProblem(roster)
+  if (wrong) return { ok: false, message: `I did not save this roster. ${wrong}. Nothing in the app was changed. Try the PDF, or a screenshot that shows the whole month.` }
+  const { ok, standby } = await saveRoster(roster, Number.isFinite(chat) && chat ? chat : undefined)
+  if (!ok) return { ok: false, message: 'The roster could not be saved. Your old one is still there. Please try again.' }
   await logRun('layover-weather', 'ok', { person, trips: roster.trips.length, from: 'app' })
   const layovers = roster.trips.filter(t => t.arrive_date !== t.depart_date).length
   return { ok: true, message: `Roster saved for ${fmtRange(roster.start, roster.end)}: ${layovers} layovers, ${roster.trips.length - layovers} turnarounds.${standby}` }
