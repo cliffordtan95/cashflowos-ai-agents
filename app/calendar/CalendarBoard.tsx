@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 type Outing = { start: number; day: string; from: string; to: string; what: string }
-type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task' | 'plan'; title: string; note: string | null; time: string; away: boolean; task: number | null; edit: { title: string; due: string; time: string; both: boolean } | null; out: Outing | null }
+type Item = { id: string; kind: 'duty' | 'stay' | 'event' | 'task' | 'plan'; title: string; note: string | null; time: string; away: boolean; task: number | null; edit: { title: string; due: string; time: string; both: boolean; monthly?: boolean } | null; out: Outing | null }
 // zones: the time zone there, or one for each hour on a day with a flight.
 export type Day = { date: string; free: boolean; zones: string[]; advice: string[]; items: Item[] }
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -101,7 +101,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
                   {x.task !== null && ed?.id !== x.task && <span className="cal-acts">
                     <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} disabled={busy} onClick={() => post('/api/tasks', { op: 'done', id: x.task, done: true }, 'Done.')}>Done</button>
                     {x.edit && <button type="button" className="cal-ic" aria-label={`Edit ${x.title}`} disabled={busy} onClick={() => setEd({ id: x.task!, ...x.edit! })}>✏️</button>}
-                    <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={() => confirm(`Delete “${x.title}”? This can’t be undone.`) && post('/api/tasks', { op: 'remove', id: x.task }, 'Deleted.')}>🗑️</button>
+                    <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={() => confirm(x.edit?.monthly ? `Delete “${x.title}”? It will stop coming every month. To finish only this month, tap Done instead.` : `Delete “${x.title}”? This can’t be undone.`) && post('/api/tasks', { op: 'remove', id: x.task }, 'Deleted.')}>🗑️</button>
                   </span>}
                   {ed && ed.id === x.task && (
                     <form className="cal-edit" onSubmit={async e => { e.preventDefault(); if (await post('/api/tasks', { op: 'edit', id: ed.id, title: ed.title, due: ed.due, time: ed.time || null, for: ed.both ? 'both' : 'me' }, 'Saved.')) setEd(null) }}>

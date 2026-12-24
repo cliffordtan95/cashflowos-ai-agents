@@ -1,4 +1,5 @@
 import 'server-only'
+import { randomUUID } from 'node:crypto'
 import { cache } from 'react'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords, type Rec } from '@/lib/records'
@@ -33,10 +34,56 @@ export function listFor(word: unknown, role: Role): Who {
   return role === 'crew' ? 'partner' : 'owner' // "me" / empty
 }
 
-export async function addTask(input: { title?: unknown; due?: unknown; time?: unknown; for?: Who; by?: unknown; wishId?: number }, role: Role): Promise<Result> {
+// 🔁 Every month: meta.monthly is the day of the month (1-31) and meta.series ties the copies together. Each month
+// is its own task, so an unpaid one stays on the list. The next one is made when this one is ticked, or by the
+// daily job a week ahead when nobody ticked it. Only the newest copy ever makes the next one.
+export function nextMonth(due: string, day: number): string {
+  const y = Number(due.slice(0, 4)), m = Number(due.slice(5, 7)) // m is already "next month" for Date.UTC
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate() // the 31st becomes the 30th or the 28th, never the 1st
+  return new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10)
+}
+export const monthlyOf = (r: Rec): number | null => (r.meta?.series && r.due_date && Number.isInteger(r.meta.monthly) && r.meta.monthly >= 1 && r.meta.monthly <= 31 ? r.meta.monthly : null)
+const inSeries = (r: Rec, all: Rec[]) => all.filter(x => x.category === 'task' && r.meta?.series && x.meta?.series === r.meta.series)
+const newest = (r: Rec, all: Rec[]) => inSeries(r, all).every(x => x.id <= r.id) // by when it was made: a day can be changed
+
+async function addNext(r: Rec, all: Rec[], ticked: boolean): Promise<Rec | null> {
+  const day = monthlyOf(r)
+  if (!day || !newest(r, all)) return null
+  const { wish_id: _w, from: _f, ...keep } = r.meta
+  const row = { title: r.title, category: 'task', status: 'open', amount: 0, due_date: nextMonth(String(r.due_date).slice(0, 10), day), meta: { ...keep, ...(ticked ? { from: r.id } : {}) } }
+  const { data, error } = await supabase.from('records').insert(row).select('id').single()
+  return error ? null : ({ ...row, id: data.id } as unknown as Rec)
+}
+
+// For the daily job: whatever is due within a week is on the list, ticked or not.
+export async function rollMonthly(today: string): Promise<number> {
+  if (!supabaseConfigured) return 0
+  const all = await getRecords(), soon = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)
+  let made = 0
+  for (const first of all.filter(r => r.category === 'task' && monthlyOf(r) && newest(r, all))) {
+    let r: Rec | null = first
+    for (let i = 0; r && i < 12 && nextMonth(String(r.due_date).slice(0, 10), monthlyOf(r)!) <= soon; i++) {
+      r = await addNext(r, all, false)
+      if (r) { all.push(r); made++ }
+    }
+  }
+  return made
+}
+
+// Stop repeating: every copy forgets it, so no older one can start it again.
+async function stopMonthly(r: Rec, all: Rec[]) {
+  for (const x of inSeries(r, all)) {
+    if (x.id === r.id) continue
+    const { monthly: _m, series: _s, from: _f, ...meta } = x.meta
+    await supabase.from('records').update({ meta }).eq('id', x.id)
+  }
+}
+
+export async function addTask(input: { title?: unknown; due?: unknown; time?: unknown; for?: Who; by?: unknown; wishId?: number; monthly?: unknown }, role: Role): Promise<Result> {
   if (!supabaseConfigured) return { ok: false, message: 'Database not connected.' }
   const title = clean(input.title, 140)
   if (!title) return { ok: false, message: 'What is the task?' }
+  if (input.monthly === true && !isDate(input.due)) return { ok: false, message: 'Pick the first day, then it repeats every month.' }
   let who: Who = input.for ?? (role === 'crew' ? 'partner' : 'owner')
   if (role === 'crew' && who === 'owner') who = 'both'
   const { data, error } = await supabase
@@ -44,7 +91,7 @@ export async function addTask(input: { title?: unknown; due?: unknown; time?: un
     .insert({
       title, category: 'task', status: 'open', amount: 0,
       due_date: isDate(input.due) ? input.due : null,
-      meta: { for: who, time: isDate(input.due) && typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined, by: clean(input.by, 30) || undefined, wish_id: input.wishId ?? undefined },
+      meta: { for: who, time: isDate(input.due) && typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined, by: clean(input.by, 30) || undefined, wish_id: input.wishId ?? undefined, ...(input.monthly === true ? { monthly: Number(String(input.due).slice(8)), series: randomUUID() } : {}) },
     })
     .select('id')
     .single()
@@ -99,6 +146,17 @@ export async function setTaskDone(id: unknown, done: unknown, role: Role): Promi
   const { error } = await supabase.from('records').update({ status }).eq('id', r.id)
   if (error) return { ok: false, message: 'Could not update it.' }
   if (r.meta?.wish_id) await supabase.from('records').update({ status }).eq('id', Number(r.meta.wish_id)).eq('category', 'wish')
+  if (monthlyOf(r)) {
+    const all = await getRecords()
+    if (done) {
+      const next = await addNext(r, all, true)
+      if (next) return { ok: true, message: `✅ Done! Next one: ${new Date(`${next.due_date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}.` }
+    } else {
+      // Ticked by mistake: the copy that tick made goes again, unless it was changed or ticked since.
+      const copy = inSeries(r, all).find(x => x.meta.from === r.id && !isDone(x) && x.title === r.title && x.due_date === nextMonth(String(r.due_date).slice(0, 10), monthlyOf(r)!) && newest(x, all))
+      if (copy) await supabase.from('records').delete().eq('id', copy.id)
+    }
+  }
   return { ok: true, message: done ? '✅ Done!' : 'Back on the list.' }
 }
 
@@ -112,17 +170,22 @@ export async function moveTask(id: unknown, to: unknown, role: Role): Promise<Re
 }
 
 // ✏️ Change a task's words, day, time or list (from the Calendar or Tasks). No message is sent.
-export async function editTask(id: unknown, input: { title?: unknown; due?: unknown; time?: unknown; for?: unknown }, role: Role): Promise<Result> {
+export async function editTask(id: unknown, input: { title?: unknown; due?: unknown; time?: unknown; for?: unknown; monthly?: unknown }, role: Role): Promise<Result> {
   const r = await own(id, role)
   if (!r) return { ok: false, message: 'Task not found.' }
   const title = clean(input.title, 140)
   if (!title) return { ok: false, message: 'What is it?' }
   if (!isDate(input.due) && input.due !== null) return { ok: false, message: 'Pick a day.' } // null = no day (Tasks page)
+  if (input.monthly === true && !input.due) return { ok: false, message: 'Pick a day, so it can repeat every month.' }
   let who: Who = input.for === 'both' ? 'both' : role === 'crew' ? 'partner' : input.for === 'owner' || input.for === 'partner' ? input.for : whoOf(r) === 'partner' ? 'partner' : 'owner'
   if (role === 'crew' && who === 'owner') who = 'both'
   const time = input.due && typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) ? input.time : undefined
-  const meta = { ...r.meta, for: who, time }
+  const meta: Record<string, any> = { ...r.meta, for: who, time }
   if (!time) delete meta.time
+  // Not mentioned (the Calendar) = as it was. No day, or switched off = it stops.
+  const was = monthlyOf(r), on = !!input.due && (input.monthly === undefined ? !!was : input.monthly === true)
+  if (on) Object.assign(meta, { monthly: was && input.due === r.due_date ? was : Number(String(input.due).slice(8)), series: r.meta?.series ?? randomUUID() })
+  else if (r.meta?.series) { await stopMonthly(r, await getRecords()); delete meta.monthly; delete meta.series; delete meta.from }
   const { error } = await supabase.from('records').update({ title, due_date: input.due, meta }).eq('id', r.id)
   return error ? { ok: false, message: 'Could not save the change.' } : { ok: true, message: 'Saved.' }
 }
@@ -130,6 +193,8 @@ export async function editTask(id: unknown, input: { title?: unknown; due?: unkn
 export async function removeTask(id: unknown, role: Role): Promise<Result> {
   const r = await own(id, role)
   if (!r) return { ok: false, message: 'Task not found.' }
+  // Deleting the newest copy stops the repeating. Clearing away an old one does not.
+  if (monthlyOf(r)) { const all = await getRecords(); if (newest(r, all)) await stopMonthly(r, all) }
   const { error } = await supabase.from('records').delete().eq('id', r.id)
   return error ? { ok: false, message: 'Could not delete it.' } : { ok: true, message: 'Deleted.' }
 }

@@ -5,12 +5,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 type Who = 'owner' | 'both' | 'partner'
-export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean }
+export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean; monthly: number | null }
 
 async function post(body: object) {
   const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return (await r.json().catch(() => ({ ok: false, message: 'Something went wrong.' }))) as { ok: boolean; message: string }
 }
+const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
+// 29, 30 and 31 do not exist in every month.
+const onThe = (n: number) => (n > 28 ? `on the ${nth(n)}, or the last day` : `on the ${nth(n)}`)
 const fmtDue = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 export default function TaskBoard({ items, crew, owner, partner, today }: { items: TaskItem[]; crew: boolean; owner: string; partner: string; today: string }) {
@@ -53,6 +56,7 @@ function Column({ list, items, lists, today, active }: {
   const router = useRouter()
   const [title, setTitle] = useState('')
   const [due, setDue] = useState('')
+  const [monthly, setMonthly] = useState(false)
   const [busy, setBusy] = useState(false)
   const [showDone, setShowDone] = useState(false)
   const [err, setErr] = useState('')
@@ -70,7 +74,7 @@ function Column({ list, items, lists, today, active }: {
   async function add(e: React.FormEvent) {
     e.preventDefault()
     if (!title.trim()) return
-    if (await act({ op: 'add', title, due: due || null, for: list.key })) { setTitle(''); setDue('') }
+    if (await act({ op: 'add', title, due: due || null, for: list.key, monthly })) { setTitle(''); setDue(''); setMonthly(false) }
   }
 
   return (
@@ -81,8 +85,9 @@ function Column({ list, items, lists, today, active }: {
       </header>
       <form className="tb-add" onSubmit={add}>
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Add a task…" aria-label={`Add a task to ${list.name}`} maxLength={140} />
-        <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date (optional)" />
+        <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-label={monthly ? 'First day' : 'Due date (optional)'} required={monthly} />
         <button className="btn" disabled={busy || !title.trim()}>Add</button>
+        <label className="tb-mon"><input type="checkbox" checked={monthly} onChange={e => setMonthly(e.target.checked)} />Every month{monthly && (due ? ` ${onThe(Number(due.slice(8)))}` : ': pick the first day')}</label>
       </form>
       {err && <p className="tb-err">⚠️ {err}</p>}
       {open.length === 0 && <p className="tb-empty">Nothing here. ✨</p>}
@@ -101,17 +106,18 @@ function Column({ list, items, lists, today, active }: {
 
 function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists: { key: Who; name: string; icon: string }[]; busy: boolean; act: (b: object) => Promise<boolean> }) {
   const [menu, setMenu] = useState(false)
-  const [ed, setEd] = useState<{ title: string; due: string; time: string; list: Who } | null>(null)
+  const [ed, setEd] = useState<{ title: string; due: string; time: string; list: Who; monthly: boolean } | null>(null)
   const overdue = !t.done && t.due && t.due < today
   const dueToday = !t.done && t.due === today
   if (ed) return (
     <li className="tb-row">
-      <form className="tb-edit" onSubmit={async e => { e.preventDefault(); if (await act({ op: 'edit', id: t.id, title: ed.title, due: ed.due || null, time: ed.due && ed.time ? ed.time : null, for: ed.list })) setEd(null) }}>
+      <form className="tb-edit" onSubmit={async e => { e.preventDefault(); if (await act({ op: 'edit', id: t.id, title: ed.title, due: ed.due || null, time: ed.due && ed.time ? ed.time : null, for: ed.list, monthly: ed.monthly })) setEd(null) }}>
         <label>Task<input value={ed.title} maxLength={140} required autoFocus onChange={e => setEd({ ...ed, title: e.target.value })} /></label>
         <div>
-          <label>Day (optional)<input type="date" value={ed.due} onChange={e => setEd({ ...ed, due: e.target.value })} /></label>
+          <label>{ed.monthly ? 'Day' : 'Day (optional)'}<input type="date" value={ed.due} required={ed.monthly} onChange={e => setEd({ ...ed, due: e.target.value })} /></label>
           <label>Time (optional)<input type="time" value={ed.time} disabled={!ed.due} onChange={e => setEd({ ...ed, time: e.target.value })} /></label>
         </div>
+        <label className="tb-mon"><input type="checkbox" checked={ed.monthly} onChange={e => setEd({ ...ed, monthly: e.target.checked })} />Every month{ed.monthly && ed.due && ` ${onThe(ed.due === t.due && t.monthly ? t.monthly : Number(ed.due.slice(8)))}`}</label>
         <label>List<select value={ed.list} onChange={e => setEd({ ...ed, list: e.target.value as Who })}>{lists.map(l => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
         <div><button className="save" disabled={busy || !ed.title.trim()}>{busy ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEd(null)}>Cancel</button></div>
       </form>
@@ -126,6 +132,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
         <span className="tb-title">{t.title}</span>
         <span className="tb-meta">
           {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}{t.time ? ` ${t.time}` : ''}</span>}
+          {t.monthly && !t.done && <span className="tb-by">🔁 Every month</span>}
           {t.wish && <span className="tb-tag">🛍️ Bring me back</span>}
           {t.by && <span className="tb-by">by {t.by}</span>}
         </span>
@@ -133,11 +140,11 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
       <button className="tb-more" aria-label="More" onClick={() => setMenu(!menu)}>⋯</button>
       {menu && (
         <div className="tb-menu" onMouseLeave={() => setMenu(false)}>
-          <button disabled={busy} onClick={() => { setMenu(false); setEd({ title: t.title, due: t.due ?? '', time: t.time ?? '', list: t.list }) }}>✏️ Edit</button>
+          <button disabled={busy} onClick={() => { setMenu(false); setEd({ title: t.title, due: t.due ?? '', time: t.time ?? '', list: t.list, monthly: !!t.monthly }) }}>✏️ Edit</button>
           {lists.filter(l => l.key !== t.list).map(l => (
             <button key={l.key} disabled={busy} onClick={() => { setMenu(false); act({ op: 'move', id: t.id, for: l.key }) }}>Move to {l.icon} {l.name}</button>
           ))}
-          <button className="del" disabled={busy} onClick={() => { setMenu(false); if (confirm(`Delete “${t.title}”?`)) act({ op: 'remove', id: t.id }) }}>🗑️ Delete</button>
+          <button className="del" disabled={busy} onClick={() => { setMenu(false); if (confirm(t.monthly && !t.done ? `Delete “${t.title}”? It will stop coming every month. To finish only this month, tick it instead.` : `Delete “${t.title}”?`)) act({ op: 'remove', id: t.id }) }}>🗑️ Delete</button>
         </div>
       )}
     </li>
@@ -158,6 +165,9 @@ const CSS = `
 .tb-add input:first-child{flex:1 1 140px}
 .tb-add input[type=date]{flex:0 0 auto;font-size:13px;color:var(--ink-soft)}
 .tb-add .btn{min-height:44px}
+.tb-mon{flex:1 1 100%;display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;color:var(--ink-soft);cursor:pointer}
+.tb form .tb-mon input[type=checkbox]{flex:0 0 auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--btn)}
+.tb-edit label.tb-mon{flex-direction:row;align-items:center;gap:8px;font-size:14px}
 .tb-err{color:#A33;font-size:13px;margin:4px 0}
 .tb-empty{color:var(--ink-faint);font-size:13px;margin:10px 2px}
 .tb-list{list-style:none;margin:0;padding:0}
