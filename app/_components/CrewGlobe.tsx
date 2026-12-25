@@ -448,21 +448,21 @@ export default function CrewGlobe({ data, height = 440 }: { data: CrewGlobeData;
       <style>{`
         .cg-top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
         .cg-bar { position: absolute; left: 12px; right: 12px; bottom: 10px; }
-        .cg-info { font-size: 11.5px; line-height: 1.45; max-width: 380px; text-shadow: 0 1px 3px #000; background: rgba(11,18,34,.45); border-radius: 10px; padding: 7px 9px; }
-        .cg-info .cg-head { font-weight: 700; font-size: 12.5px; }
-        .cg-info .cg-duty { font-size: 10.5px; opacity: .8; }
+        .cg-info { font-size: 12px; line-height: 1.45; max-width: 380px; text-shadow: 0 1px 3px #000; background: rgba(11,18,34,.45); border-radius: 10px; padding: 7px 9px; }
+        .cg-info .cg-head { font-weight: 700; font-size: 13px; }
+        .cg-info .cg-duty { font-size: 11px; opacity: .8; }
         .cg-ginger { background: rgba(11,18,34,.6); border: 1px solid rgba(217,119,87,.45); border-radius: 10px; padding: 7px 9px; max-width: 260px; font-size: 11px; line-height: 1.45; }
-        .cg-live { font-size: 10.5px; font-weight: 600; color: #3E2A1E; }
+        .cg-live { font-size: 11px; font-weight: 600; color: #3E2A1E; }
         .cg-gname { font-weight: 700; color: #F9B98A; }
         /* Phones: globe first and big; the words go underneath in small print. */
         .cg-narrow .cg-top { position: static; flex-direction: column; gap: 6px; padding: 8px 12px 0; pointer-events: auto; }
         .cg-narrow .cg-info, .cg-narrow .cg-ginger { background: rgba(255,246,236,.9); color: #3E3431; text-shadow: none; border: 0; border-radius: 14px; }
         .cg-narrow .cg-gname { color: #9A4A1C; }
         .cg-narrow .cg-info { max-width: none; padding: 9px 12px; font-size: 11px; }
-        .cg-narrow .cg-info .cg-head { font-size: 11.5px; }
-        .cg-narrow .cg-info .cg-duty { font-size: 10px; }
+        .cg-narrow .cg-info .cg-head { font-size: 12px; }
+        .cg-narrow .cg-info .cg-duty { font-size: 11px; }
         .cg-narrow .cg-info, .cg-narrow .cg-ginger { width: 100%; }
-        .cg-narrow .cg-ginger { max-width: none; padding: 8px 12px; font-size: 10.5px; }
+        .cg-narrow .cg-ginger { max-width: none; padding: 8px 12px; font-size: 11px; }
         .cg-ginger .fd { pointer-events: auto; }
         .cg-narrow .cg-bar { position: static; padding: 6px 12px 10px; }
       `}</style>

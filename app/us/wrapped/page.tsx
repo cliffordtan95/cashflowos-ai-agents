@@ -137,7 +137,7 @@ export default async function Wrapped() {
 
 const CSS = `
 .wr { max-width: 560px; margin: 0 auto; padding: 8px 0 40px; display: flex; flex-direction: column; gap: 14px; }
-.wr-back { align-self: flex-start; text-decoration: none; color: var(--clay, #C9703F); font-size: 14px; }
+.wr-back { align-self: flex-start; text-decoration: none; color: var(--clay, #C9703F); font-size: 15px; }
 .wr-card { border-radius: 24px; padding: 24px 22px; color: #FBF3EA; box-shadow: 0 10px 28px rgba(20,20,50,.18); }
 .wr-hero { background: linear-gradient(160deg,#0C172C 0%,#1E3258 40%,#6B4E7A 75%,#D39762 100%); text-align: center; padding: 40px 22px; }
 .wr-hero h1 { font-weight: 700; letter-spacing: -.03em; font-size: 44px; line-height: 1.05; margin: 10px 0; color: #fff; }
@@ -148,12 +148,12 @@ const CSS = `
 .wr-c4 { background: linear-gradient(150deg,#6B4E7A,#C9703F); }
 .wr-kicker { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
 .wr-big { font-weight: 700; letter-spacing: -.03em; font-size: 52px; line-height: 1.1; margin: 8px 0 4px; color: #fff; }
-.wr-big span { font-size: 18px; font-weight: 500; letter-spacing: 0; opacity: .9; }
+.wr-big span { font-size: 17px; font-weight: 500; letter-spacing: 0; opacity: .9; }
 .wr-row { font-size: 15px; opacity: .95; }
 .wr-row b { font-size: 17px; }
-.wr-soft { opacity: .85; font-size: 14px; }
+.wr-soft { opacity: .85; font-size: 15px; }
 .wr-flags { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
-.wr-flags span { display: block; font-size: 12.5px; opacity: .8; margin-left: 28px; }
+.wr-flags span { display: block; font-size: 13px; opacity: .8; margin-left: 28px; }
 .wr-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
 .wr-photos figure { margin: 0; position: relative; border-radius: 14px; overflow: hidden; aspect-ratio: 4/5; }
 .wr-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }

@@ -167,28 +167,28 @@ const CSS = `
 .br a{color:var(--clay-deep)}
 .br-next{background:var(--btn);color:var(--btn-ink);border-radius:var(--r-20);padding:18px 20px;margin-bottom:14px}
 .br-next a{color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:8px 0}
-.br-k,.br-w{font-size:13.5px;line-height:1.45}
-.br-next h2{margin:2px 0 0;font-size:18px;font-weight:650;color:inherit}
+.br-k,.br-w{font-size:13px;line-height:1.45}
+.br-next h2{margin:2px 0 0;font-size:17px;font-weight:650;color:inherit}
 .br-t{font-size:48px;font-weight:700;line-height:1.1;letter-spacing:-.02em;display:flex;align-items:baseline;gap:10px}
-.br-t small{font-size:14px;font-weight:500;letter-spacing:0}
-.br .br-in{font-size:18px;font-weight:600;margin:0 0 6px}
-.br .br-then{margin-top:12px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);font-size:14px;line-height:1.45}
+.br-t small{font-size:15px;font-weight:500;letter-spacing:0}
+.br .br-in{font-size:17px;font-weight:600;margin:0 0 6px}
+.br .br-then{margin-top:12px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);font-size:15px;line-height:1.45}
 .br-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px;margin-bottom:14px}
 .br-card h2{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;font-size:16px;font-weight:650;color:var(--ink)}
-.br-card h2 a{font-size:14px;font-weight:500;text-decoration:none;padding:10px 0 10px 16px;margin:-10px 0}
+.br-card h2 a{font-size:15px;font-weight:500;text-decoration:none;padding:10px 0 10px 16px;margin:-10px 0}
 .br-dayb+.br-dayb{margin-top:16px}
-.br-dayb h3{margin:0 0 8px;font-size:13.5px;font-weight:600;color:var(--ink-soft);display:flex;flex-wrap:wrap;gap:2px 10px}
+.br-dayb h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-soft);display:flex;flex-wrap:wrap;gap:2px 10px}
 .br-dayb h3 span{font-weight:400}
 .br-line{list-style:none;margin:0;padding:0}
 .br-line li{--k:var(--clay);position:relative;display:grid;grid-template-columns:52px 12px 1fr;gap:12px;padding-bottom:14px;font-size:15px;line-height:20px;color:var(--ink)}
 .br-line li:last-child{padding-bottom:0}
 .br-line li:not(:last-child)::after{content:"";position:absolute;left:69px;top:17px;bottom:-3px;width:2px;background:var(--line)}
-.br-line time{font-weight:600;font-size:14px;text-align:right}
+.br-line time{font-weight:600;font-size:15px;text-align:right}
 .br-line i{width:12px;height:12px;border-radius:99px;background:var(--k);margin-top:4px}
 .br-line .sleep{--k:#8A7CC0}.br-line .gym{--k:var(--sage)}.br-line .event{--k:var(--honey)}
 .br-line small{display:block;font-size:13px;line-height:18px;color:var(--ink-soft)}
 .br-line .past{color:var(--ink-soft)}.br-line .past i{background:var(--card);box-shadow:inset 0 0 0 2px var(--line-2)}
-.br-push{padding-top:6px;font-size:14px;line-height:1.45}
+.br-push{padding-top:6px;font-size:15px;line-height:1.45}
 .br-push a{display:block;padding:8px 0;font-weight:500;text-decoration:none}
 .br-tasks{list-style:none;margin:0;padding:0}
 .br-tasks li{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;line-height:1.35;color:var(--ink)}
@@ -200,15 +200,15 @@ const CSS = `
 .br-tasks .tick i{width:22px;height:22px;box-sizing:border-box;border-radius:99px;border:2px solid var(--ink-faint);font-style:normal;font-size:13px;font-weight:700;line-height:18px;text-align:center}
 .br-tasks .done>span{color:var(--ink-soft);text-decoration:line-through}
 .br-tasks .done .tick i{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
-.br-tasks .undo{font-size:14px;font-weight:600}
-.br-err{color:var(--rust);font-size:14px}
-.br-more a{display:inline-block;padding:10px 0;font-size:14px;font-weight:550;text-decoration:none}
+.br-tasks .undo{font-size:15px;font-weight:600}
+.br-err{color:var(--rust);font-size:15px}
+.br-more a{display:inline-block;padding:10px 0;font-size:15px;font-weight:550;text-decoration:none}
 .br-big{font-size:16px;font-weight:600;line-height:1.4;color:var(--ink)}
 .br-big small{margin-left:8px;font-size:13px;font-weight:400;color:var(--ink-soft)}
-.br-sub{font-size:14px;line-height:1.5;color:var(--ink-soft)}
-.br-none{font-size:14px;line-height:1.5;color:var(--ink-soft)}
+.br-sub{font-size:15px;line-height:1.5;color:var(--ink-soft)}
+.br-none{font-size:15px;line-height:1.5;color:var(--ink-soft)}
 .br-wx+.br-wx{margin-top:16px}
-.br-chips{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0;font-size:14px;color:var(--ink)}
+.br-chips{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0;font-size:15px;color:var(--ink)}
 .br-chips b{font-weight:550;color:var(--ink-soft)}
 .br-chips em{font-style:normal;color:var(--ink-soft);margin-left:4px}
 .br-money{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;padding:4px 18px 0;font-size:13px;color:var(--ink-soft)}

@@ -196,7 +196,7 @@ export default function UsBoard(props: {
       <div className="us-cols">
         {/* 2 · Shared goals */}
         <section className="us-card">
-          <h2>Shared goals 🎯</h2>
+          <h2>Shared goals</h2>
           {goals.length === 0 && <p className="us-soft">Save up for something together: a trip, a house deposit, a new sofa.</p>}
           {goals.map(g => {
             const pct = Math.min(1, g.target ? g.saved / g.target : 0)
@@ -222,7 +222,7 @@ export default function UsBoard(props: {
             )
           })}
           <details className="us-new">
-            <summary>+ New goal</summary>
+            <summary>New goal</summary>
             <form onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const d = new FormData(f); act({ op: 'goal', title: d.get('title'), target: Number(d.get('target')), emoji: d.get('emoji') }, f) }}>
               <input name="emoji" placeholder="🗾" maxLength={4} style={{ width: 52 }} aria-label="Emoji" />
               <input name="title" placeholder="Japan trip" required maxLength={60} aria-label="Goal name" />
@@ -234,7 +234,7 @@ export default function UsBoard(props: {
 
         {/* 3 · Split expenses */}
         <section className="us-card">
-          <h2>Split expenses 🤝</h2>
+          <h2>Split expenses</h2>
           <div className={`us-balance${balance.owes ? '' : ' us-square'}`}>
             {balance.owes ? <><b>{balance.owes === me ? 'You' : balance.owes}</b> {balance.owes === me ? 'owe' : 'owes'} <b>{balance.to === me ? 'you' : balance.to}</b> <span>{rm(balance.amount)}</span></> : <>All square ✨</>}
             {balance.owes && <button disabled={busy} onClick={() => confirm('Mark everything as settled?') && act({ op: 'settle' })}>Settle up</button>}
@@ -267,7 +267,7 @@ export default function UsBoard(props: {
       <div className="us-cols">
         {/* 4 · Bring me back… */}
         <section className="us-card">
-          <h2>Bring me back… 🛍️</h2>
+          <h2>Bring me back…</h2>
           <p className="us-soft" style={{ marginTop: -4 }}>Whoever has the next layover there gets a Telegram reminder the day before.</p>
           <ul className="us-wishes">
             {wishes.map(w => (
@@ -295,7 +295,7 @@ export default function UsBoard(props: {
 
         {/* 5 · Bucket list */}
         <section className="us-card">
-          <h2>Bucket list 🌍</h2>
+          <h2>Bucket list</h2>
           <p className="us-soft" style={{ marginTop: -4 }}>Places you want to go together. They show as 🤍 on the globe below and turn ❤️ once you pin a trip there.</p>
           <ul className="us-wishes">
             {buckets.map(b => (
@@ -320,7 +320,7 @@ export default function UsBoard(props: {
 
       {/* 6 · Travel map */}
       <section className="us-card">
-        <h2>Our travel map 🗺️</h2>
+        <h2>Our travel map</h2>
         {memories.length === 0 && <p className="us-soft">Pin every city you’ve been to together, with a photo.</p>}
         {memories.length > 0 && (
           <div className="us-travel">
@@ -420,7 +420,7 @@ export default function UsBoard(props: {
           )
         })()}
         <details className="us-new">
-          <summary>+ Add a place</summary>
+          <summary>Add a place</summary>
           <form
             onSubmit={async e => {
               e.preventDefault()
@@ -569,7 +569,7 @@ function MemoryGlobe({ memories, picked, onPick, buckets = [], overlaps = [] }: 
 
 const CSS = `
 .us { max-width: 980px; }
-.us-note { background: var(--clay-tint); color: var(--clay-deep); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; cursor: pointer; }
+.us-note { background: var(--clay-tint); color: var(--clay-deep); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 15px; cursor: pointer; }
 .us-hero { border-radius: 22px; padding: 22px 22px 16px; color: #F7EEE4; margin-bottom: 18px;
   background: linear-gradient(160deg,#0C172C 0%,#26406B 45%,#8C6A78 78%,#D39762 100%); box-shadow: 0 10px 30px rgba(30,30,60,.18); }
 .us-hero-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
@@ -577,10 +577,10 @@ const CSS = `
 .us-count span { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.1); border-radius: 14px; padding: 8px 12px; min-width: 64px; }
 .us-count b { font-weight: 650; letter-spacing: -.02em; font-size: clamp(30px, 6vw, 44px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .us-count i { font-style: normal; font-size: 11px; opacity: .75; }
-.us-hero-sub { font-size: 14px; opacity: .92; }
+.us-hero-sub { font-size: 15px; opacity: .92; }
 .us-windows { list-style: none; padding: 0; margin: 14px 0 0; border-top: 1px solid rgba(255,255,255,.15); }
 .us-windows li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
-.us-hero-foot { font-size: 11.5px; opacity: .65; margin-top: 10px; }
+.us-hero-foot { font-size: 12px; opacity: .65; margin-top: 10px; }
 .us-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .us-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-20); padding: 16px 18px; margin-bottom: 16px; }
 .us-card h2 { font-size: 16px; margin: 0 0 10px; }
@@ -590,29 +590,29 @@ const CSS = `
 .us-goal-body { flex: 1; min-width: 0; }
 .us-goal-title { font-weight: 650; }
 .us-inline, .us-new form, .us-split { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.us input, .us select { border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 7px 9px; font-size: 14px; min-width: 0; color: var(--ink); }
+.us input, .us select { border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 7px 9px; font-size: 15px; min-width: 0; color: var(--ink); }
 .us-inline input { width: 110px; }
 .us-split input[name=title] { flex: 1 1 140px; } .us-split input[name=amount] { width: 90px; }
 .us-new form input[name=title], .us-new form input[name=city], .us-new form input[name=note] { flex: 1 1 150px; }
-.us button { border: 0; background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.us button { border: 0; background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .us button:disabled { opacity: .5; }
-.us .us-x { background: none; color: var(--ink-faint); padding: 2px 8px; font-size: 18px; line-height: 1; }
-.us-new { margin-top: 10px; } .us-new summary { cursor: pointer; color: var(--clay-deep); font-weight: 600; font-size: 14px; }
+.us .us-x { background: none; color: var(--ink-faint); padding: 2px 8px; font-size: 17px; line-height: 1; }
+.us-new { margin-top: 10px; } .us-new summary { cursor: pointer; color: var(--clay-deep); font-weight: 600; font-size: 15px; }
 .us-balance { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--clay-tint); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
-.us-balance span { font-weight: 700; font-size: 18px; color: var(--clay-deep); }
+.us-balance span { font-weight: 700; font-size: 17px; color: var(--clay-deep); }
 .us-balance button { margin-left: auto; }
-.us-square { background: rgba(75,122,90,.12); color: var(--sage); }
+.us-square { background: rgba(75,122,90,.12); color: var(--green-ink); }
 .us-list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 320px; overflow: auto; }
-.us-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.us-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .us-list em { display: block; font-style: normal; font-size: 12px; color: var(--ink-faint); }
 .us-settled { opacity: .45; }
 .us-travel-totals { display: flex; gap: 10px; margin: 4px 0 10px; }
 .us-travel-totals span { flex: 1; background: var(--clay-tint); border-radius: 12px; padding: 8px 10px; text-align: center; font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; }
-.us-travel-totals b { font-weight: 650; letter-spacing: -.02em; font-size: 26px; color: var(--clay-deep); line-height: 1.1; }
+.us-travel-totals b { font-weight: 650; letter-spacing: -.02em; font-size: 28px; color: var(--clay-deep); line-height: 1.1; }
 .us-countries { list-style: none; padding: 0; margin: 0 0 6px; }
-.us-countries li { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.us-countries li { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .us-flag { grid-row: span 2; font-size: 22px; line-height: 1.2; }
-.us-cities { color: var(--ink-soft); font-size: 12.5px; }
+.us-cities { color: var(--ink-soft); font-size: 13px; }
 .us-map { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 16px; align-items: start; margin-top: 8px; }
 .us-globe { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
 .us-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
@@ -620,22 +620,22 @@ const CSS = `
 .us .us-photo.on { border-color: var(--clay); }
 .us-photo img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
 .us-nophoto { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 28px; background: var(--clay-tint); }
-.us-cap { padding: 6px 8px; font-size: 12.5px; }
+.us-cap { padding: 6px 8px; font-size: 13px; }
 .us-cap em { display: block; font-style: normal; color: var(--ink-soft); font-size: 12px; }
 .us-wrapped-link { display: flex; align-items: center; gap: 8px; text-decoration: none; margin: 0 0 14px; padding: 14px 18px; border-radius: var(--r-20); color: var(--ink);
-  background: var(--card); border: 1px solid var(--line); font-size: 14px; }
-.us-wrapped-link span { margin-left: auto; font-size: 18px; }
+  background: var(--card); border: 1px solid var(--line); font-size: 15px; }
+.us-wrapped-link span { margin-left: auto; font-size: 17px; }
 .us-hero-ideas { margin-top: 10px; }
-.us .us-ideas-btn { background: rgba(255,240,225,.16); color: #FBE9DA; border: 1px solid rgba(255,220,190,.3); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
+.us .us-ideas-btn { background: rgba(255,240,225,.16); color: #FBE9DA; border: 1px solid rgba(255,220,190,.3); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
 .us-ideas { list-style: none; margin: 8px 0 0; padding: 10px 12px; background: rgba(255,245,235,.12); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
 .us-windows .us-win-row { display: flex; justify-content: space-between; gap: 10px; }
 .us-windows li { flex-direction: column; align-items: stretch; }
-.us-windows .us-ideas-btn { align-self: flex-start; margin-top: 4px; padding: 3px 10px; font-size: 11.5px; }
+.us-windows .us-ideas-btn { align-self: flex-start; margin-top: 4px; padding: 3px 10px; font-size: 12px; }
 .us-overlaps { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .us-overlap { background: rgba(255,214,107,.16); border: 1px solid rgba(255,214,107,.35); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
 .us-overlap span { opacity: .85; }
 .us-wishes { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.us-wishes li { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.us-wishes li { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; }
 .us-wishes li.done .us-wish-body b { text-decoration: line-through; opacity: .6; }
 .us-wish-body { flex: 1; min-width: 0; }
 .us .us-check { background: none; border: 0; padding: 0; font-size: 17px; line-height: 1.2; cursor: pointer; }
@@ -643,7 +643,7 @@ const CSS = `
 .us-wish-form input { flex: 1; min-width: 0; }
 .us-count-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; border-radius: 999px; padding: 2px 7px; }
 .us-gallery { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); }
-.us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
+.us-gallery-head { display: flex; align-items: center; gap: 6px; font-size: 15px; margin-bottom: 6px; }
 .us-gallery-head .us-x { margin-left: 4px; }
 .us .us-edit-btn { margin-left: auto; background: none; color: var(--clay); border: 1px solid var(--line); font-size: 13px; padding: 4px 10px; }
 .us-edit { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -661,10 +661,10 @@ const CSS = `
 .us .us-thumb { position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: none; aspect-ratio: 1; }
 .us .us-thumb.on { border-color: #E0A93B; }
 .us-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.us-thumb .us-cover-tag { left: 4px; bottom: 4px; font-size: 10px; padding: 1px 6px; }
+.us-thumb .us-cover-tag { left: 4px; bottom: 4px; font-size: 11px; padding: 1px 6px; }
 .us-strip img { height: min(320px, 56vw); width: auto; max-width: 88%; object-fit: cover; border-radius: 10px; scroll-snap-align: center; flex: none; }
 .us-gallery-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-.us-addphotos { background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.us-addphotos { background: var(--btn); color: var(--btn-ink); border-radius: var(--r-13); padding: 10px 16px; font-size: 15px; font-weight: 600; cursor: pointer; }
 .us .us-ghost { background: none; color: var(--rust); border: 1px solid var(--line); }
 .us-pick { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); flex: 1 1 200px; }
 .us .us-del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.5); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }

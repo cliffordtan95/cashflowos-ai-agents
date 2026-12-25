@@ -151,14 +151,14 @@ const CSS = `
 .mb-labels button{font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--ink-soft);cursor:pointer}
 .mb-labels button.on{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 .mb-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.mb-note{font-size:13px;color:var(--sage)}
+.mb-note{font-size:13px;color:var(--green-ink)}
 .mb-note.err{color:var(--rust)}
-.mb-btn{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:var(--r-13);border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.mb-btn{font:inherit;font-size:15px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:var(--r-13);border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
 .mb-btn:hover:not(:disabled){background:var(--paper-2)}
 .mb-btn:disabled{opacity:.5;cursor:default}
 .mb-btn.primary{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 .mb-btn.primary:hover:not(:disabled){background:var(--clay-deep);border-color:var(--clay-deep)}
-.mb-btn.lg{padding:10px 22px;font-size:14px}
+.mb-btn.lg{padding:10px 22px;font-size:15px}
 .mb-btn.danger{color:var(--rust)}
 .mb-btn.icon{border-color:transparent;background:none;color:var(--ink-faint);font-size:16px;padding:4px 8px}
 .mb-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;color:var(--ink-soft);margin:0 2px 8px;letter-spacing:.01em}
@@ -171,13 +171,13 @@ const CSS = `
 .mb-sub{color:var(--ink-soft)}
 .mb-s{margin:2px 0 0;font-size:12px;color:var(--ink-faint)}
 .mb-amt{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
-.mb-amt.in{color:var(--sage)}
+.mb-amt.in{color:var(--green-ink)}
 .mb-acts{display:flex;align-items:center;gap:2px}
 .mb-chip{margin-left:8px;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--paper-2);color:var(--ink-soft)}
 .mb-more{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .mb-part{display:flex;gap:6px;flex:1;min-width:220px}
-.mb-part input{flex:1;padding:7px 10px;font-size:14px}
-.mb-empty{margin:0;padding:18px;text-align:center;color:var(--ink-faint);font-size:14px;border:1px dashed var(--line-2);border-radius:16px}
+.mb-part input{flex:1;padding:7px 10px;font-size:15px}
+.mb-empty{margin:0;padding:18px;text-align:center;color:var(--ink-faint);font-size:15px;border:1px dashed var(--line-2);border-radius:16px}
 @media (max-width:560px){
   .mb-row{grid-template-columns:1fr auto;row-gap:8px}
   .mb-acts{grid-column:1/-1;justify-content:flex-end}

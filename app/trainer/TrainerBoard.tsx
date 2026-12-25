@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Figure from './Figure'
-import { move } from './moves'
+import { move, MOVES } from './moves'
 import type { AlarmInfo } from '@/lib/alarm'
 import type { Coach, OutNote } from '@/lib/trainer-coach'
 import type { Cup, FlightCups, DayPlan, Eat, Effort, LandCheck, Out, Place, Rate, RestCheck, Wk, Profile, Review as Results, Row, Tune, Weigh } from '@/lib/trainer-plan'
@@ -344,8 +344,9 @@ const alarmLink = (ms: number) => `shortcuts://run-shortcut?name=${encodeURIComp
 function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
   const router = useRouter()
   const [note, setNote] = useState('')
-  const w = info.next, tz = w?.tz ?? list[0]?.tz, soon = w && w.at < Date.now() + 23 * HOUR
-  const ends = [...new Set(list.map(b => b.end))].filter(e => !w || Math.abs(e - w.at) > 20 * 60_000).sort((x, y) => x - y).slice(0, soon ? 1 : 2)
+  // Only a wake-up that can be set now: one for next month is no news today.
+  const w = info.next && info.next.at < Date.now() + 23 * HOUR ? info.next : null, tz = w?.tz ?? list[0]?.tz
+  const ends = [...new Set(list.map(b => b.end))].filter(e => !w || Math.abs(e - w.at) > 20 * 60_000).sort((x, y) => x - y).slice(0, w ? 1 : 2)
   const link = info.token ? `/api/feed/${info.token}/alarm` : null
   const copy = async () => { try { await navigator.clipboard.writeText(location.origin + link); setNote('Copied. Keep this link private.') } catch { setNote('Could not copy. Please try again.') } }
   const copySleep = async (act: 'on' | 'off') => { try { await navigator.clipboard.writeText(`${location.origin}/api/feed/${info.token}/sleep/${act}`); setNote(`Copied the “${act === 'on' ? 'asleep' : 'awake'}” link. Keep it private.`) } catch { setNote('Could not copy. Please try again.') } }
@@ -357,10 +358,10 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
     <div className="tr-alarm">
       {w && <p className="tr-wake"><b>Wake up {day(dateIn(w.at, w.tz))} {at(w.at, w.tz)}</b> for {w.why}{w.sent && ' · sent to your iPhone'}</p>}
       <p>
-        {soon && <button type="button" className="tr-link" onClick={() => { location.href = alarmLink(w.at) }}>⏰ Set alarm {at(w.at, w.tz)}</button>}
+        {w && <button type="button" className="tr-link" onClick={() => { location.href = alarmLink(w.at) }}>⏰ Set alarm {at(w.at, w.tz)}</button>}
         {tz && ends.map(e => <button type="button" className="tr-link" key={e} onClick={() => { location.href = alarmLink(e) }}>⏰ Set alarm {at(e, tz)}</button>)}
       </p>
-      {!soon && !ends.length && <p>No wake-up to set in the next 23 hours. “Set alarm” shows here when there is one.</p>}
+      {!w && !ends.length && <p>No wake-up to set in the next 23 hours. “Set alarm” shows here when there is one.</p>}
       <details>
         <summary>Set up alarms on this iPhone</summary>
         <h3>1. The alarm shortcut</h3>
@@ -475,16 +476,17 @@ function HowTo({ name, place }: { name: string; place: Place }) {
   const [open, setOpen] = useState(false)
   useEffect(() => { if (open && !ref.current?.open) ref.current?.showModal() }, [open])
   const m = move(name, place)
-  if (!m) return null
   return <>
     <button type="button" className="tr-how" aria-label={`How to do ${name}`} onClick={() => setOpen(true)}>?</button>
     {open && (
       <dialog ref={ref} className="tr-pop" aria-label={`How to do ${name}`} onClose={() => setOpen(false)} onClick={e => { if (e.target === e.currentTarget) ref.current?.close() }}>
         <div>
           <h2>{name}</h2>
-          <p className="tr-fine">Works: {m.works.toLowerCase()}</p>
+          {m ? <><p className="tr-fine">Works: {m.works.toLowerCase()}</p>
           <div className="tr-figs">{m.frames.map((f, i) => <figure key={i}><Figure frame={f} title={`${name}, ${f.label?.trim() || (i ? 'finish' : 'start')}`} />{(f.label ?? 'x').trim() && <figcaption>{f.label ?? (i ? 'Finish' : 'Start')}</figcaption>}</figure>)}</div>
-          <ol>{m.how.map(h => <li key={h}>{h}</li>)}</ol>
+          <ol>{m.how.map(h => <li key={h}>{h}</li>)}</ol></> : <>
+            <p>Ginger has no drawing for this one yet.</p>
+            <p><a className="tr-link" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`how to do ${name}`)}`} target="_blank" rel="noreferrer">See how on YouTube</a></p></>}
           <button type="button" className="btn" autoFocus onClick={() => ref.current?.close()}>Close</button>
         </div>
       </dialog>
@@ -631,7 +633,7 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
       {!rest && !board.done && (
         <label className="tr-check tr-gentle">
           <input type="checkbox" checked={board.tired} disabled={busy} onChange={e => send({ op: 'tired', on: e.target.checked })} />
-          <span><b>{crew ? 'Go gentle with me' : 'Go easy on me'}</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Tick this for an easier workout today.'}</span>
+          <span><b>{crew ? 'Go gentle with me' : 'Go easy on me'}</b>{board.tired ? (s.strength ? 'Fewer sets today, same weight. It won’t count against your progress.' : 'Easy walk and a stretch today.') : 'Tired or slept badly? Turn this on for an easier workout today.'}</span>
         </label>
       )}
       {board.easier && !board.tired && !board.done && <p className="tr-note">Your last 3 workouts felt hard, so this one has one set less.</p>}
@@ -670,21 +672,28 @@ function Workout({ board, crew, busy, send }: { board: Board; crew: boolean; bus
 const mins = (t: [number, number]) => { const m = Math.round((t[1] - t[0]) / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const restText = (s: number) => (s % 60 && s !== 150 ? `${s} s` : s === 150 ? '2½ min' : `${s / 60} min`)
 const kgText = (kg: number) => `${kg} kg`
-// The same muscles with something else, for today only.
+// The same muscles with something else: for today, or from now on.
 function Swap({ r, busy, send }: { r: Row; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const [typing, setTyping] = useState(false), [name, setName] = useState('')
   if (r.logged.length || (r.fixed && !r.was && !r.alts.length)) return null
-  const go = (to: string) => send({ op: 'swap', exercise: r.name, to })
+  const go = (to: string) => send({ op: 'swap', exercise: r.name, to }), pick = !r.was || r.usual
   return <div className="tr-swap">
-    <p className="tr-fine">{r.was ? <>Today instead of {r.was}. <button type="button" className="tr-link" disabled={busy} onClick={() => go(r.was!)}>Change back</button></> : r.fixed ? 'No treadmill? Swap it for today:' : 'Not available? Swap it for today:'}</p>
-    {!r.was && <div className="tr-feel tr-why" role="group" aria-label={`Swap ${r.name}`}>{r.alts.map(x => <button type="button" key={x.name} disabled={busy} onClick={() => go(x.name)}>{x.name}{x.body && !/body weight|walk/i.test(x.name) && <small> {x.name === 'Sliding leg curl' ? 'just a towel' : 'no equipment'}</small>}</button>)}
+    {r.was && (r.usual
+      ? <p className="tr-fine">Your usual instead of {r.was}. <button type="button" className="tr-link" disabled={busy} onClick={() => go(r.was!)}>Go back to {r.was}</button></p>
+      : <><p className="tr-fine">Today instead of {r.was}. After 3 times in a row it becomes your usual.</p>
+        <p className="tr-keep"><button type="button" className="tr-link" disabled={busy} onClick={() => send({ op: 'keep', exercise: r.name })}>Always use this</button><button type="button" className="tr-link" disabled={busy} onClick={() => go(r.was!)}>Change back</button></p></>)}
+    {pick && <p className="tr-fine">{r.fixed ? 'No treadmill? Swap it for today:' : 'Not available? Swap it for today:'}</p>}
+    {pick && <div className="tr-feel tr-why" role="group" aria-label={`Swap ${r.name}`}>{r.alts.map(x => <button type="button" key={x.name} disabled={busy} onClick={() => go(x.name)}>{x.name}{x.body && !/body weight|walk/i.test(x.name) && <small> {x.name === 'Sliding leg curl' ? 'just a towel' : 'no equipment'}</small>}</button>)}
       {!typing && <button type="button" disabled={busy} onClick={() => setTyping(true)}>Something else</button>}</div>}
-    {!r.was && typing && <form className="tr-inputs" onSubmit={async e => { e.preventDefault(); if (name.trim()) await send({ op: 'swap', exercise: r.name, own: name }) }}>
-      <label>What will you do instead?<input value={name} maxLength={40} autoFocus placeholder="Name of the exercise" onChange={e => setName(e.target.value)} /></label>
+    {pick && typing && <form className="tr-inputs" onSubmit={async e => { e.preventDefault(); if (name.trim()) await send({ op: 'swap', exercise: r.name, own: name }) }}>
+      <label>What will you do instead?<input value={name} maxLength={40} autoFocus list="tr-names" placeholder="Name of the exercise" onChange={e => setName(e.target.value)} /></label>
       <button className="btn" disabled={busy || !name.trim()}>Use it</button>
+      <Names />
     </form>}
   </div>
 }
+// Names Ginger has a drawing for, offered while typing.
+const Names = () => <datalist id="tr-names">{MOVES.map(n => <option key={n} value={n} />)}</datalist>
 function Exercise({ r, done, place, busy, send }: { r: Row; done: boolean; place: Place; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const lastSet = r.logged[r.logged.length - 1]
   const [kg, setKg] = useState(String(lastSet?.[0] ?? r.kg ?? ''))
@@ -696,7 +705,7 @@ function Exercise({ r, done, place, busy, send }: { r: Row; done: boolean; place
   return (
     <li>
       <div className="tr-line1"><HowTo name={r.name} place={place} /><button className="tr-row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <b>{r.name}{!full && <small>{r.was ? `Instead of ${r.was}` : `Rest ${restText(r.rest)}`}</small>}</b>
+        <b>{r.name}{!full && <small>{r.was && !r.usual ? `Instead of ${r.was}` : `Rest ${restText(r.rest)}`}</small>}</b>
         <span className={full ? 'ok' : ''}>{r.logged.length ? `${r.logged.length} of ${r.sets} sets` : plan}</span>
       </button></div>
       {r.hurt && <p className="tr-next down">This hurt last time. Leave it out until it feels normal.</p>}
@@ -758,7 +767,7 @@ function Review({ s, library, go, extra, busy, onSave, onCancel }: { s: Result; 
   }
   const addMine = () => {
     const name = mine.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40), known = library!.find(x => x.name.toLowerCase() === name.toLowerCase())
-    if (name && !rows.some(x => x.name.toLowerCase() === name.toLowerCase())) flip(known ?? { was: null, alts: [], rest: 0, hurt: false, nextFixed: null, name, sets: 3, reps: 10, kg: null, weighted: true, step: 0, each: false, logged: [], last: null, next: null, effort: null, did: null })
+    if (name && !rows.some(x => x.name.toLowerCase() === name.toLowerCase())) flip(known ?? { was: null, usual: false, alts: [], rest: 0, hurt: false, nextFixed: null, name, sets: 3, reps: 10, kg: null, weighted: true, step: 0, each: false, logged: [], last: null, next: null, effort: null, did: null })
     setMine('')
   }
   const areas = AREA.map(([t], i) => [t, (library ?? []).filter(r => AREA.findIndex(a => a[1](r.name)) === i)] as const).reverse()
@@ -772,7 +781,7 @@ function Review({ s, library, go, extra, busy, onSave, onCancel }: { s: Result; 
         <legend>What did you do?</legend>
         <p className="tr-fine">Tap each exercise, then change the sets below.</p>
         {areas.map(([t, list]) => <div key={t}><p className="tr-fine">{t}</p><div className="tr-feel tr-why" role="group" aria-label={t}>{list.map(r => <button type="button" key={r.name} aria-pressed={rows.some(x => x.name === r.name)} onClick={() => flip(r)}>{r.name}</button>)}</div></div>)}
-        <div className="tr-inputs"><label>Not in the list?<input value={mine} maxLength={40} placeholder="Name of the exercise" onChange={e => setMine(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addMine() } }} /></label><button type="button" className="btn ghost" disabled={!mine.trim()} onClick={addMine}>Add</button></div>
+        <Names /><div className="tr-inputs"><label>Not in the list?<input value={mine} maxLength={40} list="tr-names" placeholder="Name of the exercise" onChange={e => setMine(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addMine() } }} /></label><button type="button" className="btn ghost" disabled={!mine.trim()} onClick={addMine}>Add</button></div>
       </fieldset>}
       {!own && !mix && <p className="tr-note">Change anything that was different, then say how each one felt. Your next workout changes to match.</p>}
       {own && <fieldset>
@@ -1104,7 +1113,7 @@ function Setup({ profile, name, crew, busy, error, onSave, onCancel, onForget }:
         {/* Hers is a daily tick on the workout instead (only shown here if it was ever saved, so it can be unticked). */}
         {(!crew || profile?.careful) && <label className="tr-check">
           <input type="checkbox" checked={careful} onChange={e => setCareful(e.target.checked)} />
-          <span><b>Go gentle with me</b>Tick this if you&apos;re pregnant or breastfeeding, have an injury or health condition, or food tracking isn&apos;t good for you. You get easy sessions and no food numbers. Check with your doctor before training harder.</span>
+          <span><b>Go gentle with me</b>Turn this on if you&apos;re pregnant or breastfeeding, have an injury or health condition, or food tracking isn&apos;t good for you. You get easy sessions and no food numbers. Check with your doctor before training harder.</span>
         </label>}
       </div>
       {error && <div className="banner" role="alert">{error}</div>}

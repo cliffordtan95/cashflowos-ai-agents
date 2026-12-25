@@ -5,17 +5,17 @@
 .cr-form input { min-width: 0; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums; }
 .tr .cr-src { font-size: 12px; line-height: 1.4; color: var(--dim); margin-top: 6px; }
 .cr-src .tr-link { font-size: 12px; padding: 0; min-height: 32px; text-align: left; }
-.cr-step { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.cr-step { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .cr-step span { flex: 1; min-width: 0; line-height: 1.35; }
 .cr-step b { width: 64px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cr-step button { flex: none; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 20px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; touch-action: manipulation; }
 .cr-step button:disabled { opacity: .4; cursor: default; }
 .tr .cr-acts { margin-top: 6px; }
 .cr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.cr-two span { display: block; font-size: 14px; color: var(--ink-soft); }
+.cr-two span { display: block; font-size: 15px; color: var(--ink-soft); }
 .cr-two strong { display: block; font-size: clamp(20px, 6.4vw, 30px); line-height: 1.3; letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tr .cr-steps { margin-top: 8px; }
-.cr-steps li { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+.cr-steps li { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.45; }
 .cr-steps time { flex: none; width: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cr-steps span { color: var(--ink-soft); }
 .cr-mine .tr-feel { margin-top: 12px; }

@@ -4,6 +4,7 @@
 // section, small chips with local times and duty countdowns, and an Ask Ginger bar
 // (same brain and memory as the Telegram bot). Crew logins get the Trips moon only.
 import Link from 'next/link'
+import Icon from './Icons'
 import type { NextDuty } from '@/lib/next-duty'
 import { useEffect, useRef, useState } from 'react'
 import { LAND_DOTS } from '@/lib/land-dots'
@@ -81,7 +82,7 @@ export default function HorizonHome({
     setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     const el = wrapRef.current
-    const ro = el ? new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640)) : null
+    const ro = el ? new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 640 || matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)').matches)) : null
     if (el && ro) ro.observe(el)
     // 📲 "Install Ginger" hint on phones that aren't running it as an app yet.
     const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
@@ -339,9 +340,9 @@ export default function HorizonHome({
       <style>{CSS}</style>
       <div className="hz-glow" />
       <div className="hz-stars" />
-      <Link href="/brief" className="hz-brief">☀️ Today&apos;s brief</Link>
+      <Link href="/brief" className="hz-brief"><Icon name="sun" size={18} />Today&apos;s brief</Link>
       <div className="hz-top">
-        <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications">🔔</Link>
+        <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications"><Icon name="bell" size={20} /></Link>
         <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
         {places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
       </div>
@@ -452,12 +453,13 @@ const CSS = `
   background-image: radial-gradient(1px 1px at 12% 20%,#fff9,transparent),radial-gradient(1px 1px at 30% 8%,#fff8,transparent),
   radial-gradient(1.5px 1.5px at 72% 14%,#fffa,transparent),radial-gradient(1px 1px at 88% 30%,#fff7,transparent),
   radial-gradient(1px 1px at 55% 24%,#fff6,transparent),radial-gradient(1px 1px at 8% 42%,#fff5,transparent),radial-gradient(1px 1px at 93% 6%,#fff8,transparent); }
-.hz-brief { position: absolute; top: 12px; left: 16px; z-index: 2; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; text-decoration: none;
+.hz-brief { position: absolute; top: 12px; left: 16px; z-index: 2; padding: 5px 12px; border-radius: 999px; font-size: 13px; text-decoration: none;
   background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.28); color: #FBE9DA; backdrop-filter: blur(4px); }
-.hz-bell { position: static; padding: 4px 10px; }
+.hz-brief { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; }
+.hz-bell { position: static; padding: 0; width: 44px; }
 .hz-brief:hover { background: rgba(244,230,214,.24); }
 .hz-top { position: absolute; top: 12px; right: 16px; z-index: 2; display: flex; align-items: center; gap: 10px; font-size: 13px; color: #D8CFC8; }
-.hz-hello { position: absolute; top: 44px; left: 0; right: 0; text-align: center; padding: 0 16px; }
+.hz-hello { position: absolute; top: 62px; left: 0; right: 0; text-align: center; padding: 0 16px; }
 .hz-hello h1 { font-weight: 650; letter-spacing: -.02em; font-size: clamp(24px, 3.2vw, 36px); color: #FBF3EA; margin: 0; }
 .hz-hello p { margin: 6px 0 0; font-size: 13px; color: #C9C3CF; }
 .hz-globe { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(48%, 62vh); aspect-ratio: 1; touch-action: none; cursor: grab; }
@@ -473,7 +475,7 @@ const CSS = `
 .hz-n5 .hz-m0 { left: 13%; top: 24%; } .hz-n5 .hz-m1 { left: 8%; top: 47%; } .hz-n5 .hz-m2 { left: 14%; top: 68%; }
 .hz-n5 .hz-m3 { right: 13%; top: 26%; } .hz-n5 .hz-m4 { right: 8%; top: 52%; }
 .hz-count { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; text-decoration: none;
-  background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.25); color: #FBE9DA; font-size: 12.5px; backdrop-filter: blur(4px); }
+  background: rgba(244,230,214,.14); border: 1px solid rgba(255,220,190,.25); color: #FBE9DA; font-size: 13px; backdrop-filter: blur(4px); }
 .hz-call { display: table; margin: 8px auto 0; padding: 5px 12px; border-radius: 999px; font-size: 12px; text-decoration: none;
   background: rgba(12,23,44,.35); border: 1px solid rgba(255,220,190,.18); color: #E9DFD6; }
 .hz-call.ok { background: rgba(120,190,140,.22); border-color: rgba(150,220,170,.35); color: #F1FBF3; }
@@ -490,7 +492,7 @@ const CSS = `
 .hz-next span { color: #C9C3CF; font-size: 12px; }
 .hz-install-go { border: 0; background: #C9703F; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 .hz-turn + .hz-turn { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(62,52,49,.1); }
-.hz-ball { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
+.hz-ball { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 28px;
   background: radial-gradient(circle at 35% 30%, #FFF4E6 0%, var(--c) 75%); box-shadow: 0 10px 24px rgba(10,10,30,.3), 0 0 0 1px rgba(255,255,255,.15);
   transition: transform .2s; }
 .hz-moon:hover .hz-ball { transform: scale(1.08); }
@@ -503,32 +505,40 @@ const CSS = `
 .hz-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .hz-chip b { font-weight: 600; }
 .hz-ask { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px;
-  background: rgba(244,232,218,.94); border-radius: 999px; padding: 7px 8px; box-shadow: 0 6px 18px rgba(80,40,20,.25); }
+  background: rgba(244,232,218,.94); border-radius: 999px; padding: 4px 4px 4px 12px; box-shadow: 0 6px 18px rgba(80,40,20,.25); }
 .hz-cat { width: 30px; height: 30px; flex: none; border-radius: 50%; background: #DCE6F2; display: grid; place-items: center; font-size: 16px; }
-.hz-ask input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 14px; color: #3E3431; outline: none; }
-.hz-ask button { width: 30px; height: 30px; flex: none; border: 0; border-radius: 50%; background: #C9703F; color: #fff; font-size: 15px; cursor: pointer; }
-.hz-ask button:disabled { opacity: .45; cursor: default; }
+.hz-ask input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 15px; color: #3E3431; outline: none; }
+.hz-ask button { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: #A9532A; color: #fff; font-size: 15px; cursor: pointer; }
+.hz-ask button:disabled { background: rgba(62,52,49,.12); color: #5E504B; cursor: default; }
 .hz-answer { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); max-height: 46%; overflow: auto;
-  background: rgba(250,242,232,.97); color: #3E3431; border-radius: 16px; padding: 12px 34px 12px 14px; font-size: 13.5px; line-height: 1.5;
+  background: rgba(250,242,232,.97); color: #3E3431; border-radius: 16px; padding: 12px 34px 12px 14px; font-size: 13px; line-height: 1.5;
   box-shadow: 0 10px 30px rgba(20,10,10,.35); z-index: 2; }
 .hz-q { font-size: 12px; color: #8A7D77; margin-bottom: 6px; }
 .hz-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; color: #8A7D77; cursor: pointer; }
 /* Phones: one column that flows top to bottom (greeting, countdown, globe,
    moons, chips), so a longer greeting can never slide under the globe. */
-.hz-narrow { height: auto; min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; padding: 60px 0 84px; }
+.hz-narrow { height: auto; min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; padding: 72px 0 92px; }
 .hz-narrow .hz-hello { position: relative; top: auto; order: 1; width: 100%; }
-.hz-narrow .hz-hello h1 { font-size: 24px; }
+.hz-narrow .hz-hello h1 { font-size: 22px; }
 .hz-narrow .hz-next, .hz-narrow .hz-count { max-width: 100%; border-radius: 20px; }
 .hz-narrow .hz-count { flex-wrap: wrap; justify-content: center; gap: 0 6px; }
 .hz-narrow .hz-count b { font-size: 17px; }
-.hz-narrow .hz-call { font-size: 11px; }
-.hz-narrow .hz-globe { position: relative; left: auto; top: auto; transform: none; width: 86%; order: 2; margin-top: 10px; }
+.hz-narrow .hz-call { font-size: 12px; padding: 7px 14px; }
+.hz-narrow a.hz-call { min-height: 44px; display: flex; width: max-content; max-width: 100%; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.hz-narrow .hz-globe { position: relative; left: auto; top: auto; transform: none; width: min(86%, 30dvh); order: 2; margin-top: 10px; }
 .hz-narrow .hz-shadow { position: relative; left: auto; top: auto; transform: none; width: 46%; order: 3; margin-top: -4px; }
 .hz-narrow .hz-moons { position: relative; inset: auto; order: 4; display: flex; justify-content: center; gap: 10px; padding: 0 8px; margin-top: 12px; }
 .hz-narrow .hz-moon { position: static; gap: 4px; }
 .hz-narrow .hz-ball { width: 48px; height: 48px; font-size: 20px; }
-.hz-narrow .hz-label { font-size: 10.5px; padding: 1px 8px; }
+.hz-narrow .hz-label { font-size: 12px; padding: 1px 8px; }
 .hz-narrow .hz-chips { position: relative; left: auto; right: auto; bottom: auto; order: 5; margin: 16px 16px 0; flex-direction: column; align-items: center; gap: 5px; }
 .hz-narrow .hz-install { position: relative; bottom: auto; left: auto; transform: none; order: 6; margin: 16px 12px 0; }
-.hz-narrow .hz-chip { font-size: 11px; padding: 5px 10px; white-space: normal; text-align: center; }
+.hz-narrow .hz-chip { font-size: 12px; padding: 5px 10px; white-space: normal; text-align: center; }
+/* Phone on its side: words on the left, the globe on the right. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .hz-narrow { display: grid; grid-template-columns: 1fr minmax(0, 300px); align-content: center; column-gap: 16px; min-height: calc(100dvh - 40px); padding: 64px 20px 76px; }
+  .hz-narrow :is(.hz-hello, .hz-moons, .hz-chips) { grid-column: 1; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+  .hz-narrow .hz-globe { grid-column: 2; grid-row: 1 / span 4; width: 100%; align-self: center; margin: 0; }
+  .hz-narrow .hz-shadow { display: none; }
+}
 `

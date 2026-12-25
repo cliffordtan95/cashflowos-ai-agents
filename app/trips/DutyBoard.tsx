@@ -49,7 +49,7 @@ export default function DutyBoard({ items, now }: { items: DutyItem[]; now: numb
   return (
     <section className="dt">
       <style>{CSS}</style>
-      <h2 className="ph dt-h">Duty times 🧾</h2>
+      <h2 className="ph dt-h">Duty times</h2>
       <p className="dt-cap">
         Report is the <b>RPT</b> on the roster (else 110 min before a wide-body, 120 min before a narrow-body). Key in each
         pick-up: wake-up is set {[...new Map(items.map(i => [i.person, i])).values()].map(i => `${i.wakeLeadH}h before it for ${i.person}`).join(' and ')},
@@ -191,7 +191,7 @@ const CSS = `
 .dt-list{display:grid;gap:12px}
 .dt-card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--who);border-radius:13px;padding:12px 14px}
 .dt-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:10px}
-.dt-who{font-weight:700;color:var(--who)}
+.dt-who{font-weight:700;color:color-mix(in srgb,var(--who) 62%,var(--ink))}
 .dt-flt{font-weight:600}
 .dt-when{margin-left:auto;color:var(--ink-faint);font-size:12px}
 .dt-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;position:relative}
@@ -199,21 +199,21 @@ const CSS = `
 .dt-step .dt-ic{font-size:17px;line-height:1.1}
 .dt-nm{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em}
 .dt-tm{font-size:20px;font-variant-numeric:tabular-nums;line-height:1.15}
-.dt-day{font-size:10.5px;color:var(--ink-soft)}
-.dt-sub{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dt-day{font-size:11px;color:var(--ink-soft)}
+.dt-sub{font-size:11px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dt-empty .dt-tm{color:var(--ink-faint)}
 .dt-next{border-color:var(--who);box-shadow:0 0 0 2px color-mix(in srgb,var(--who) 22%,transparent)}
 .dt-tap{cursor:pointer}
 .dt-tap.dt-empty{border-style:dashed;border-color:var(--who);background:color-mix(in srgb,var(--who) 6%,transparent)}
-.dt-tap.dt-est{border-style:dashed;border-color:var(--who)}
+.dt-tap.dt-est{border-style:dashed;border-color:color-mix(in srgb,var(--who) 62%,var(--ink))}
 .dt-tap:hover{background:color-mix(in srgb,var(--who) 10%,transparent)}
 .dt-foot,.dt-edit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
-.dt-link{background:none;border:0;padding:6px 0;color:var(--clay-deep);font-weight:600;cursor:pointer;font-size:14px}
+.dt-link{background:none;border:0;padding:6px 0;color:var(--clay-deep);font-weight:600;cursor:pointer;font-size:15px}
 .dt-body{margin-left:auto;display:inline-flex;border:1px solid var(--line-2);border-radius:999px;overflow:hidden}
 .dt-body button{border:0;background:transparent;padding:6px 10px;font-size:12px;color:var(--ink-soft);cursor:pointer}
 .dt-body button.on{background:var(--who);color:#fff}
 .dt-edit label{display:flex;align-items:center;gap:8px;font-weight:600}
-.dt-edit input{font:inherit;font-size:18px;padding:6px 8px;border:1px solid var(--line-2);border-radius:9px;background:var(--card)}
+.dt-edit input{font:inherit;font-size:17px;padding:6px 8px;border:1px solid var(--line-2);border-radius:9px;background:var(--card)}
 .dt-prev{color:var(--ink-soft);font-size:13px}
 .dt-save{background:var(--btn);color:var(--btn-ink);border:0;border-radius:var(--r-13);min-height:40px;padding:8px 16px;font-weight:600;cursor:pointer}
 .dt-save:disabled{opacity:.5}

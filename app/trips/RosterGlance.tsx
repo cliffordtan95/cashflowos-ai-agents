@@ -94,7 +94,7 @@ const CSS = `
 .gl-info{border-top:1px solid var(--line);padding:14px 16px 16px}
 .gl-info>b{font-size:15px;font-weight:650}
 .gl-info dl{margin:8px 0 0;display:grid;gap:8px}
-.gl-info dl div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;font-size:14px;line-height:1.45}
+.gl-info dl div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;font-size:15px;line-height:1.45}
 .gl-info dt{display:flex;align-items:center;gap:7px;color:var(--ink-soft);align-self:start}
 .gl-info dd{margin:0;font-variant-numeric:tabular-nums}
 @media (min-width:760px){.gl-info dl div{grid-template-columns:130px 1fr}}

@@ -147,36 +147,36 @@ const CSS = `
 .de-links{display:flex;gap:24px;margin-top:4px}
 .de-head{display:flex;flex-direction:column;gap:2px}
 .de-head b{font-size:16px}
-.de-head span,.de-note{margin:0;font-size:14px;line-height:1.45;color:var(--ink-soft)}
+.de-head span,.de-note{margin:0;font-size:15px;line-height:1.45;color:var(--ink-soft)}
 .de-pic{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .de-pic>.btn{min-height:44px;flex:none}
 .de-pic>span{flex:1 1 150px;font-size:13px;line-height:1.4;color:var(--ink-soft)}
-.de-got{flex-basis:100%;font-size:14px;line-height:1.45}
+.de-got{flex-basis:100%;font-size:15px;line-height:1.45}
 .de-got p{margin:0 0 6px}
 .de-pick,.de-which{flex-wrap:wrap}
 .de-which{display:flex;gap:8px}
-.de-which button{min-height:44px;padding:8px 12px;font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--line-2);border-radius:12px}
+.de-which button{min-height:44px;padding:8px 12px;font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1px solid var(--line-2);border-radius:12px}
 .de-which button[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 .de .de-toast{position:fixed;z-index:60;left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:14px 16px;border-radius:14px;background:var(--ink);color:var(--card);font-size:15px;line-height:1.4;text-align:center}
 .de-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .de-top>div{flex:1 1 200px;display:flex;flex-direction:column;gap:2px}
 .de-top span{font-size:13px;color:var(--ink-soft)}
-.de-link{background:none!important;border:0;padding:0;min-height:44px;font:inherit;font-size:14px;font-weight:600;color:var(--clay-deep);cursor:pointer}
+.de-link{background:none!important;border:0;padding:0;min-height:44px;font:inherit;font-size:15px;font-weight:600;color:var(--clay-deep);cursor:pointer}
 .de-rm{color:var(--rust);margin-left:auto}
 .de-form{display:grid;gap:12px;margin-top:12px}
 .de-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;min-width:0}
 .de-form label small{font-weight:400;color:var(--ink-soft)}
 .de-form input:not([type=checkbox]){font:inherit;font-size:16px;font-weight:400;width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line-2);border-radius:12px;background:var(--paper);color:var(--ink);-webkit-appearance:none;appearance:none}
 .de-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
-.de-city{margin:0;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--ink-soft)}
+.de-city{margin:0;min-height:44px;display:flex;align-items:center;font-size:15px;color:var(--ink-soft)}
 .de-pick{display:flex;gap:8px}
-.de-pick button{flex:1 1 40%;min-height:44px;padding:8px;font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--line-2);border-radius:12px;cursor:pointer}
+.de-pick button{flex:1 1 40%;min-height:44px;padding:8px;font:inherit;font-size:15px;color:var(--ink);background:var(--paper);border:1px solid var(--line-2);border-radius:12px;cursor:pointer}
 .de-pick button[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--btn-ink);font-weight:600}
-.de-check{background:var(--paper);border:1px solid var(--line-2);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5}
+.de-check{background:var(--paper);border:1px solid var(--line-2);border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.5}
 .de-check p{margin:6px 0 0}
-.de-form .de-tick{flex-direction:row;align-items:center;gap:10px;font-weight:400;font-size:14px;min-height:44px}
+.de-form .de-tick{flex-direction:row;align-items:center;gap:10px;font-weight:400;font-size:15px;min-height:44px}
 .de-tick input{width:22px;height:22px;flex:none}
 .de-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:4px}
 .de-acts .btn{min-height:44px}
-.de-form .de-bad{color:var(--rust);font-size:14px;margin:6px 0 0}
+.de-form .de-bad{color:var(--rust);font-size:15px;margin:6px 0 0}
 `

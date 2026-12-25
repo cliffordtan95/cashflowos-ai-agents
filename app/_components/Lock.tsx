@@ -57,7 +57,7 @@ html[data-locked] #glock{position:fixed;inset:0;z-index:9999;display:flex;flex-d
 #glock-code{background:none;color:#FBEFE3;text-decoration:underline}
 #glock-form{display:grid;gap:10px}#glock-form[hidden]{display:none}
 #glock-pass{width:260px;box-sizing:border-box;min-height:46px;border-radius:14px;border:1px solid rgba(251,239,227,.5);background:rgba(12,23,44,.5);color:#FBF3EA;padding:0 14px;font-size:16px}
-#glock-msg{min-height:20px;margin:0;font-size:14px;color:#FBEFE3}
+#glock-msg{min-height:20px;margin:0;font-size:15px;color:#FBEFE3}
 `
 
 export default function Lock() {

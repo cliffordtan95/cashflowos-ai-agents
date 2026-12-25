@@ -378,8 +378,19 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       } else if (!(to === row.was || row.alts.some(x => x.name === to))) return { ok: false, message: 'Please reload the page.' }
       if (row.logged.length) return { ok: false, message: 'You already saved sets for this one. Undo them first.' }
       const from = row.was ?? row.name, { [from]: _, ...others } = day.swap ?? {}
+      if (to === from && row.usual) day.keep = { ...day.keep, [`${place}:${from}`]: '' } // the planned one again, for good
       day.swap = to === from ? others : { ...others, [from]: String(to) }
       if (!Object.keys(day.swap).length) delete day.swap
+      return put()
+    }
+    case 'keep': { // "Always use this": today's swap becomes the plan at this place
+      if (!id || id === 'M' || day.done) return { ok: false, message: 'Please reload the page.' }
+      const row = sessionRows(p, id, place, t.log, b.date, t.start).find(r => r.name === b.exercise)
+      if (!row?.was || row.usual) return { ok: false, message: 'Please reload the page.' }
+      const { [row.was]: _, ...others } = day.swap ?? {}
+      day.keep = { ...day.keep, [`${place}:${row.was}`]: row.name }
+      day.swap = others
+      if (!Object.keys(others).length) delete day.swap
       return put()
     }
     case 'tired':

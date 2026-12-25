@@ -57,7 +57,7 @@ export default function NotifyBoard({ publicKey }: { publicKey: string }) {
   return (
     <div className="nt">
       <style>{CSS}</style>
-      <h2 className="ph" style={{ fontSize: 18 }}>Notifications</h2>
+      <h2 className="ph" style={{ fontSize: 17 }}>Notifications</h2>
       <p className="nt-sub">Pick-ups, wake-ups, landings, tasks, the morning brief and Us updates, straight to this phone. Free, no AI.</p>
 
       <section className="nt-card">
@@ -91,14 +91,14 @@ const CSS = `
 .nt-sub{color:var(--ink-soft);margin:4px 0 16px}
 .nt-card{background:var(--card,#fff);border:1px solid var(--line,#eadfce);border-radius:var(--r-20);padding:16px;margin-bottom:14px}
 .nt-card h2{font-size:15px;margin:0 0 10px}
-.nt-card p{margin:0;font-size:14px;color:var(--ink-soft)}
+.nt-card p{margin:0;font-size:15px;color:var(--ink-soft)}
 .nt-main{width:100%;min-height:44px}
 .nt-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .nt-on{font-weight:600}
 .nt-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--clay-deep);cursor:pointer;min-height:32px}
 .nt-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.nt-pick button{min-height:44px;border-radius:12px;border:1px solid var(--line,#eadfce);background:transparent;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
+.nt-pick button{min-height:44px;border-radius:12px;border:1px solid var(--line,#eadfce);background:transparent;font:inherit;font-size:15px;cursor:pointer;color:var(--ink)}
 .nt-pick button.on{background:var(--btn);color:var(--btn-ink);border-color:transparent;font-weight:600}
-.nt-fine{margin-top:10px!important;font-size:12.5px!important}
-.nt-msg{font-size:14px;color:#1E7B34}.nt-msg.bad{color:#B3261E}
+.nt-fine{margin-top:10px!important;font-size:13px!important}
+.nt-msg{font-size:15px;color:#1E7B34}.nt-msg.bad{color:#B3261E}
 `

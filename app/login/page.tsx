@@ -70,7 +70,7 @@ export default function Login() {
         <div className="brand" style={{ marginBottom: 8 }}>
           <span className="logo" aria-hidden="true">🐺</span> Ginger
         </div>
-        <h1 className="ph" style={{ fontSize: 18 }}>Enter your passcode</h1>
+        <h1 className="ph" style={{ fontSize: 17 }}>Enter your passcode</h1>
         <p className="cap" style={{ margin: '4px 0 16px' }}>
           A lock on the door, not bank-grade security — just enough to keep your numbers private.
         </p>

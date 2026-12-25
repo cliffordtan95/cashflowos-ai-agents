@@ -155,8 +155,8 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
 
 const CSS = `
 .tb-tabs{display:none}
-.tb .tb-tabs button{font-size:14px;padding:0 4px}
-.tb-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.08);font-size:11px;margin-left:2px}
+.tb .tb-tabs button{font-size:15px;padding:0 4px}
+.tb-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.06);color:var(--ink-soft);font-size:11px;margin-left:2px}
 .tb-cols{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:14px;align-items:start}
 .tb-col{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:var(--r-20);padding:16px}
 .tb-head{display:flex;flex-direction:column;margin-bottom:10px}
@@ -167,9 +167,9 @@ const CSS = `
 .tb-add input:first-child{flex:1 1 140px}
 .tb-add input[type=date]{flex:0 0 auto;font-size:13px;color:var(--ink-soft)}
 .tb-add .btn{min-height:44px}
-.tb-mon{flex:1 1 100%;display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;color:var(--ink-soft);cursor:pointer}
+.tb-mon{flex:1 1 100%;display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px;color:var(--ink-soft);cursor:pointer}
 .tb form .tb-mon input[type=checkbox]{flex:0 0 auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--btn)}
-.tb-edit label.tb-mon{flex-direction:row;align-items:center;gap:8px;font-size:14px}
+.tb-edit label.tb-mon{flex-direction:row;align-items:center;gap:8px;font-size:15px}
 .tb-err{color:#A33;font-size:13px;margin:4px 0}
 .tb-empty{color:var(--ink-faint);font-size:13px;margin:10px 2px}
 .tb-list{list-style:none;margin:0;padding:0}
@@ -180,14 +180,14 @@ const CSS = `
 .tb-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .tb-title{word-break:break-word}
 .tb-done .tb-title{text-decoration:line-through;color:var(--ink-faint)}
-.tb-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--ink-faint)}
+.tb-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--ink-faint)}
 .tb-due{padding:1px 7px;border-radius:999px;background:rgba(33,28,22,.06);color:var(--ink-soft)}
 .tb-due.late{background:rgba(190,60,40,.12);color:#A33;font-weight:600}
 .tb-due.today{background:var(--clay-tint);color:var(--clay-deep);font-weight:600}
 .tb-tag{padding:1px 7px;border-radius:999px;background:rgba(194,123,160,.14);color:#8A4D6E}
-.tb-more{background:none;border:0;font-size:18px;color:var(--ink-faint);cursor:pointer;padding:0 4px}
+.tb-more{background:none;border:0;font-size:17px;color:var(--ink-faint);cursor:pointer;padding:0 4px}
 .tb-menu{position:absolute;right:0;top:34px;z-index:5;background:var(--card);border:1px solid var(--line-2);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;flex-direction:column;min-width:180px;overflow:hidden}
-.tb-menu button{background:none;border:0;text-align:left;padding:10px 12px;cursor:pointer;font:inherit;font-size:14px}
+.tb-menu button{background:none;border:0;text-align:left;padding:10px 12px;cursor:pointer;font:inherit;font-size:15px}
 .tb-menu button:hover{background:rgba(33,28,22,.05)}
 .tb-menu .del{color:#A33;border-top:1px solid var(--line)}
 .tb-edit{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}

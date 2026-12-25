@@ -142,7 +142,7 @@ const CSS = `
 .tg-legs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .tg-leg{background:var(--paper);border-radius:12px;padding:10px 12px}
 .tg-k{margin:0;font-size:11px;color:var(--ink-faint)}
-.tg-v{margin:2px 0 2px;font-size:18px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.tg-v{margin:2px 0 2px;font-size:17px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
 .tg-s{margin:0;font-size:12px;color:var(--ink-soft);line-height:1.45}
 .tg-list{list-style:none;margin:12px 0 0;padding:0}
 .tg-list li{display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}
@@ -153,14 +153,14 @@ const CSS = `
 .tg-days{margin-top:14px}
 .tg-days+.tg-list{margin-top:4px}
 .tg-ico{font-size:13px}
-.tg-how{font-size:12.5px;color:var(--ink-faint)}
+.tg-how{font-size:13px;color:var(--ink-faint)}
 .tg-how summary{cursor:pointer;list-style:none;padding:2px 2px}
 .tg-how summary::-webkit-details-marker{display:none}
 .tg-how summary::before{content:'ⓘ ';}
 .tg-how p{margin:6px 2px 0;line-height:1.55}
 @media (max-width:560px){
   .tg-card{padding:14px}
-  .tg-total{font-size:19px}
+  .tg-total{font-size:20px}
   .tg-list li{grid-template-columns:22px 1fr;}
   .tg-list li em{grid-column:2;text-align:left}
 }

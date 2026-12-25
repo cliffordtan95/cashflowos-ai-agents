@@ -163,7 +163,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
 
 const CSS = `
 .cal{max-width:720px}
-.cal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px;margin-bottom:14px;font-size:14px;line-height:1.5}
+.cal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-20);padding:16px 18px;margin-bottom:14px;font-size:15px;line-height:1.5}
 .cal-card h2{margin:0 0 10px;font-size:17px;font-weight:650;line-height:1.35;color:var(--ink)}
 .cal-card p{margin:0 0 12px;color:var(--ink-soft)}
 .cal input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;min-height:44px;font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--line-2);border-radius:12px;background:var(--paper);color:var(--ink)}
@@ -178,11 +178,11 @@ const CSS = `
 .cal-both{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink)}
 .cal-both input{width:20px;height:20px;accent-color:var(--clay)}
 .cal .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
-.cal-msg{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--clay-tint);color:var(--ink);font-size:14px}
+.cal-msg{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--clay-tint);color:var(--ink);font-size:15px}
 .cal-msg.bad,.cal .late{color:var(--rust)}
 .cal-day{display:grid;grid-template-columns:86px 1fr;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .cal-day:first-child{border-top:0;padding-top:0}
-.cal-day h3{margin:0;padding-top:4px;font-size:14px;font-weight:650;color:var(--ink)}
+.cal-day h3{margin:0;padding-top:4px;font-size:15px;font-weight:650;color:var(--ink)}
 .cal-day ul{list-style:none;margin:0;padding:0;min-width:0}
 .cal-day li{display:flex;gap:10px;align-items:flex-start;padding:4px 0;color:var(--ink)}
 .cal-day li div{flex:1;min-width:0;overflow-wrap:anywhere}
