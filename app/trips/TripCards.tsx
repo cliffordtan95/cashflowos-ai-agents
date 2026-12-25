@@ -59,6 +59,10 @@ export default function TripCards({ rows, forecasts, color, standby = [], person
         const flights = [m.flight_out, m.flight_back].filter(Boolean).join(' · ')
         const days = forecasts.get(r.id) ?? []
         const nights = dep !== null && land !== null ? Math.max(0, Math.round((dohaMs(new Date(land + 3 * 3_600_000).toISOString().slice(0, 10) + 'T12:00') - dohaMs(new Date(dep + 3 * 3_600_000).toISOString().slice(0, 10) + 'T12:00')) / 86_400_000)) : null
+        // The layover itself: landing there to leaving again, only from times that are really known.
+        const inn = turn ? null : out.on ?? (m.land_out ? dohaMs(m.land_out) : null), gone = !turn && m.depart_back ? dohaMs(m.depart_back) : null
+        const stay = inn && gone && gone > inn ? Math.round((gone - inn) / 60_000) : null
+        const when = (ms: number) => { try { return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', timeZone: m.tz || TZ }) } catch { return day(ms).slice(0, 3) } }
         return (
           <article key={r.id} className="tc-card">
             <header className="tc-head">
@@ -107,6 +111,13 @@ export default function TripCards({ rows, forecasts, color, standby = [], person
                 )}
               </div>
             </div>
+
+            {!turn && (
+              <p className="tc-stay">
+                {stay !== null ? <><b>{mins(stay)} layover</b><span>{when(inn!)} {local(inn!, m.tz)} to {when(gone!)} {local(gone!, m.tz)}{m.tz ? ', local time' : ', Doha time'}</span></>
+                  : <span>Layover length shows once the {!inn && !gone ? `landing and departure times in ${city} are` : !inn ? `landing time in ${city} is` : `flight home’s departure time is`} added</span>}
+              </p>
+            )}
 
             {!turn && (
               days.length ? (
@@ -169,6 +180,8 @@ const CSS = `
 .tc-s{margin:0;font-size:12px;color:var(--ink-soft);line-height:1.45}
 .tc-live{margin:4px 0 0;font-size:12px;font-weight:600;color:var(--sage);font-variant-numeric:tabular-nums}
 .tc-live.late{color:var(--rust)}
+.tc-stay{margin:10px 2px 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.tc-stay b{font-size:15px;font-weight:650;color:var(--ink)}
 .tc-wx{margin-top:10px}
 .tc-days{display:flex;flex-wrap:wrap;gap:6px}
 .tc-day{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums}
