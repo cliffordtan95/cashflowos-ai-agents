@@ -21,6 +21,8 @@ export async function POST(req: Request) {
   const rows = await getRecords()
   const { owner, partner } = couple(rows)
   const me = role === 'crew' ? partner : owner
+  // Whose roster a duty change is for: their own, or the other one's (that person is told who changed it).
+  const whose = !b?.who ? me : rows.some(r => r.category === 'roster' && r.meta?.person === b.who) ? String(b.who) : null
   const other = role === 'crew' ? owner : partner
   switch (b?.op) {
     case 'goal': return Response.json(await addGoal(b))
@@ -49,9 +51,9 @@ export async function POST(req: Request) {
     case 'roster-checked': return Response.json(await markRosterChecked(rows, me, b.id, b.sig)) // own roster only
     case 'standby': return Response.json(await setStandby(b.person, b.date, b.start, b.end)) // standby times the roster did not show
     case 'standby-pickup': return Response.json(await setStandbyPickup(b.person, b.date, b.time, me)) // airport standby only
-    case 'duty-check': return Response.json(await editDuty(rows, me, b, false)) // one duty by hand, own roster only: what it would save
-    case 'duty-save': return Response.json(await editDuty(rows, me, b, true))
-    case 'duty-remove': return Response.json(await removeDuty(rows, me, b))
+    case 'duty-check': return Response.json(await editDuty(rows, whose, b, false, me)) // one duty by hand: what it would save
+    case 'duty-save': return Response.json(await editDuty(rows, whose, b, true, me))
+    case 'duty-remove': return Response.json(await removeDuty(rows, whose, b, me))
     case 'body': return Response.json(await setBody(b.id, b.body))
     case 'remove': return Response.json(await removeUs(b.id))
     default: return Response.json({ ok: false, message: 'Unknown action.' }, { status: 400 })

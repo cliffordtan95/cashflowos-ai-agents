@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { verifyToken, SESSION_COOKIE } from '@/lib/session'
 import { rosterFromApp } from '@/lib/layover-weather'
+import { dutyFromPicture } from '@/lib/duty-read'
 
 // ✈️ Upload a roster from the app (Trips page), in place of sending it on Telegram.
 // Both logins may use it; each one's roster is filed under that person. One Claude
@@ -16,5 +17,7 @@ export async function POST(req: Request) {
   const file = form?.get('file')
   if (!file || typeof file === 'string') return Response.json({ ok: false, message: 'Choose your roster file first.' })
   const bytes = Buffer.from(await file.arrayBuffer())
+  // One duty from a screenshot: only read, to fill in the form. Nothing is saved.
+  if (form?.get('duty')) return Response.json(await dutyFromPicture(bytes, (file.type || '').toLowerCase(), role))
   return Response.json(await rosterFromApp(bytes, (file.type || '').toLowerCase(), role))
 }

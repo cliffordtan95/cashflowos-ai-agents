@@ -10,7 +10,7 @@ import { chats } from '@/lib/pickup'
 import { deliver } from '@/lib/notify'
 
 // ✏️ Add, change or remove ONE duty by hand: a call-out from standby, a swap, a new time. No roster photo,
-// no AI, no cost. Only in the person's own roster. Nothing is guessed: a time that is not typed in stays
+// no AI, no cost. Either of the two may change either roster; the other one is always told. Nothing is guessed: a time that is not typed in stays
 // empty and is asked for. Every change is first shown back in words ("check"), then saved.
 export type DutyReply = { ok: boolean; message: string; text?: string[]; doubts?: string[]; standby?: { date: string; label: string; on: boolean }[] }
 const HOUR = 3_600_000, DOHA = 'Asia/Qatar'
@@ -25,11 +25,21 @@ const bare = (f: unknown) => String(f ?? '').toUpperCase().replace(/\s/g, '').re
 const kindOf = (code: unknown) => (isAirportStandby(code) ? 'Airport standby' : 'Home standby')
 const FAIL = 'Could not save. Please try again.'
 
-export async function editDuty(rows: Rec[], me: string | null | undefined, b: any, save: boolean): Promise<DutyReply> {
+// me: whose roster it is. by: who is changing it.
+export async function editDuty(rows: Rec[], me: string | null | undefined, b: any, save: boolean, by = me): Promise<DutyReply> {
+  return says(await edit(rows, me, b, save, by ?? null), me, by)
+}
+// The words are written for the person's own roster. For the other one, "your" becomes the name.
+const says = (r: DutyReply, me: string | null | undefined, by: string | null | undefined): DutyReply => {
+  if (!me || me === by) return r
+  const t = (s: string) => s.replace(/\byour\b/g, `${me}’s`).replace(/\bYour\b/g, `${me}’s`)
+  return { ...r, message: t(r.message), ...(r.text ? { text: r.text.map(t) } : {}), ...(r.doubts ? { doubts: r.doubts.map(t) } : {}) }
+}
+async function edit(rows: Rec[], me: string | null | undefined, b: any, save: boolean, by: string | null): Promise<DutyReply> {
   if (!supabaseConfigured) return no('Database not connected.')
   const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === me)
   if (!me || !rosters.length) return no('Upload your roster first, then you can change single duties here.')
-  return b?.kind === 'standby' ? editStandby(rows, rosters, me, b, save) : editFlight(rows, rosters, me, b, save)
+  return b?.kind === 'standby' ? editStandby(rows, rosters, me, b, save, by) : editFlight(rows, rosters, me, b, save, by)
 }
 const covers = (r: Rec, d: string) => r.meta.start <= d && r.meta.end >= d
 const outside = (rosters: Rec[], d: string) => no(`${dayOf(d)} is not in your saved roster (${rosters.map(r => `${dayOf(r.meta.start)} to ${dayOf(r.meta.end)}`).join(', ')}). Upload that month’s roster first.`)
@@ -40,7 +50,7 @@ const spanOf = (t: Rec): [number, number] => {
 }
 const tripsOf = (rows: Rec[], me: string) => rows.filter(r => r.category === 'trip' && r.meta?.person === me && (isDohaDateTime(r.meta.leave_doh) || isDohaDateTime(r.meta.return_doh)))
 
-async function editFlight(rows: Rec[], rosters: Rec[], me: string, b: any, save: boolean): Promise<DutyReply> {
+async function editFlight(rows: Rec[], rosters: Rec[], me: string, b: any, save: boolean, by: string | null): Promise<DutyReply> {
   const old = b.id ? tripsOf(rows, me).find(r => r.id === Number(b.id)) : undefined, was = old?.meta ?? {}
   if (b.id && !old) return no('That flight was not found. Please reload the page.')
   const turn = b.kind === 'turnaround'
@@ -98,9 +108,9 @@ async function editFlight(rows: Rec[], rosters: Rec[], me: string, b: any, save:
   for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k]
 
   // Standby on the same days: called out from it, so it can go. They choose; one that overlaps is ticked.
-  const near = [...new Map(rosters.flatMap(r => standbyList(r.meta).map(s => [s.date, { s, r }] as const))).values()].filter(({ s }) => s.date >= addDays(startDay, -1) && s.date <= localDate(last, DOHA)).map(({ s, r }) => {
+  const near = [...new Map(rosters.flatMap(r => standbyList(r.meta).map(s => [s.date, { s, r }] as const))).values()].filter(({ s }) => s.date === b.called || (s.date >= addDays(startDay, -1) && s.date <= localDate(last, DOHA))).map(({ s, r }) => {
     const t = standbyTimes(s, r.meta), a = t.start ?? dohaMs(`${s.date}T00:00`), z = t.start === null ? a + 24 * HOUR : t.end ?? a + 12 * HOUR
-    return { date: s.date, label: `${kindOf(s.code)}, ${dayOf(s.date)}${s.start ? ` ${s.start}${s.end ? `–${s.end}` : ''}` : ''}`, on: a < last && z > start - 3 * HOUR }
+    return { date: s.date, label: `${kindOf(s.code)}, ${dayOf(s.date)}${s.start ? ` ${s.start}${s.end ? `–${s.end}` : ''}` : ''}`, on: s.date === b.called || (a < last && z > start - 3 * HOUR) }
   })
   const row = { title: `${city} (${code})`, category: 'trip', status: turn ? 'turnaround' : 'layover', amount: 0, due_date: arrive, meta }
   const drop = Array.isArray(b.drop) ? near.filter(s => b.drop.includes(s.date)).map(s => s.date) : near.filter(s => s.on).map(s => s.date)
@@ -115,7 +125,7 @@ async function editFlight(rows: Rec[], rosters: Rec[], me: string, b: any, save:
   if (error) return no(FAIL)
   if (drop.length && !(await saveStandby(rosters, r => standbyList(r.meta).filter(s => !drop.includes(s.date))))) return no('The flight is saved, but the standby could not be removed. Remove it below.')
   const at = (ms: number) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: DOHA })
-  await tell(rows, me, `<b>${old ? 'changed' : 'added'}: ${out || 'flight'} ${city}</b>${leave === null ? '' : `\n✈️ leaves Doha ${at(leave)}`}${ret === null ? '' : `\n🛬 lands Doha ${at(ret)}`}`)
+  await tell(rows, me, by, `<b>${b.called ? 'Called out from standby' : old ? (was.iata === code && bare(was.flight_out) === bare(out) ? 'Changed' : `Swapped ${was.flight_out || 'flight'} ${was.city ?? was.iata} for`) : 'Added'}: ${out || 'flight'} ${city}</b>${leave === null ? '' : `\n✈️ leaves Doha ${at(leave)}`}${ret === null ? '' : `\n🛬 lands Doha ${at(ret)}`}`)
   return { ok: true, message: `Saved. ${leave !== null && leave > now && !meta.pickup ? 'Now add your pick-up time.' : 'Sleep, gym and calendar follow by themselves.'}` }
 }
 
@@ -129,7 +139,10 @@ const saveStandby = async (rosters: Rec[], next: (r: Rec) => StandbyDay[]): Prom
   return true
 }
 
-async function editStandby(rows: Rec[], rosters: Rec[], me: string, b: any, save: boolean): Promise<DutyReply> {
+async function editStandby(rows: Rec[], rosters: Rec[], me: string, b: any, save: boolean, by: string | null): Promise<DutyReply> {
+  // A flight swapped for a standby: that flight goes when the standby is saved.
+  const swap = b.id ? tripsOf(rows, me).find(r => r.id === Number(b.id)) : undefined
+  if (b.id && !swap) return no('That flight was not found. Please reload the page.')
   const all = rosters.flatMap(r => standbyList(r.meta)), old = b.was ? all.find(s => s.date === b.was) : undefined
   if (b.was && !old) return no('That standby was not found. Please reload the page.')
   if (!isDate(b.date)) return no('Enter the date of the standby.')
@@ -139,37 +152,41 @@ async function editStandby(rows: Rec[], rosters: Rec[], me: string, b: any, save
   if (b.date !== b.was && all.some(s => s.date === b.date)) return no(`You already have a standby on ${dayOf(b.date)}. Change that one.`)
   const air = b.at === 'airport', code = old && isAirportStandby(old.code) === air ? old.code : air ? 'PASB' : 'PSBY'
   const day: StandbyDay = { date: b.date, code, start: b.start, end: b.end, ...(air && old?.pickup && old.date === b.date && old.start === b.start ? { pickup: old.pickup } : {}) }
-  const t = standbyTimes(day, rosters[0].meta), hit = tripsOf(rows, me).find(x => (([a, z]) => a < t.end! && z > t.start!)(spanOf(x)))
+  const t = standbyTimes(day, rosters[0].meta), hit = tripsOf(rows, me).find(x => x !== swap && (([a, z]) => a < t.end! && z > t.start!)(spanOf(x)))
   if (hit) return no(`This overlaps your flight to ${hit.meta.city ?? hit.meta.iata}. Change or remove that one first.`)
   const said = `${kindOf(code)}: ${dayOf(b.date)}, ${b.start} to ${b.end}${b.end < b.start ? ' the next day' : ''}, Doha time`
-  if (!save) return { ok: true, message: kindOf(code), text: [said], doubts: [], standby: [] }
+  if (!save) return { ok: true, message: kindOf(code), text: [said, ...(swap ? [`This replaces the flight to ${swap.meta.city ?? swap.meta.iata}.`] : [])], doubts: [], standby: [] }
   if (!(await saveStandby(rosters, r => [...standbyList(r.meta).filter(s => s.date !== b.was && s.date !== b.date), ...(covers(r, b.date) ? [day] : [])]))) return no(FAIL)
-  await tell(rows, me, `<b>${old ? 'changed' : 'added'}: ${said}</b>`)
+  if (swap) {
+    const { error } = await supabase.from('records').delete().in('id', [swap.id])
+    if (error) return no('The standby is saved, but the old flight could not be removed. Remove it below.')
+  }
+  await tell(rows, me, by, `<b>${swap ? `Swapped ${swap.meta.flight_out || 'flight'} ${swap.meta.city ?? swap.meta.iata} for` : old ? 'Changed' : 'Added'}: ${said}</b>`)
   return { ok: true, message: air && !day.pickup ? 'Saved. Now add your pick-up time.' : 'Saved. Sleep, gym and calendar follow by themselves.' }
 }
 
-export async function removeDuty(rows: Rec[], me: string | null | undefined, b: any): Promise<DutyReply> {
+export async function removeDuty(rows: Rec[], me: string | null | undefined, b: any, by = me): Promise<DutyReply> {
   if (!supabaseConfigured || !me) return no(FAIL)
   if (b?.was) {
     const rosters = rows.filter(r => r.category === 'roster' && r.meta?.person === me), s = rosters.flatMap(r => standbyList(r.meta)).find(x => x.date === b.was)
     if (!s) return no('That standby was already removed.')
     if (!(await saveStandby(rosters, r => standbyList(r.meta).filter(x => x.date !== b.was)))) return no(FAIL)
-    await tell(rows, me, `<b>removed: ${kindOf(s.code)}, ${dayOf(s.date)}</b>`)
+    await tell(rows, me, by, `<b>Removed: ${kindOf(s.code)}, ${dayOf(s.date)}</b>`)
     return { ok: true, message: 'Removed.' }
   }
   const t = tripsOf(rows, me).find(r => r.id === Number(b?.id))
   if (!t) return no('That flight was already removed.')
   const { error } = await supabase.from('records').delete().in('id', [t.id])
   if (error) return no(FAIL)
-  await tell(rows, me, `<b>removed: ${t.meta.flight_out ?? 'flight'} ${t.meta.city ?? t.meta.iata}${t.meta.leave_doh ? `, ${dayOf(t.meta.leave_doh.slice(0, 10))}` : ''}</b>`)
+  await tell(rows, me, by, `<b>Removed: ${t.meta.flight_out ?? 'flight'} ${t.meta.city ?? t.meta.iata}${t.meta.leave_doh ? `, ${dayOf(t.meta.leave_doh.slice(0, 10))}` : ''}</b>`)
   return { ok: true, message: 'Removed.' }
 }
 
 // The other person hears about it, the same way as for a pick-up.
-async function tell(rows: Rec[], me: string, what: string) {
+async function tell(rows: Rec[], me: string, by: string | null | undefined, what: string) {
   const { chatOf } = chats(rows)
   for (const p of new Set(rows.filter(r => r.category === 'roster' && r.meta?.person).map(r => String(r.meta.person)))) {
-    const chat = p === me ? 0 : chatOf(p)
-    if (chat) try { await deliver(chat, `🐺 ${me}'s roster ${what}`, { url: '/trips' }) } catch {}
+    const chat = p === by ? 0 : chatOf(p)
+    if (chat) try { await deliver(chat, p === me ? `🐺 ${by} updated your roster\n${what}` : `🐺 ${me}'s roster\n${what}`, { url: '/trips' }) } catch {}
   }
 }

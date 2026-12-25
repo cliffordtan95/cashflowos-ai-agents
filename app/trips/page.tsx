@@ -246,7 +246,7 @@ export default async function Trips() {
           <p style={{ ...soft, margin: '-4px 0 10px', color: 'var(--ink-faint)' }}>
             Roster {fmtD(p.start)} – {fmtD(p.end)}
           </p>
-          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} standby={standbyDays(p.person)} person={p.person} mine={crew === !!p.role} />
+          <TripCards rows={byPerson(p.person)} forecasts={forecasts} color={PERSON_COLOURS[i % 4]} standby={standbyDays(p.person)} person={p.person} />
         </section>
       ))}
 

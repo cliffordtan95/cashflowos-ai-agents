@@ -3,10 +3,10 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-const LIMIT = 4 * 1024 * 1024 // the server takes up to about 4.5 MB in one upload
+export const LIMIT = 4 * 1024 * 1024 // the server takes up to about 4.5 MB in one upload
 
 // Phone photos can be large: shrink to 2400 px on the long side as a JPEG (still sharp enough to read).
-async function shrink(f: File): Promise<Blob> {
+export async function shrink(f: File): Promise<Blob> {
   if (f.type === 'application/pdf' || ((f.type === 'image/jpeg' || f.type === 'image/png') && f.size < 1.5 * 1024 * 1024)) return f // iPhone HEIC photos are turned into JPEG
   const img = await createImageBitmap(f)
   const k = Math.min(1, 2400 / Math.max(img.width, img.height))
