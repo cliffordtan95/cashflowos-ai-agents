@@ -236,6 +236,9 @@ code {
   html .main :is(button, .btn, summary, select, .us-addphotos) { min-height: 44px; }
   html .main :is(.us-x, .tb-more, .hz-x, .cal-ic, .mb-btn.icon) { min-width: 44px; }
   html .main :is(input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea) { min-height: 44px; font-size: 17px; }
+  /* Times and dates in the middle of their box. An iPhone keeps empty room on the right for an arrow it does not show. */
+  html body .app .main input:is([type=time], [type=date], [type=datetime-local]):not([hidden]) { display: inline-flex; align-items: center; justify-content: center; text-align: center; padding-top: 0; padding-bottom: 0; line-height: normal; }
+  html .main input::-webkit-date-and-time-value { flex: 1; min-width: 0; margin: 0; padding: 0; text-align: center; line-height: normal; }
   html .main summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
   html .main summary::-webkit-details-marker { display: none; }
   html .main summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: -3px 2px 0 auto; border: solid; border-width: 0 2px 2px 0; opacity: .6; transform: rotate(45deg); transition: transform .2s; }

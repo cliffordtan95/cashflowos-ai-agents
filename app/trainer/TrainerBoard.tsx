@@ -126,8 +126,8 @@ export default function TrainerBoard({ profile, board, name, crew }: { profile: 
         <ReadyCard board={board} busy={busy} send={b => send({ ...base, ...b })} open={show} />
         {board.landing?.ask && <Landing check={board.landing} busy={busy} send={b => send({ ...base, ...b })} />}
         <Today board={board} busy={busy} send={b => send({ ...base, ...b })} />
-        <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
         {board.targets && <FoodCard crew={crew} board={board} busy={busy} send={b => send({ ...base, ...b })} />}
+        <Workout board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} />
         <Fold id="out" title="Going out" info={board.outs.length ? `${board.outs.length} planned` : 'Plan around it'} force={board.outs.some(o => o.clash)}><GoingOut board={board} busy={busy} send={b => send({ ...base, ...b })} /></Fold>
         <Fold id="how" title="How was it?" info={asks ? `${asks} to rate` : 'Sleep, work and workout'}><CoachCard board={board} crew={crew} busy={busy} send={b => send({ ...base, ...b })} /></Fold>
         {board.rest && <Fold id="rest" title={board.rest.dir === 'back' && board.rest.wakeEst !== null ? 'Crew rest and wake-up call' : 'Crew rest'} info={board.rest.flight}><RestCard r={board.rest} busy={busy} /></Fold>}
