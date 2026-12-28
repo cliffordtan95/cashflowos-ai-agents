@@ -3,6 +3,7 @@
 // each of you is RIGHT NOW (live, no timelapse), floating "moons" that open each
 // section, small chips with local times and duty countdowns, and an Ask Ginger bar
 // (same brain and memory as the Telegram bot). Crew logins get the Trips moon only.
+import Snow from './Snow'
 import Link from 'next/link'
 import Icon from './Icons'
 import type { NextDuty } from '@/lib/next-duty'
@@ -60,8 +61,8 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, next, need, check, moons, crew, pins = [], wants = [],
-}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
+  data, me, next, need, check, moons, crew, snow, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; snow?: boolean; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
@@ -340,6 +341,7 @@ export default function HorizonHome({
       <style>{CSS}</style>
       <div className="hz-glow" />
       <div className="hz-stars" />
+      {snow && <Snow />}
       <Link href="/brief" className="hz-brief"><Icon name="sun" size={18} />Today&apos;s brief</Link>
       <div className="hz-top">
         <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications"><Icon name="bell" size={20} /></Link>

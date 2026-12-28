@@ -435,17 +435,22 @@ html[data-season=cny] .tr-blue { --baby: #F9D9A2; --peach: #D8372F; --peach-soft
 html[data-season] .tr-blue :is(.tr-today .tr-note, .tr-today .tr-times p, .tr-today .tr-times span, .tr-scale, .tr-key) { color: var(--ink-soft); }
 html[data-season] .tr-blue .tr-meter { background: var(--paper-2); }
 html[data-season] .tr .tr-who { background: var(--btn2); color: var(--btn2-ink); }
-html[data-season=xmas] .main .hz { background: linear-gradient(180deg, #071A24 0%, #0F3A35 34%, #2B6B57 58%, #A8464A 84%, #E3A36B 100%); }
+/* A snowy Christmas night: dark blue sky, and the cabin in the pine forest at the foot. */
+html[data-season=xmas] .main .hz { background: #16294A; }
+@media (max-width: 599px) { html[data-season=xmas] .main .hz { padding-bottom: 268px; } html[data-season=xmas] .main .hz-ask { bottom: 190px; } }
+.hz-cosy { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: 860 / 1500; pointer-events: none; background: url('./_components/home-snow.webp') 50% 100% / 100% auto no-repeat; -webkit-mask-image: linear-gradient(transparent, #000 24%); mask-image: linear-gradient(transparent, #000 24%); }
+@media (min-width: 600px) { .hz-cosy { left: auto; width: 440px; -webkit-mask-image: linear-gradient(transparent, #000 24%), linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(transparent, #000 24%), linear-gradient(90deg, transparent, #000 30%); -webkit-mask-composite: source-in; mask-composite: intersect; } }
+.hz-cosy i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #FFF1C2 0, rgba(255,206,110,.75) 22%, transparent 68%); animation: twinkle 2.6s ease-in-out infinite; }
+.hz-cosy i.win { width: 110px; height: 110px; margin: -55px 0 0 -55px; background: radial-gradient(circle, rgba(255,190,90,.6), transparent 65%); animation: hearth 3.7s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: .15; transform: scale(.7); } } @keyframes hearth { 0%, 100% { opacity: .5; } 22% { opacity: .85; } 40% { opacity: .55; } 63% { opacity: .95; } 80% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .hz-cosy i { animation: none; } }
+html[data-season=xmas] .main .hz-glow { display: none; }
+.hz-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 html[data-season=cny] .main .hz { background: linear-gradient(180deg, #2A0710 0%, #6E1419 38%, #B32A23 66%, #E0843A 88%, #F3BE68 100%); }
 .season { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; overflow: hidden; z-index: 3; pointer-events: none; }
 .season-top { flex: 0 0 100%; height: 36px; } @media (min-width: 600px) { .season-top { flex-basis: 392px; } }
 .season .blink { animation: blink 2.4s ease-in-out infinite; } .season .sway { animation: sway 4s ease-in-out infinite; transform-box: fill-box; }
 @keyframes blink { 50% { opacity: .45; } } @keyframes sway { 50% { opacity: .92; } }
-/* Snow on Home: two layers of flakes behind the words. */
-html[data-season=xmas] .main .hz-stars { inset: 0; }
-html[data-season=xmas] .main .hz-stars::before, html[data-season=xmas] .main .hz-stars::after { content: ""; position: absolute; inset: -260px 0 0; background-image: radial-gradient(2.2px 2.2px at 40px 60px, #fffc, transparent), radial-gradient(1.6px 1.6px at 150px 130px, #fffa, transparent), radial-gradient(2.6px 2.6px at 210px 30px, #fffb, transparent), radial-gradient(1.4px 1.4px at 95px 215px, #fff9, transparent), radial-gradient(2px 2px at 240px 190px, #fffa, transparent); background-size: 260px 260px; animation: snow 14s linear infinite; }
-html[data-season=xmas] .main .hz-stars::after { background-size: 200px 260px; background-position: 70px 90px; opacity: .55; animation-duration: 23s; }
-@keyframes snow { to { transform: translate3d(18px, 260px, 0); } }
 html[data-season] .main { padding-top: 38px; }
 @media (min-width: 769px) and (min-height: 501px) { .season { left: 220px; } }
-@media (prefers-reduced-motion: reduce) { html[data-season] .hz-stars::before, html[data-season] .hz-stars::after, .season * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .season * { animation: none !important; } }
