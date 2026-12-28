@@ -437,13 +437,15 @@ html[data-season] .tr-blue .tr-meter { background: var(--paper-2); }
 html[data-season] .tr .tr-who { background: var(--btn2); color: var(--btn2-ink); }
 html[data-season=xmas] .main .hz { background: linear-gradient(180deg, #071A24 0%, #0F3A35 34%, #2B6B57 58%, #A8464A 84%, #E3A36B 100%); }
 html[data-season=cny] .main .hz { background: linear-gradient(180deg, #2A0710 0%, #6E1419 38%, #B32A23 66%, #E0843A 88%, #F3BE68 100%); }
-.season { position: absolute; top: 0; left: 0; right: 0; height: 0; z-index: 3; pointer-events: none; }
-.season-top { position: absolute; top: 0; left: 0; width: 100%; height: 34px; }
+.season { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; overflow: hidden; z-index: 3; pointer-events: none; }
+.season-top { flex: 0 0 100%; height: 36px; } @media (min-width: 600px) { .season-top { flex-basis: 392px; } }
 .season .blink { animation: blink 2.4s ease-in-out infinite; } .season .sway { animation: sway 4s ease-in-out infinite; transform-box: fill-box; }
 @keyframes blink { 50% { opacity: .45; } } @keyframes sway { 50% { opacity: .92; } }
-.season > i { position: fixed; top: -14px; width: calc(8px * var(--z)); height: calc(8px * var(--z)); border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(60,110,140,.45); opacity: .9; animation: fall linear infinite; }
-.season.cny > i { border-radius: 70% 0 70% 0; background: #F6A3B0; box-shadow: none; }
-@keyframes fall { to { transform: translate(34px, 105vh) rotate(260deg); } }
+/* Snow on Home: two layers of flakes behind the words. */
+html[data-season=xmas] .main .hz-stars { inset: 0; }
+html[data-season=xmas] .main .hz-stars::before, html[data-season=xmas] .main .hz-stars::after { content: ""; position: absolute; inset: -260px 0 0; background-image: radial-gradient(2.2px 2.2px at 40px 60px, #fffc, transparent), radial-gradient(1.6px 1.6px at 150px 130px, #fffa, transparent), radial-gradient(2.6px 2.6px at 210px 30px, #fffb, transparent), radial-gradient(1.4px 1.4px at 95px 215px, #fff9, transparent), radial-gradient(2px 2px at 240px 190px, #fffa, transparent); background-size: 260px 260px; animation: snow 14s linear infinite; }
+html[data-season=xmas] .main .hz-stars::after { background-size: 200px 260px; background-position: 70px 90px; opacity: .55; animation-duration: 23s; }
+@keyframes snow { to { transform: translate3d(18px, 260px, 0); } }
 html[data-season] .main { padding-top: 38px; }
 @media (min-width: 769px) and (min-height: 501px) { .season { left: 220px; } }
-@media (prefers-reduced-motion: reduce) { .season > i { display: none; } }
+@media (prefers-reduced-motion: reduce) { html[data-season] .hz-stars::before, html[data-season] .hz-stars::after, .season * { animation: none !important; } }

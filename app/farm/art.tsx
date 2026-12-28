@@ -51,19 +51,6 @@ export const Husky = ({ x, y, s = 1, hat, flip, cls = '' }: { x: number; y: numb
   </g></g>
 )
 
-// 🎅 Santa, standing. Feet at 0,0.
-export const Santa = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => (
-  <g transform={`translate(${x} ${y}) scale(${s})`}><g className="bob">
-    <path d="M-14-8h11V0h-14q-1-6 3-8M14-8H3V0h14q1-6-3-8" fill="#2A2322" /><path d="M-14-22h28l-2 15H2l-2-8-2 8h-10Z" fill={RD} />
-    <path d="M-20-14Q-26-52-10-56h20q16 4 10 42Q0-7-20-14" fill={R} /><path d="M-20-15q20 7 40 0" stroke={W} strokeWidth="6" strokeLinecap="round" fill="none" /><path d="M-22-28q22 6 44 0v6q-22 6-44 0Z" fill="#2A2322" /><rect x="-5" y="-28" width="10" height="8" rx="1.5" fill="none" stroke={Y} strokeWidth="2.4" />
-    <path d="M17-52q12 4 11 18" stroke={R} strokeWidth="10" strokeLinecap="round" fill="none" /><circle cx="28" cy="-32" r="5" fill={W} /><circle cx="28" cy="-27" r="4.5" fill="#2F6B4A" />
-    <g className="wave"><path d="M-17-51q-14-3-15-19" stroke={R} strokeWidth="10" strokeLinecap="round" fill="none" /><circle cx="-32" cy="-71" r="5" fill={W} /><circle cx="-33" cy="-77" r="5" fill="#2F6B4A" /></g>
-    <circle cy="-69" r="14" fill="#F6CDB0" /><path d="M-15-72q-4 28 15 30 19-2 15-30-4 9-15 9t-15-9" fill={W} /><path d="M0-63q-7-3-10 2 6 4 10 0 4 4 10 0-3-5-10-2" fill="#EDEDED" /><path d="M-4-57q4 4 8 0" stroke="#B5494B" strokeWidth="2" fill="none" strokeLinecap="round" />
-    <circle cx="-5" cy="-71" r="1.7" fill="#2A2322" /><circle cx="5" cy="-71" r="1.7" fill="#2A2322" /><circle cy="-67" r="3" fill="#EE9A88" /><circle cx="-9" cy="-66" r="2.5" fill="#F2A698" /><circle cx="9" cy="-66" r="2.5" fill="#F2A698" />
-    <path d="M-14-79q3-20 20-20 13 2 14 17-7-6-9 0l3 4Z" fill={R} /><path d="M-15-78q15-7 30 0" stroke={W} strokeWidth="7" strokeLinecap="round" fill="none" /><circle cx="20" cy="-81" r="5" fill={W} />
-  </g></g>
-)
-
 // The things she can buy. Drawn with their feet at 0,0, about 40 wide.
 export const DECO: Record<string, React.ReactNode> = {
   gifts: <g transform="translate(-22 -24)">{gift(0, 2, 1, R, Y)}{gift(22, 4, 0.9, '#2E7FB8', W)}{gift(12, -14, 0.8, G, Y)}</g>,
@@ -80,34 +67,3 @@ export const DECO: Record<string, React.ReactNode> = {
   plane: <g transform="rotate(-8)"><path d="M-26-20h40q12 0 14 6-4 5-14 5h-34Z" fill={W} stroke="#C9D4DE" /><path d="M-26-20l-5-13h7l9 13Z" fill="#7A1F3D" /><path d="M-4-14L-16-2h8L8-14Z" fill="#C9D4DE" /><path d="M-10-16h22" stroke="#7A1F3D" strokeWidth="2" strokeDasharray="2 3" /></g>,
 }
 export const pineTree = pine
-
-// 🛷 Norway: two huskies running, the line, and the sled with the two of them. About 330 wide, runners at y = 0.
-const Runner = ({ x, d }: { x: number; d: number }) => (
-  <g transform={`translate(${x} 0)`}><g className="gallop" style={{ animationDelay: `${d}s` }}>
-    <g className="leg a"><path d="M-16-16L-24-1M14-16L24-2" stroke="#4B5868" strokeWidth="5" strokeLinecap="round" /></g><g className="leg b"><path d="M-14-16L-6-1M16-16L10-1" stroke="#F3F6F9" strokeWidth="5" strokeLinecap="round" /></g>
-    <path d="M-20-24q-16-2-14-15 1-7 9-4-5 7 2 9 5 2 8 4" fill="#5D6B7C" stroke="#F3F6F9" strokeWidth="1.5" />
-    <path d="M-22-24q0-11 12-11h22q10 0 10 11T10-12H-12q-10 0-10-12" fill="#5D6B7C" /><path d="M-14-13q14 5 30-2 6-6 5-12-14 10-35 14" fill="#F7F9FB" />
-    <path d="M14-30q-2-18 13-19 9 0 11 8l8 3q0 6-9 7-4 9-13 7-8 0-10-6" fill="#5D6B7C" /><path d="M27-39q8-4 11 0l8 1q0 6-9 7-3 7-11 6-2-7 1-14" fill="#F7F9FB" /><path d="M18-46l1-12 9 9" fill="#4B5868" /><circle cx="31" cy="-41" r="2" fill="#3E9BE0" /><circle cx="31.5" cy="-41" r="1" fill="#16202B" /><circle cx="46" cy="-37.5" r="2.2" fill="#1D2630" /><path d="M37-31q2 5 5 1" fill="#EE7F88" />
-    <path d="M9-35q5 11 1 23M-22-24L9-28" stroke={R} strokeWidth="3" fill="none" />
-  </g></g>
-)
-const INK = '#23272E', NEON = '#C6F432'
-// She stands at the back in the fluffy grey hat; he sits in front in the black beanie.
-const Her = () => (
-  <g transform="translate(4 -6)"><path d="M-9 0l2-34h14L9 0H2L0-22-3 0Z" fill={INK} /><path d="M-13-28q-2-32 6-36H7q9 4 7 36Z" fill={INK} /><path d="M-13-36q6 3 6 10h-6ZM14-36q-6 3-6 10h6Z" fill={NEON} />
-    <path d="M-12-76q-7 22-3 36l9 3 3-30M10-70q7 18 3 32l-7 2-3-30" fill="#2E1D17" /><path d="M7-58q12 6 18 22" stroke={INK} strokeWidth="8" strokeLinecap="round" fill="none" /><circle cx="26" cy="-34" r="4.5" fill="#11151A" />
-    <circle cx="1" cy="-75" r="11" fill="#F6D3B8" /><path d="M-14-78q-1-20 15-20t16 20q-15-7-31 0" fill="#AEB4BD" /><path d="M-14-80q-6 6-4 18 3 6 8 3l1-17ZM16-80q6 6 3 17-3 5-6 3l-2-17Z" fill="#9AA1AB" /><path d="M-13-80q15-8 29 0" stroke="#C9CED5" strokeWidth="6" strokeLinecap="round" fill="none" />
-    <circle cx="1" cy="-75" r="1.5" fill="#2A1B14" /><circle cx="8" cy="-75" r="1.5" fill="#2A1B14" /><path d="M2-69q3 3 6 0" stroke="#C2484F" strokeWidth="2" fill="none" strokeLinecap="round" /><circle cx="-2" cy="-71" r="2" fill="#F0A59A" /><circle cx="10" cy="-71" r="2" fill="#F0A59A" /></g>
-)
-const Him = () => (
-  <g transform="translate(58 0)"><path d="M-13-14q-4-28 6-33H8q10 5 8 33Z" fill={INK} /><path d="M4-20h30q8 0 8 8H4Z" fill="#1A1E24" /><path d="M-13-28q9 4 27 0v5q-18 4-27 0Z" fill={NEON} /><path d="M6-39q10 6 17 15" stroke={INK} strokeWidth="8" strokeLinecap="round" fill="none" /><circle cx="24" cy="-24" r="4" fill="#11151A" /><path d="M-8-46q9 5 17 0v-4h-17Z" fill="#1B2440" />
-    <circle cx="1" cy="-58" r="11.5" fill="#F3CDAF" /><path d="M-9-63q10 5 21-1l-2-5h-17Z" fill="#1E1714" /><path d="M-12-62q-1-15 13-15t13 15q-13-6-26 0" fill="#171A20" /><path d="M-11-63q12-6 24 0" stroke="#2B3038" strokeWidth="4.5" strokeLinecap="round" fill="none" /><g transform="translate(5 -71)"><rect width="3.5" height="4" fill={R} /><rect x="3.5" width="3.5" height="4" fill={W} /></g>
-    <circle cx="4" cy="-57" r="1.5" fill="#2A1B14" /><circle cx="10" cy="-57" r="1.5" fill="#2A1B14" /><path d="M4-52q3 2 5 0" stroke="#A44A3F" strokeWidth="1.6" fill="none" strokeLinecap="round" /></g>
-)
-export const Team = ({ still }: { still?: boolean }) => (
-  <g className={still ? 'still' : undefined}>
-    <path d="M108-20L290-24" stroke={B} strokeWidth="2" /><Runner x={258} d={0} /><Runner x={184} d={-0.18} />
-    <Her /><Him />
-    <path d="M12-34q2 18 12 20h66q14 0 18-16" stroke={B} strokeWidth="5" fill="none" strokeLinecap="round" /><path d="M14-26q4 14 14 15h60q10 0 14-12 2-3-8-4-40 6-80 1" fill="#9C5A33" /><path d="M20-20q34 6 78-2" stroke={R} strokeWidth="5" /><path d="M4-2h100q14 0 14-14M28-12v10M86-12v10" stroke="#5B3520" strokeWidth="4" fill="none" strokeLinecap="round" />
-  </g>
-)
