@@ -1,3 +1,4 @@
+import { herSeason } from '@/lib/season'
 import HorizonHome, { type Moon } from '@/app/_components/HorizonHome'
 import { getRecords } from '@/lib/records'
 import { globeData } from '@/lib/globe'
@@ -27,6 +28,7 @@ export default async function Home() {
         { href: '/trips', label: 'Our rosters', icon: '✈️', color: '#7690BE' },
         { href: '/us', label: 'Us', icon: '❤️', color: '#D98A9E' },
         { href: '/tasks', label: 'Tasks', icon: tick, color: '#8F81B3' },
+        { href: '/farm', label: 'Farm', icon: herSeason(Date.now()) === 'xmas' ? '🎄' : '🌱', color: '#C25B55' },
       ]
     : [
         { href: '/trips', label: 'Trips', icon: '✈️', color: '#7690BE' },

@@ -414,3 +414,36 @@ code {
 
 /* Small sign while a page opened from the phone's saved copy gets its newest times. */
 .updating { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(43,42,51,.88); color: #FBEFE3; font-size: 13px; padding: 5px 12px; border-radius: 999px; pointer-events: none; }
+
+/* 🎄 Her app at Christmas, and 🏮 at Chinese New Year (lib/season.ts decides which). */
+html[data-season=xmas] {
+  --paper: #F3F8F3; --paper-2: #DCECDF; --card: #FFFFFF;
+  --ink: #1D3B2D; --ink-soft: #47655A; --ink-faint: #56705F; --dim: #52705F;
+  --line: #D9E8DC; --line-2: #BFD8C6; --clay: #B3262E; --clay-deep: #9A1F27; --clay-tint: rgba(179,38,46,.09); --clay-tint-2: rgba(179,38,46,.17);
+  --btn: #B3262E; --btn-ink: #FFFFFF; --btn-hover: #9A1F27; --btn2: #E2F0E5; --btn2-ink: #1E5A3A; --btn2-hover: #D0E6D6;
+  --navy: linear-gradient(180deg, #0D2B22, #1D4A3A); --navy-mid: #143529;
+}
+html[data-season=cny] {
+  --paper: #FFF5EC; --paper-2: #FBE1D0; --card: #FFFDFA;
+  --ink: #4A1814; --ink-soft: #7A4A40; --ink-faint: #83554A; --dim: #7E5247;
+  --line: #F3DCCB; --line-2: #E9C3A8; --clay: #B4231F; --clay-deep: #981B18; --clay-tint: rgba(180,35,31,.09); --clay-tint-2: rgba(180,35,31,.17);
+  --btn: #BF211E; --btn-ink: #FFF6DF; --btn-hover: #A31A18; --btn2: #FBE9BF; --btn2-ink: #6E4300; --btn2-hover: #F6DC9E;
+  --navy: linear-gradient(180deg, #4A0E12, #8A1F1D); --navy-mid: #5E1417;
+}
+html[data-season=xmas] .tr-blue { --baby: #CFE6D5; --peach: #D8474C; --peach-soft: #FBE8E6; --peach-ink: #8E1F24; --t-sleep: #3E8E6A; --t-early: #8FB8A0; --t-gym: #D8474C; --t-duty: rgba(29,59,45,.38); }
+html[data-season=cny] .tr-blue { --baby: #F9D9A2; --peach: #D8372F; --peach-soft: #FDEBD0; --peach-ink: #7A3A00; --t-sleep: #C98A2B; --t-early: #E3B873; --t-gym: #D8372F; --t-duty: rgba(74,24,20,.36); }
+html[data-season] .tr-blue :is(.tr-today .tr-note, .tr-today .tr-times p, .tr-today .tr-times span, .tr-scale, .tr-key) { color: var(--ink-soft); }
+html[data-season] .tr-blue .tr-meter { background: var(--paper-2); }
+html[data-season] .tr .tr-who { background: var(--btn2); color: var(--btn2-ink); }
+html[data-season=xmas] .main .hz { background: linear-gradient(180deg, #071A24 0%, #0F3A35 34%, #2B6B57 58%, #A8464A 84%, #E3A36B 100%); }
+html[data-season=cny] .main .hz { background: linear-gradient(180deg, #2A0710 0%, #6E1419 38%, #B32A23 66%, #E0843A 88%, #F3BE68 100%); }
+.season { position: absolute; top: 0; left: 0; right: 0; height: 0; z-index: 3; pointer-events: none; }
+.season-top { position: absolute; top: 0; left: 0; width: 100%; height: 34px; }
+.season .blink { animation: blink 2.4s ease-in-out infinite; } .season .sway { animation: sway 4s ease-in-out infinite; transform-box: fill-box; }
+@keyframes blink { 50% { opacity: .45; } } @keyframes sway { 50% { opacity: .92; } }
+.season > i { position: fixed; top: -14px; width: calc(8px * var(--z)); height: calc(8px * var(--z)); border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(60,110,140,.45); opacity: .9; animation: fall linear infinite; }
+.season.cny > i { border-radius: 70% 0 70% 0; background: #F6A3B0; box-shadow: none; }
+@keyframes fall { to { transform: translate(34px, 105vh) rotate(260deg); } }
+html[data-season] .main { padding-top: 38px; }
+@media (min-width: 769px) and (min-height: 501px) { .season { left: 220px; } }
+@media (prefers-reduced-motion: reduce) { .season > i { display: none; } }

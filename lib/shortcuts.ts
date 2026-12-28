@@ -19,6 +19,7 @@ export const SECTIONS = [
 // The crew login's sections: no money pages. She keeps four on the bar, as before.
 export const CREW_SECTIONS = [
   ...SECTIONS.filter(s => ['/brief', '/us', '/calendar', '/tasks', '/trips', '/rest', '/trainer'].includes(s.href)),
+  { href: '/farm', label: 'Farm', ico: 'farm' },
   { href: '/notifications', label: 'Settings', ico: 'settings' },
 ] as typeof SECTIONS
 

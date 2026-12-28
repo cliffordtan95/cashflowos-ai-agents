@@ -35,7 +35,7 @@ export async function getRecords(): Promise<Rec[]> {
     .select('*')
     // Trainer rows are private to one login (only lib/trainer.ts reads them), and
     // app settings are not business records (lib/settings.ts).
-    .or('category.is.null,category.not.in.(trainer,settings)')
+    .or('category.is.null,category.not.in.(trainer,settings,farm,farm_photo)')
     .order('created_at', { ascending: false })
   if (error) console.warn('[CFO] could not read records:', error.message)
   // Default meta to {} so a row added before the meta column existed never crashes a tab.

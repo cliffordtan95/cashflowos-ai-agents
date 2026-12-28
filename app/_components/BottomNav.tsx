@@ -30,6 +30,11 @@ function ApprovalsIcon({ pending }: { pending: number }) {
   )
 }
 
+// Farm icon: a dot when something can be harvested.
+function FarmIcon({ ready }: { ready: number }) {
+  return <span className="i-wrap"><Icon name="farm" />{ready > 0 && <span className="i-dot warn" aria-label="Something is ready on the farm" />}</span>
+}
+
 function Tab({ href, label, ico, active, onClick }: { href: string; label: string; ico: React.ReactNode; active: boolean; onClick?: () => void }) {
   return (
     <Link href={href} className={active ? 'active' : ''} onClick={onClick}>
@@ -39,7 +44,7 @@ function Tab({ href, label, ico, active, onClick }: { href: string; label: strin
   )
 }
 
-export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: savedBar = DEFAULT_BAR }: { crew?: boolean; openTasks?: number; pending?: number; bar?: string[] }) {
+export default function BottomNav({ crew, farm = 0, openTasks = 0, pending = 0, bar: savedBar = DEFAULT_BAR }: { crew?: boolean; farm?: number; openTasks?: number; pending?: number; bar?: string[] }) {
   const path = usePathname()
   const [moreOpen, setMoreOpen] = useState(false)
   const [bar, setBar] = useState(savedBar)
@@ -48,14 +53,14 @@ export default function BottomNav({ crew, openTasks = 0, pending = 0, bar: saved
   useEffect(() => { const t = requestAnimationFrame(() => window.scrollTo(0, 0)); return () => cancelAnimationFrame(t) }, [path])
   const tabs: MoreTab[] = (crew ? CREW_SECTIONS : SECTIONS).map(t => ({
     ...t,
-    ico: t.href === '/tasks' ? <TasksIcon open={openTasks} /> : t.href === '/approvals' ? <ApprovalsIcon pending={pending} /> : <Icon name={t.ico} />,
+    ico: t.href === '/tasks' ? <TasksIcon open={openTasks} /> : t.href === '/approvals' ? <ApprovalsIcon pending={pending} /> : t.href === '/farm' ? <FarmIcon ready={farm} /> : <Icon name={t.ico} />,
   }))
   const on = (href: string) => path === href || path.startsWith(href + '/')
   const picked = bar.map(h => tabs.find(t => t.href === h)).filter((t): t is MoreTab => !!t)
   const more = tabs.filter(t => !bar.includes(t.href))
   const moreActive = more.some(t => on(t.href))
   // The dot on More speaks for whatever is tucked away inside it.
-  const alert = openTasks > 0 && !bar.includes('/tasks')
+  const alert = (openTasks > 0 && !bar.includes('/tasks')) || (farm > 0 && path !== '/farm' && !bar.includes('/farm'))
   return (
     <>
       <nav className="bottomnav">
