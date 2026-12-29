@@ -754,8 +754,10 @@ function Review({ s, library, go, extra, busy, onSave, onCancel }: { s: Result; 
   const [time, setTime] = useState<string>(s.wk?.time ?? '')
   const [hurt, setHurt] = useState<string[]>(s.hurt)
   // When they really trained. From the Start button if they tapped it; never a guess.
-  const [from, setFrom] = useState(() => (s.time ? at(s.time[0], s.tz) : go ? at(go, s.tz) : ''))
-  const [to, setTo] = useState(() => (s.time ? at(s.time[1], s.tz) : go && Date.now() - go >= 5 * 60_000 ? at(Date.now(), s.tz) : ''))
+  // Started less than 5 minutes ago = Start was tapped late: both stay empty, so the form can be saved at once.
+  const [[t0, t1]] = useState(() => s.time ?? (go && Date.now() - go >= 5 * 60_000 ? [go, Date.now()] : [0, 0]))
+  const [from, setFrom] = useState(t0 ? at(t0, s.tz) : '')
+  const [to, setTo] = useState(t1 ? at(t1, s.tz) : '')
   const own = s.id === 'X'
   const put = (n: string, list: Line[]) => setSets(x => ({ ...x, [n]: list }))
   // Tap an exercise in or out of the mix. A name of their own takes kg too, but does not need it.
