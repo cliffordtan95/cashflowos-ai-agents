@@ -556,6 +556,26 @@ export function placeAt(rows: Rec[], person: string, now: number, days: number):
   return ms => segs.find(s => s.end > ms) ?? segs[segs.length - 1] ?? { tz: DOHA, home: true }
 }
 
+// ✈️ A day follows the clock where they are, so flying east makes it shorter and flying west longer.
+// The real hours of every such date (Doha to Tokyo: 18). Dates of about 24 hours are left out.
+export type Lengths = Record<string, number>
+export function dayHours(rows: Rec[], person: string, first: string, last: string): Lengths {
+  const from = atLocal(first, 0, DOHA) - 3 * DAY, to = atLocal(last, 0, DOHA) + 4 * DAY, ms: Lengths = {}
+  let at = from
+  for (const s of segments(rows, person, from, to)) {
+    for (let d = localDate(at, s.tz); at < s.end; d = addDays(d, 1)) { // while flying, the clock of the next place counts
+      const next = Math.min(s.end, atLocal(addDays(d, 1), 0, s.tz))
+      ms[d] = (ms[d] ?? 0) + Math.max(0, next - at)
+      at = Math.max(at, next)
+    }
+  }
+  return Object.fromEntries(Object.entries(ms).filter(([d, x]) => d >= first && d <= last && Math.abs(x - DAY) >= 2 * HOUR).map(([d, x]) => [d, Math.round(x / HOUR)]))
+}
+// A day's food target for the hours it really has, at most half as much again.
+const partOf = (hours?: number) => (hours === undefined ? 1 : Math.min(1.5, hours / 24))
+export const proteinOn = (goal: number, hours?: number) => Math.max(5, Math.round((goal * partOf(hours)) / 5) * 5)
+export const kcalOn = (kcal: number, hours?: number) => Math.round((kcal * partOf(hours)) / 50) * 50
+
 // Short layovers: the night starts at their usual bedtime in Doha, kept between 20:00 and 02:00 local.
 function dohaNight(d: string, tz: string) {
   const lag = Math.round(((localHour(atLocal(d, 12, tz), tz) - localHour(atLocal(d, 12, tz), DOHA)) + 36) % 24) - 12
@@ -1201,7 +1221,7 @@ export function schedule(rows: Rec[], person: string, p: Profile, log: Log, now:
 // 📈 Results: the latest try at every exercise (last 5 weeks) and what it changes.
 export type Result1 = { name: string; date: string; was: string; word: Next['word']; next: string; why: string }
 export type Review = { items: Result1[]; workouts: number; hard: number; easy: number; protein: { hit: number; of: number } | null; easier: boolean; extra: number; avg: number | null }
-export function review(p: Profile, log: Log, today: string, adj = 0): Review {
+export function review(p: Profile, log: Log, today: string, adj = 0, len: Lengths = {}): Review {
   const items: Result1[] = [], seen = new Set<string>()
   const dates = Object.keys(log).filter(d => d >= addDays(today, -35) && d <= today && !log[d].tired).sort().reverse()
   for (const [date, day] of dates.flatMap(d => parts(log[d]).filter(x => x.done && x.w).map((x): [string, DayLog] => [d, x]))) {
@@ -1229,7 +1249,7 @@ export function review(p: Profile, log: Log, today: string, adj = 0): Review {
   const ate = week.filter(d => d < today && (log[d].food?.p ?? 0) > 0)
   return {
     items, extra: week.reduce((n, d) => n + (log[d].more?.length ?? 0), 0), avg: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length / MIN) : null, workouts: done.length, hard: done.filter(d => feelOf(log[d]) === 'hard').length, easy: done.filter(d => feelOf(log[d]) === 'easy').length,
-    protein: goal && ate.length ? { hit: ate.filter(d => log[d].food!.p >= goal.protein * 0.9).length, of: ate.length } : null,
+    protein: goal && ate.length ? { hit: ate.filter(d => log[d].food!.p >= proteinOn(goal.protein, len[d]) * 0.9).length, of: ate.length } : null,
     easier: needsEasier(log, addDays(today, 1)),
   }
 }

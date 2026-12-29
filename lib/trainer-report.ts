@@ -2,7 +2,7 @@
 // nothing stored. It is worked out when the page opens, on the last day of the month
 // and after. Grades only go down to C ("room to grow"), and there is no grade for
 // anything without enough data, or for body weight unless the goal is about it.
-import { addDays, feelOf, targets, trendOf, weighIns, type Log, type Profile } from '@/lib/trainer-plan'
+import { addDays, feelOf, proteinOn, targets, trendOf, weighIns, type Lengths, type Log, type Profile } from '@/lib/trainer-plan'
 
 export type Grade = 'A' | 'B' | 'C'
 export type Subject = { name: string; grade: Grade | null; text: string }
@@ -17,17 +17,17 @@ const trained = (log: Log, d: string) => !!log[d].done && log[d].w !== 'R'
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 // The newest three months that are over (or end today) and have something in them.
-export function reports(p: Profile, log: Log, today: string, adj = 0): Report[] {
+export function reports(p: Profile, log: Log, today: string, adj = 0, len: Lengths = {}): Report[] {
   let m = lastOf(today.slice(0, 7)) === today ? today.slice(0, 7) : before(today.slice(0, 7))
   const out: Report[] = []
   for (let i = 0; i < 3; i++, m = before(m)) {
-    const r = report(p, log, m, adj)
+    const r = report(p, log, m, adj, len)
     if (r) out.push(r)
   }
   return out
 }
 
-export function report(p: Profile, log: Log, month: string, adj = 0): Report | null {
+export function report(p: Profile, log: Log, month: string, adj = 0, len: Lengths = {}): Report | null {
   const days = Object.keys(log).filter(d => d.slice(0, 7) === month).sort()
   const end = lastOf(month), all = Object.keys(log).sort()
   const used = all.filter(d => trained(log, d) || log[d].more?.length || (log[d].food?.p ?? 0) > 0 || log[d].kg)
@@ -70,7 +70,7 @@ export function report(p: Profile, log: Log, month: string, adj = 0): Report | n
 
   // Protein
   const goal = targets(p, adj)
-  const ate = days.filter(d => (log[d].food?.p ?? 0) > 0), hit = goal ? ate.filter(d => log[d].food!.p >= goal.protein * 0.9).length : 0
+  const ate = days.filter(d => (log[d].food?.p ?? 0) > 0), hit = goal ? ate.filter(d => log[d].food!.p >= proteinOn(goal.protein, len[d]) * 0.9).length : 0
   if (goal) subjects.push(ate.length >= 5
     ? { name: 'Protein', grade: hit / ate.length >= 0.7 ? 'A' : hit / ate.length >= 0.4 ? 'B' : 'C', text: `On target ${hit} of ${ate.length} days you logged` }
     : { name: 'Protein', grade: null, text: `${plural(ate.length, 'day')} logged, needs 5 to judge` })

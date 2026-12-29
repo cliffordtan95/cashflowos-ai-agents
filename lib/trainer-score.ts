@@ -3,7 +3,7 @@
 // and gives no score at all when the last sleep is unknown.
 import type { Item } from '@/lib/calendar-plan'
 import { rateOf } from '@/lib/trainer-coach'
-import { addDays, atLocal, beatFor, beatsOf, clock, lastMain, type Load, localDate as dateIn, hasDrinks, isStrength, outsOf, realSleeps, strengthPerWeek, targets, feelOf, type DayPlan, type LastSleep, type Log, type Profile, type Slept } from '@/lib/trainer-plan'
+import { addDays, atLocal, beatFor, beatsOf, clock, lastMain, type Load, localDate as dateIn, hasDrinks, isStrength, outsOf, proteinOn, realSleeps, strengthPerWeek, targets, feelOf, type DayPlan, type LastSleep, type Lengths, type Log, type Profile, type Slept } from '@/lib/trainer-plan'
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
 const span = (ms: number) => { const m = Math.round(ms / MIN / 5) * 5; return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
@@ -112,7 +112,7 @@ type Key = 'log' | 'sleep' | 'protein' | 'gym' | 'weigh' | 'keep'
 export type WeekReview = { from: string; to: string; soFar: boolean; fresh: boolean; facts: { name: string; value: string }[]; worked: string[]; change: { title: string; text: string } }
 const mondayOf = (d: string) => addDays(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7))
 
-function week(p: Profile, log: Log, from: string, to: string, adj: number, soFar: boolean) {
+function week(p: Profile, log: Log, from: string, to: string, adj: number, soFar: boolean, len: Lengths) {
   const dates: string[] = []
   for (let d = from; d <= to; d = addDays(d, 1)) if (!(soFar && d === to && !log[d]?.slept?.length && d > from)) dates.push(d) // today's sleep may still come
   const nights = dates.map(d => realSleeps(log).filter(([a, b]) => b && dateIn(a, 'Asia/Qatar') === d)).filter(x => x.some(([a, b]) => b - a >= 3 * HOUR)).map(x => x.reduce((s, [a, b]) => s + b - a, 0))
@@ -120,8 +120,8 @@ function week(p: Profile, log: Log, from: string, to: string, adj: number, soFar
   const done = [...new Set([...dates, to])].flatMap(d => [log[d], ...(log[d]?.more ?? [])]).filter(x => x?.done && x.w && x.w !== 'R')
   const lifts = done.filter(x => isStrength(x!.w) || x!.w === 'M').length, aim = Math.min(3, strengthPerWeek(p))
   // Today is not over, so its food does not count yet.
-  const goal = targets(p, adj)?.protein ?? null, ate = goal ? dates.filter(d => !(soFar && d === to) && (log[d]?.food?.p ?? 0) > 0).map(d => log[d].food!.p) : []
-  const hit = goal ? ate.filter(x => x >= goal * 0.9).length : 0, low = goal ? ate.filter(x => x < goal * 0.9) : []
+  const goal = targets(p, adj)?.protein ?? null, ate = goal ? dates.filter(d => !(soFar && d === to) && (log[d]?.food?.p ?? 0) > 0).map(d => ({ p: log[d].food!.p, goal: proteinOn(goal, len[d]) })) : []
+  const hit = ate.filter(x => x.p >= x.goal * 0.9).length, low = ate.filter(x => x.p < x.goal * 0.9)
   const weighed = Object.keys(log).some(d => log[d].kg && d <= to && d > addDays(to, -10))
   const logged = dates.filter(d => { const x = log[d]; return x && (x.done || x.slept?.length || x.kg || (x.food?.p ?? 0) > 0 || x.rate?.length) }).length
   const off: Record<Key, boolean> = {
@@ -132,12 +132,12 @@ function week(p: Profile, log: Log, from: string, to: string, adj: number, soFar
   return { dates, nights, avg, done, lifts, aim, goal, ate, hit, low, logged, off, key }
 }
 
-export function weekReview(p: Profile, log: Log, today: string, adj = 0): WeekReview | null {
-  const mon = mondayOf(today), full = week(p, log, addDays(mon, -7), addDays(mon, -1), adj, false), soFar = full.logged < 3
+export function weekReview(p: Profile, log: Log, today: string, adj = 0, len: Lengths = {}): WeekReview | null {
+  const mon = mondayOf(today), full = week(p, log, addDays(mon, -7), addDays(mon, -1), adj, false, len), soFar = full.logged < 3
   const from = soFar ? mon : addDays(mon, -7), to = soFar ? today : addDays(mon, -1)
-  const w = soFar ? week(p, log, from, to, adj, true) : full
+  const w = soFar ? week(p, log, from, to, adj, true, len) : full
   if (w.logged < 2) return null
-  const was = week(p, log, addDays(from, -7), addDays(from, -1), adj, false), worked: string[] = []
+  const was = week(p, log, addDays(from, -7), addDays(from, -1), adj, false, len), worked: string[] = []
   const NAME: Record<Key, string> = { log: 'log every main sleep', sleep: 'sleep longer', protein: 'more protein', gym: `${w.aim} strength sessions`, weigh: 'weigh in', keep: '' }
   if (!soFar && was.logged >= 3 && was.key !== 'keep' && !w.off[was.key]) worked.push(`You did last week’s change: ${NAME[was.key]}.`)
   if (w.avg !== null && w.nights.length >= 2 && w.avg >= 7 * HOUR) worked.push(`You slept ${span(w.avg)} a day on average.`)
@@ -145,7 +145,7 @@ export function weekReview(p: Profile, log: Log, today: string, adj = 0): WeekRe
   else if (w.done.length) worked.push(`You trained ${w.done.length === 1 ? 'once' : `${w.done.length} times`}.`)
   if (w.hit > 0) worked.push(`You reached your protein on ${w.hit} of ${w.ate.length} days.`)
   if (!worked.length) worked.push(`You logged ${w.logged} days. That is what makes this review possible.`)
-  const short = w.goal && w.low.length ? Math.max(10, Math.round((w.goal - w.low.reduce((a, b) => a + b, 0) / w.low.length) / 5) * 5) : 0
+  const short = w.goal && w.low.length ? Math.max(10, Math.round(w.low.reduce((a, b) => a + b.goal - b.p, 0) / w.low.length / 5) * 5) : 0
   const change = {
     log: { title: 'Log every main sleep', text: `You logged ${w.nights.length} of ${w.dates.length}. Sleep decides your score and your training, so this helps most. Your iPhone can do it for you: see “Log my sleep by itself”.` },
     sleep: { title: 'Sleep 30 minutes longer', text: `You averaged ${span(w.avg ?? 0)}. Most adults need 7 hours or more. Go to bed 30 minutes earlier, or add a nap on a duty day.` },
@@ -167,6 +167,7 @@ export type Point = {
   date: string; score: number | null; night: number | null; nap: number // hours
   bed: [number, number] | null // the main sleep, in minutes after 12:00 on the clock where they were
   train: number; work: number; protein: number | null; pulse: number | null
+  goal?: number // that day's own protein target, when a flight made the day shorter or longer
 }
 export function history(log: Log, today: string, days: number, flights: Flight[], tzAt: (ms: number) => string, now: number, score: number | null): Point[] {
   const real = realSleeps(log).filter(([a, b]) => b && b > a && b <= now).map(([a, b]) => ({ a, b, tz: tzAt(b), day: dateIn(b, tzAt(b)) }))

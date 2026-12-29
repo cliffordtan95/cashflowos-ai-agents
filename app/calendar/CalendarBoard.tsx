@@ -2,6 +2,7 @@
 // 📅 The Calendar page: add something or a time you go out, the next two weeks with gym,
 // sleep and advice, and the two phone links.
 import { useRef, useState } from 'react'
+import { tick, useTicks } from '../_components/ticks'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -28,6 +29,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const what = useRef<HTMLInputElement>(null)
   // The item being changed, with its new values.
+  const ticks = useTicks(), ticked = (id: number | null) => id !== null && !!(ticks.wait[id] ?? ticks.sent[id])?.done, waiting = ticks.stuck && Object.keys(ticks.wait).length > 0
   const [ed, setEd] = useState<{ id: number; title: string; due: string; time: string; both: boolean } | null>(null)
 
   async function post(path: string, body: object, done?: string) {
@@ -85,12 +87,14 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
       </form>
       {msg && <p className={msg.ok ? 'cal-msg' : 'cal-msg bad'} role="status">{msg.text}{msg.ok && tips.map(t => <span key={t}>{t}</span>)}{msg.ok && shown && !trainer && <span><Link href="/trainer">Set up Trainer</Link> and your gym and sleep are planned around it too.</span>}</p>}
 
+      {waiting && <p className="cal-msg" role="status">Kept on this phone. It saves when you open Ginger with internet.</p>}
+
       <section className="cal-card">
         {days.map(d => (
           <div className="cal-day" key={d.date}>
             <h3>{d.date === today ? 'Today' : dayName(d.date)}</h3>
             <ul>
-              {d.items.map(x => (
+              {d.items.filter(x => !ticked(x.task)).map(x => (
                 <li key={x.id} className={`k-${x.kind}`}>
                   <time className={x.time === 'Overdue' ? 'late' : ''}>{x.time}</time>
                   <div><span>{x.title}</span>{(x.away || x.note) && <small>{[x.away ? 'Local time there' : '', x.note].filter(Boolean).join('. ')}</small>}</div>
@@ -99,7 +103,7 @@ export default function CalendarBoard({ crew, today, nudge, links, feed, days, t
                     <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={async () => { if (confirm(`Delete “${x.title}”?`)) { setShown(''); if (was === x.out!.start) clear(); await post('/api/trainer', { op: 'out', act: 'remove', date: today, start: x.out!.start }, 'Deleted. Your gym and sleep are back to normal.') } }}>🗑️</button>
                   </span>}
                   {x.task !== null && ed?.id !== x.task && <span className="cal-acts">
-                    <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} disabled={busy} onClick={() => post('/api/tasks', { op: 'done', id: x.task, done: true }, 'Done.')}>Done</button>
+                    <button type="button" className="cal-tick" aria-label={`Mark ${x.title} as done`} onClick={() => { tick(x.task!, true); setShown(''); setMsg({ ok: true, text: 'Done.' }) }}>Done</button>
                     {x.edit && <button type="button" className="cal-ic" aria-label={`Edit ${x.title}`} disabled={busy} onClick={() => setEd({ id: x.task!, ...x.edit! })}>✏️</button>}
                     <button type="button" className="cal-ic" aria-label={`Delete ${x.title}`} disabled={busy} onClick={() => confirm(x.edit?.monthly ? `Delete “${x.title}”? It will stop coming every month. To finish only this month, tap Done instead.` : `Delete “${x.title}”? This can’t be undone.`) && post('/api/tasks', { op: 'remove', id: x.task }, 'Deleted.')}>🗑️</button>
                   </span>}

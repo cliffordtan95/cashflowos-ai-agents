@@ -3,20 +3,26 @@
 // move between lists, delete. Done tasks fold away under each list.
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { tick, useTicks } from '../_components/ticks'
 
 type Who = 'owner' | 'both' | 'partner'
-export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean; monthly: number | null; back: string | null }
+export type TaskItem = { id: number; title: string; due: string | null; time: string | null; done: boolean; list: Who; by: string | null; wish: boolean; monthly: number | null; back: string | null; waiting?: boolean }
 
 async function post(body: object) {
-  const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  return (await r.json().catch(() => ({ ok: false, message: 'Something went wrong.' }))) as { ok: boolean; message: string }
+  const off = !navigator.onLine
+  try {
+    const r = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return (await r.json().catch(() => ({ ok: false, message: 'Something went wrong.' }))) as { ok: boolean; message: string }
+  } catch {
+    return { ok: false, message: off ? 'No internet, so this was not saved. Try again when you are back online.' : 'The connection dropped. Check the list before you try again.' }
+  }
 }
 const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 // 29, 30 and 31 do not exist in every month.
 const onThe = (n: number) => (n > 28 ? `on the ${nth(n)}, or the last day` : `on the ${nth(n)}`)
 const fmtDue = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
-export default function TaskBoard({ items, crew, owner, partner, today }: { items: TaskItem[]; crew: boolean; owner: string; partner: string; today: string }) {
+export default function TaskBoard({ items: saved, crew, owner, partner, today }: { items: TaskItem[]; crew: boolean; owner: string; partner: string; today: string }) {
   const lists: { key: Who; name: string; icon: string; color: string; hint: string }[] = crew
     ? [
         { key: 'partner', name: 'Mine', icon: '🌸', color: '#A9D6F5', hint: 'Only you (and ' + owner + ') see these' },
@@ -27,6 +33,9 @@ export default function TaskBoard({ items, crew, owner, partner, today }: { item
         { key: 'both', name: 'Both of us', icon: '💞', color: '#3D5A94', hint: `You and ${partner} see these` },
         { key: 'partner', name: `${partner}'s`, icon: '🌸', color: '#C27BA0', hint: `${partner}'s own list` },
       ]
+  // Ticks on this phone count straight away, also before they are sent.
+  const ticks = useTicks()
+  const items = saved.map(i => { const w = ticks.wait[i.id], t = w ?? ticks.sent[i.id]; return t ? { ...i, done: t.done, waiting: !!w && ticks.stuck } : i })
   const [tab, setTab] = useState<Who>(lists[0].key)
   const openCount = (k: Who) => items.filter(i => i.list === k && !i.done).length
 
@@ -61,7 +70,7 @@ function Column({ list, items, lists, today, active }: {
   const [showDone, setShowDone] = useState(false)
   const [err, setErr] = useState('')
   const open = items.filter(i => !i.done)
-  const done = items.filter(i => i.done)
+  const done = items.filter(i => i.done), waiting = items.filter(i => i.waiting).length
 
   async function act(body: object) {
     setBusy(true); setErr('')
@@ -89,7 +98,8 @@ function Column({ list, items, lists, today, active }: {
         <button className="btn" disabled={busy || !title.trim()}>Add</button>
         <label className="tb-mon"><input type="checkbox" checked={monthly} onChange={e => setMonthly(e.target.checked)} />Every month{monthly && (due ? ` ${onThe(Number(due.slice(8)))}` : ': pick the first day')}</label>
       </form>
-      {err && <p className="tb-err">⚠️ {err}</p>}
+      {err && <p className="tb-err" role="alert">⚠️ {err}</p>}
+      {waiting > 0 && <p className="tb-wait" role="status">{waiting === 1 ? '1 change is' : `${waiting} changes are`} kept on this phone. {waiting === 1 ? 'It saves' : 'They save'} when you open Ginger with internet.</p>}
       {open.length === 0 && <p className="tb-empty">Nothing here. ✨</p>}
       <ul className="tb-list">
         {open.map(t => <Row key={t.id} t={t} today={today} lists={lists} busy={busy} act={act} />)}
@@ -126,7 +136,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
   )
   return (
     <li className={`tb-row${t.done ? ' tb-done' : ''}`}>
-      <button className="tb-check" aria-label={t.done ? 'Mark not done' : 'Mark done'} disabled={busy} onClick={() => act({ op: 'done', id: t.id, done: !t.done })}>
+      <button className="tb-check" aria-label={t.done ? 'Mark not done' : 'Mark done'} onClick={() => tick(t.id, !t.done)}>
         {t.done ? '✅' : ''}
       </button>
       <div className="tb-body">
@@ -135,6 +145,7 @@ function Row({ t, today, lists, busy, act }: { t: TaskItem; today: string; lists
           {t.due && <span className={`tb-due${overdue ? ' late' : dueToday ? ' today' : ''}`}>{overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}{fmtDue(t.due)}{t.time ? ` ${t.time}` : ''}</span>}
           {t.monthly && !t.done && <span className="tb-by">🔁 Every month</span>}
           {t.done && t.back && <span className="tb-by">🔁 Next one shows {fmtDue(t.back)}</span>}
+          {t.waiting && <span className="tb-by">⏳ Not sent yet</span>}
           {t.wish && <span className="tb-tag">🛍️ Bring me back</span>}
           {t.by && <span className="tb-by">by {t.by}</span>}
         </span>
@@ -171,6 +182,7 @@ const CSS = `
 .tb form .tb-mon input[type=checkbox]{flex:0 0 auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--btn)}
 .tb-edit label.tb-mon{flex-direction:row;align-items:center;gap:8px;font-size:15px}
 .tb-err{color:#A33;font-size:13px;margin:4px 0}
+.tb-wait{margin:4px 0 8px;padding:9px 12px;border-radius:12px;background:var(--clay-tint);color:var(--ink);font-size:14px;line-height:1.35}
 .tb-empty{color:var(--ink-faint);font-size:13px;margin:10px 2px}
 .tb-list{list-style:none;margin:0;padding:0}
 .tb-row{position:relative;display:flex;align-items:flex-start;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}

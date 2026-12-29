@@ -98,6 +98,7 @@ export default function Trends({ points, protein, children }: { points: Point[];
   const ate = days.filter(p => p.protein !== null), pulses = days.flatMap(p => (p.pulse ? [p.pulse] : []))
   const beds = slept.map(p => p.bed![0]), spread = beds.length >= 3 ? (Math.max(...beds) - Math.min(...beds)) / 60 : null
   const pLo = pulses.length ? Math.floor((Math.min(...pulses) - 4) / 10) * 10 : 50, pHi = pulses.length ? Math.max(pLo + 20, Math.ceil((Math.max(...pulses) + 4) / 10) * 10) : 80
+  const aim = (p: Point) => p.goal ?? protein ?? 0
   const pTop = Math.max(protein ?? 0, ...ate.map(p => p.protein!), 60), pMax = Math.ceil(pTop / 50) * 50, sMax = Math.max(9, ...slept.map(p => p.night! + p.nap)) > 9 ? 15 : 9
   const busy = days.some(p => p.train + p.work > 0)
   const count = (k: number, what: string) => `${k} of ${n} days ${what}.`
@@ -131,8 +132,8 @@ export default function Trends({ points, protein, children }: { points: Point[];
       </details>
       {protein !== null && <Chart {...all} title="Protein" has={p => p.protein !== null} lo={0} hi={pMax} ticks={[[0, '0'], [pMax / 2, String(pMax / 2)], [pMax, `${pMax}g`]]}
         bars={p => [{ from: 0, to: p.protein!, color: 'var(--c-food)' }]} goal={{ at: protein, text: `Target, ${protein} g` }}
-        value={p => <>{p.protein} g<small>of {protein} g</small></>} say={p => `${p.protein} of ${protein} grams`}
-        note={ate.length ? `On target ${ate.filter(p => p.protein! >= protein * 0.9).length} of ${ate.length} logged ${ate.length === 1 ? 'day' : 'days'}.` : null} empty="Add food on Today and it shows here." />}
+        value={p => <>{p.protein} g<small>of {aim(p)} g{p.goal ? ', travel day' : ''}</small></>} say={p => `${p.protein} of ${aim(p)} grams${p.goal ? ', travel day' : ''}`}
+        note={ate.length ? `On target ${ate.filter(p => p.protein! >= aim(p) * 0.9).length} of ${ate.length} logged ${ate.length === 1 ? 'day' : 'days'}.` : null} empty="Add food on Today and it shows here." />}
       <Chart {...all} title="Resting pulse" has={p => p.pulse !== null} lo={pLo} hi={pHi} ticks={[[pLo, String(pLo)], [(pLo + pHi) / 2, String((pLo + pHi) / 2)], [pHi, String(pHi)]]}
         line={{ of: p => p.pulse, color: 'var(--c-pulse)' }} value={p => <>{p.pulse}<small>beats a minute</small></>} say={p => `${p.pulse} beats a minute`}
         note="Lower than usual often means well rested. Higher can mean tired, unwell or alcohol." empty="Optional. Count your pulse below, right after a long sleep." />

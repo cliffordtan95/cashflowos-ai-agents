@@ -4,10 +4,11 @@
 // phone's saved copy (a quick start), it is updated from the server straight away.
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { sendTicks, startTicks } from './ticks'
 
 const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export default function Offline() {
+export default function Offline({ crew }: { crew: boolean }) {
   const [off, setOff] = useState(false)
   const [saved, setSaved] = useState<number | null>(null)
   const router = useRouter()
@@ -35,10 +36,23 @@ export default function Offline() {
     addEventListener('online', sync); addEventListener('offline', sync)
     return () => { removeEventListener('online', sync); removeEventListener('offline', sync) }
   }, [])
+  // Task ticks made with no internet: sent when Ginger opens, comes back on screen or is online again.
+  useEffect(() => {
+    startTicks(crew)
+    const go = () => { if (navigator.onLine && document.visibilityState === 'visible') void sendTicks() }
+    const saved = (e: Event) => {
+      router.refresh()
+      if ((e as CustomEvent<boolean>).detail) navigator.serviceWorker?.controller?.postMessage('warm') // the saved pages still have the old list
+    }
+    go()
+    const t = setInterval(go, 30_000)
+    addEventListener('online', go); document.addEventListener('visibilitychange', go); addEventListener('ginger-ticks', saved)
+    return () => { clearInterval(t); removeEventListener('online', go); document.removeEventListener('visibilitychange', go); removeEventListener('ginger-ticks', saved) }
+  }, [crew, router])
   if (!off) return updating ? <div role="status" className="updating">Updating…</div> : null
   return (
     <div role="status" style={{ position: 'sticky', top: 0, zIndex: 50, background: '#2B2A33', color: '#FBEFE3', fontSize: 13, padding: '8px 14px', textAlign: 'center' }}>
-      📴 No internet. Showing your last saved times{saved ? ` (${when(saved)})` : ''}. Changes need internet.
+      📴 No internet. Showing your last saved times{saved ? ` (${when(saved)})` : ''}. You can still tick tasks. Other changes need internet.
     </div>
   )
 }

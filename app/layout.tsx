@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" data-theme={blue ? 'blue' : undefined} data-season={season ?? undefined} suppressHydrationWarning>
       <body>
         <Lock />
-        <Offline />
+        <Offline crew={crew} />
         <div className="app">
           {/* Desktop sidebar — hidden on phones (BottomNav takes over ≤768px). */}
           <aside className="side">

@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { getRecords } from '@/lib/records'
 import { rosterPeople } from '@/lib/layover-weather'
-import { typedName, beatFor, lastMain, drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
+import { dayHours, proteinOn, typedName, beatFor, lastMain, drinkWords, libraryOf, localDate, atLocal, realSleeps, readProfile, schedule, sessionRows, isStrength, targets, tuneFor, weighIns, type Profile, type Log, type DayLog, type More, type Effort, type SetLog, type Place, type Start, type Tune, type Eat, type Food as Eaten } from '@/lib/trainer-plan'
 
 // 🏋️ Trainer storage. One `records` row per login (category 'trainer',
 // meta { role, profile, log }). Always read by ROLE, taken from the signed
@@ -461,12 +461,13 @@ export const proteinText = (s: string): { p: number; kcal: number; what: string 
 }
 export const isFoodCaption = (s: string) => /^\/?(food|meal)\b/i.test(s.trim())
 
-async function dayOf(role: Role, at: number): Promise<{ t: Trainer; date: string } | null> {
+async function dayOf(role: Role, at: number): Promise<{ t: Trainer; date: string; hours?: number } | null> {
   const t = await getTrainer(role)
   if (!t?.profile || t.profile.careful) return null
   const rows = await getRecords()
   const me = rosterPeople(rows).find(x => (role === 'crew') === !!x.role)?.person ?? ''
-  return { t, date: schedule(rows, me, t.profile, t.log, at, 1).today } // the date where they are
+  const date = schedule(rows, me, t.profile, t.log, at, 1).today // the date where they are
+  return { t, date, hours: dayHours(rows, me, date, date)[date] }
 }
 const NO_SETUP = 'Open Trainer in the Ginger app and fill in your details first, then I can count your food.'
 
@@ -478,7 +479,7 @@ export async function telegramProtein(role: Role, f: { p: number; kcal: number; 
   const d = await dayOf(role, at)
   if (!d) return NO_SETUP
   const total = await addFood(role, d.date, { ...f, what: f.what || 'From Telegram', c: 0, f: 0, when: at })
-  return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}${f.what ? ` (${f.what.replace(/&/g, '&amp;')})` : ''}. Today: ${total.p} of ${targets(d.t.profile!)!.protein} g.` : 'I could not save that. Please try again.'
+  return total ? `💪 Added ${f.p} g protein${f.kcal ? ` and ${f.kcal} kcal` : ''}${f.what ? ` (${f.what.replace(/&/g, '&amp;')})` : ''}. Today: ${total.p} of ${proteinOn(targets(d.t.profile!)!.protein, d.hours)} g${d.hours ? `, a ${d.hours}-hour travel day` : ''}.` : 'I could not save that. Please try again.'
 }
 export async function queueFoodPhoto(fileId: string, caption: string, at: number): Promise<string> {
   const d = await dayOf('owner', at)

@@ -2,7 +2,7 @@ import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
 import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
 import AskTimes from '@/app/_components/AskTimes'
-import { heavyDuty, lastMain, missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
+import { dayHours, kcalOn, proteinOn, heavyDuty, lastMain, missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
 import { coach, rateOf } from '@/lib/trainer-coach'
 import { dutyClash, weekPlan } from '@/lib/week-plan'
@@ -62,7 +62,9 @@ export default async function Trainer() {
     const onTop = (day.more?.length ?? 0) >= 3 ? [] : choices.filter(w => w === 'X' || !day.more?.some(x => x.w === w)).map(w => result(w, place, d.date, bare))
     // When nothing is left to sleep today: the next sleeps of the coming days.
     const ahead = s.days.slice(1).flatMap(x => x.sleeps).filter((b, i, all) => b.start > now && all.findIndex(y => y.start === b.start) === i && !d.sleeps.some(y => y.start === b.start)).sort((a, b) => a.start - b.start).slice(0, 3)
-    const results = review(p, log, d.date, adj), landing = me ? landingCheck(rows, me, log, now) : null
+    // Travel days are shorter or longer than 24 hours, and so is their food target.
+    const len = dayHours(rows, me ?? '', addDays(d.date, -125), d.date), daily = targets(p, adj), hours = len[d.date]
+    const results = review(p, log, d.date, adj, len), landing = me ? landingCheck(rows, me, log, now) : null
     const rate = s.last ? rateOf(log, s.last.start) : null, napRate = s.nap ? rateOf(log, s.nap.start, 'nap') : null, aboard = me ? lastRest(rows, me, log, now) : null, restRate = aboard ? rateOf(log, aboard.at, 'rest') : null
     // Going out while on duty: the same warning as on the Calendar page.
     const duties = me ? dutyItems(rows, me, now - 32 * 86_400_000, now + 16 * 86_400_000) : []
@@ -74,7 +76,7 @@ export default async function Trainer() {
     const library = sessionRows(p, 'M', day.done ? day.place ?? place : place, bare, d.date, mine!.start, libraryOf(p, day.done ? day.place ?? place : place, log))
     const alarm = await alarmInfo(role, rows, me, now)
     board = {
-      ready, points: history(log, d.date, 28, flights, ms => far(ms).tz, now, ready.score), weekly: weekReview(p, log, d.date, adj),
+      ready, points: history(log, d.date, 28, flights, ms => far(ms).tz, now, ready.score).map(x => (daily && len[x.date] ? { ...x, goal: proteinOn(daily.protein, len[x.date]) } : x)), weekly: weekReview(p, log, d.date, adj, len),
       alarm,
       library,
       zones: zonesOf(rows, role, s.days.map(d => d.date), now), outs, notes: notes.map(n => (hit(n.date) ? { ...n, lines: n.lines.filter(l => !/still fit/.test(l)) } : n)).filter(n => n.lines.length), coach: coach(p, log, d, s.last, results, now, s.nap, aboard),
@@ -82,9 +84,10 @@ export default async function Trainer() {
       askRest: aboard ? { ...aboard, how: restRate?.how ?? null, why: restRate?.why ?? null } : null,
       askNap: s.nap ? { at: s.nap.start, end: s.nap.end, tz: s.nap.tz, real: s.nap.real, how: napRate?.how ?? null, why: napRate?.why ?? null } : null,
       askDuty: lastDuty(duties, log, now), heavy: isStrength(id) ? heavyDuty(log, d.date) : false, woke: lastMain(log, now)?.[1] ?? null,
-      now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
+      now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj, len), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
-      targets: targets(p, adj),
+      targets: daily,
+      aim: daily && { protein: proteinOn(daily.protein, hours), kcal: kcalOn(daily.kcal, hours), hours: hours ?? null },
       weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, fresh: x.fresh, why: x.why, pre: x.pre, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),
       recent: recent.map(x => ({ date: x, name: workoutName(p, log[x].w ?? 'R', log[x]), feel: feelOf(log[x]) })),

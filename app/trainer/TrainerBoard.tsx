@@ -41,7 +41,8 @@ export type Board = {
   weight: { list: Weigh[]; perWeek: number | null; tune: Tune | null; base: number; goal: Profile['goal']; now: number } | null
   easier: boolean
   done: boolean; tired: boolean; food: Food; photosLeft: number
-  targets: { protein: number; kcal: number } | null
+  targets: { protein: number; kcal: number } | null // a normal day of 24 hours
+  aim: { protein: number; kcal: number; hours: number | null } | null // today. hours: only on a travel day
   week: (Pick<DayPlan, 'date' | 'headline' | 'fresh' | 'why' | 'pre' | 'event' | 'gym' | 'together' | 'tz' | 'sleeps' | 'standby'> & { session: string })[]
   recent: { date: string; name: string; feel: Effort | null }[]
   rosterEnd: string | null; hasRoster: boolean
@@ -162,7 +163,7 @@ function ReadyCard({ board, busy, send, open }: { board: Board; busy: boolean; s
       <div className="dt-dials">
         <Dial name="Sleep" value={slept ? hm(slept).replace(/ (\d\d)m$/, ':$1').replace('h', '') : '–'} of={slept ? 'of 7:30 h' : 'not logged'} share={slept / 7.5} color="var(--c-sleep)" onClick={open} />
         <Dial name="Effort" value={String(p.train + p.work)} of="of 100" share={(p.train + p.work) / 100} color="var(--c-train)" onClick={open} />
-        {board.targets && <Dial name="Protein" value={String(Math.round(board.food.p))} of={`of ${board.targets.protein} g`} share={board.food.p / board.targets.protein} color="var(--c-food)" onClick={open} />}
+        {board.aim && <Dial name="Protein" value={String(Math.round(board.food.p))} of={`of ${board.aim.protein} g`} share={board.food.p / board.aim.protein} color="var(--c-food)" onClick={open} />}
       </div>
       {r.why.length > 0 && <details className="dt-why"><summary>Why this score</summary>
         <ul>{r.why.map(w => <li key={w.text}><i aria-label={w.good ? 'Helps' : 'Lowers it'}>{w.good ? '↑' : '↓'}</i>{w.text}</li>)}</ul>
@@ -859,8 +860,8 @@ async function shrink(file: File): Promise<string> {
 }
 
 function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
-  const { food, targets } = board
-  const t = targets!
+  const { food } = board
+  const t = board.aim!
   const file = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
   const [grams, setGrams] = useState('')
@@ -886,6 +887,7 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
         <button className="btn" disabled={busy} onClick={() => send({ op: 'food', p: 10 })}>+10 g</button>
       </div>
       <div className="tr-meter" role="img" aria-label={`${food.p} of ${t.protein} grams`}><i style={{ width: `${Math.min(100, (food.p / t.protein) * 100)}%` }} /></div>
+      {t.hours && <p className="tr-note"><b>{t.hours < 24 ? 'Short' : 'Long'} travel day,</b> about {t.hours} hours. Your target is {t.protein} g instead of {board.targets!.protein} g.</p>}
       {(food.c > 0 || food.f > 0) && <p className="tr-note">Carbs {food.c} g · fat {food.f} g</p>}
       <form className="tr-eat" onSubmit={async e => { e.preventDefault(); if (Number(grams) > 0 && (await send({ op: 'food', p: Number(grams), what: note })).ok) { setGrams(''); setNote('') } }}>
         <input id="food-note" value={note} maxLength={60} placeholder="What did you eat?" aria-label="What did you eat?" onChange={e => setNote(e.target.value)} />
