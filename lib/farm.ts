@@ -2,6 +2,7 @@
 // server (which decides). Kind on purpose: nothing ever dies or is taken away, long flights
 // are fine, and visits are counted, never a streak that can break. No AI, no cost, no real money.
 import type { Season } from '@/lib/season'
+import { finishQuiz, quizDone, QUIZ_COINS, type Malay } from '@/lib/malay'
 
 export type Crop = { id: string; name: string; many: string; mins: number; cost: number; sell: number; xp: number; level: number; season?: 'xmas' | 'cny' }
 const C = (id: string, name: string, many: string, mins: number, cost: number, sell: number, xp: number, level: number, season?: 'xmas' | 'cny'): Crop => ({ id, name, many, mins, cost, sell, xp, level, season })
@@ -37,7 +38,7 @@ export const DECOS: Deco[] = [
 export const decos = (season: Season) => DECOS.filter(d => (season === 'xmas' ? d.season === 'xmas' : !d.season || d.season === season))
 
 export type Order = { c: string; n: number; have: number }
-export type Farm = { v: 1; coins: number; xp: number; plots: ({ c: string; at: number } | null)[]; deco: string[]; order: Order; done: number; gift: string; visits: number; ride?: string }
+export type Farm = { v: 1; coins: number; xp: number; plots: ({ c: string; at: number } | null)[]; deco: string[]; order: Order; done: number; gift: string; visits: number; ride?: string; malay?: Malay }
 export const MAX_PLOTS = 12
 export const levelOf = (xp: number) => Math.floor(Math.sqrt(xp / 12)) + 1
 export const levelAt = (level: number) => 12 * (level - 1) ** 2 // the points where a level starts
@@ -53,7 +54,7 @@ function nextOrder(f: Pick<Farm, 'xp' | 'done'>, season: Season): Order {
 }
 export const newFarm = (season: Season): Farm => ({ v: 1, coins: 60, xp: 0, plots: Array(6).fill(null), deco: [], order: nextOrder({ xp: 0, done: 0 }, season), done: 0, gift: '', visits: 0 })
 
-export type Op = { op: 'plant'; i: number; c: string } | { op: 'harvest'; i: number } | { op: 'gift' } | { op: 'ride'; hearts: number } | { op: 'order' } | { op: 'plot'; n: number } | { op: 'deco'; d: string }
+export type Op = { op: 'plant'; i: number; c: string } | { op: 'harvest'; i: number } | { op: 'gift' } | { op: 'quiz'; miss: number[] } | { op: 'ride'; hearts: number } | { op: 'order' } | { op: 'plot'; n: number } | { op: 'deco'; d: string }
 export const RIDE_HEARTS = 20
 export const giftCoins = (visits: number) => ((visits + 1) % 7 === 0 ? 150 : 40 + ((visits * 17) % 5) * 5)
 // One move. null = not allowed, and nothing changes.
@@ -71,8 +72,12 @@ export function act(f: Farm, o: Op, now: number, season: Season): Farm | null {
       const order = f.order.c === c.id && f.order.have < f.order.n ? { ...f.order, have: f.order.have + 1 } : f.order
       return { ...f, coins: f.coins + c.sell, xp: f.xp + c.xp, order, plots: f.plots.map((x, i) => (i === o.i ? null : x)) }
     }
+    case 'quiz': { // today's five Malay words: coins, and the day's present opens
+      const malay = finishQuiz(f.malay, o.miss, dayIn(now))
+      return malay && { ...f, malay, coins: f.coins + QUIZ_COINS }
+    }
     case 'gift':
-      return f.gift === dayIn(now) ? null : { ...f, gift: dayIn(now), visits: f.visits + 1, coins: f.coins + giftCoins(f.visits) }
+      return f.gift === dayIn(now) || !quizDone(f.malay, dayIn(now)) ? null : { ...f, gift: dayIn(now), visits: f.visits + 1, coins: f.coins + giftCoins(f.visits) }
     case 'ride': { // the sled ride can be taken any time; its hearts are worth coins once a day
       const n = Math.min(RIDE_HEARTS, Math.max(0, Math.floor(Number(o.hearts) || 0)))
       return f.ride === dayIn(now) || !n ? null : { ...f, ride: dayIn(now), coins: f.coins + n * 5 }

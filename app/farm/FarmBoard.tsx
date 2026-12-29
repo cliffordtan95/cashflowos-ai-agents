@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { act, cropOf, decos, dayIn, giftCoins, levelAt, levelOf, orderPay, plotCost, readyAt, ripe, seeds, settle, DECOS, type Farm, type Op } from '@/lib/farm'
 import type { Season } from '@/lib/season'
+import { quizDone, wordsAgain, wordsToday, WORDS } from '@/lib/malay'
+import Malay from './Malay'
 import Ride from './Ride'
 import { DECO, Husky, Plant, pineTree } from './art'
 import { hasPhoto, Photo } from './photo'
@@ -20,7 +22,7 @@ export default function FarmBoard({ first, now0, season }: { first: Farm; now0: 
   const xmas = season === 'xmas'
   const [farm, setFarm] = useState(first), [now, setNow] = useState(now0)
   const [seed, setSeed] = useState(seeds(season)[0].id), [shop, setShop] = useState(false)
-  const [say, setSay] = useState(''), [unsaved, setUnsaved] = useState(false), [pop, setPop] = useState<{ i: number; t: string; k: number } | null>(null), [up, setUp] = useState(0), [ride, setRide] = useState(false)
+  const [say, setSay] = useState(''), [unsaved, setUnsaved] = useState(false), [pop, setPop] = useState<{ i: number; t: string; k: number } | null>(null), [up, setUp] = useState(0), [ride, setRide] = useState(false), [malay, setMalay] = useState<{ words: number[]; again: number[]; done: boolean } | null>(null)
   const skew = useRef(0), queue = useRef<Op[]>([]), busy = useRef(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), cur = useRef(first), film = useRef<HTMLVideoElement>(null)
 
   const put = useCallback((f: Farm) => { cur.current = f; setFarm(f) }, [])
@@ -68,6 +70,12 @@ export default function FarmBoard({ first, now0, season }: { first: Farm; now0: 
     if (!p) { const c = cropOf(seed)!; setSay(play({ op: 'plant', i, c: seed }) ? '' : `A ${c.name.toLowerCase()} costs ${c.cost} coins. Harvest something first, or pick a cheaper seed.`); return }
     if (readyAt(p) <= Date.now() + skew.current) { setSay(''); reap(i) } else setSay(`${cropOf(p.c)!.name}: ready in ${left(readyAt(p) - now)}.`)
   }
+  const today = dayIn(now), learnt = quizDone(farm.malay, today), five = wordsToday(farm.malay, today)
+  const learn = () => { const f = cur.current, d = dayIn(Date.now() + skew.current); setMalay({ words: wordsToday(f.malay, d), again: wordsAgain(f.malay, d), done: quizDone(f.malay, d) }) }
+  const closeMalay = useCallback(() => setMalay(null), [])
+  const open = () => { const n = giftCoins(cur.current.visits); if (play({ op: 'gift' })) setSay(`${boss} brought you ${n} coins. Come back tomorrow for another present.`) }
+  // The card on her home page leads straight to the words.
+  useEffect(() => { if (location.hash === '#malay') { history.replaceState(history.state, '', '/farm'); learn() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const boss = xmas ? 'Santa' : 'Ginger'
 
   return (
@@ -91,7 +99,7 @@ export default function FarmBoard({ first, now0, season }: { first: Farm; now0: 
           {farm.deco.map(d => SPOT[d] && <g key={d} transform={`translate(${SPOT[d][0]} ${SPOT[d][1]}) scale(${SPOT[d][2]})`} className={d === 'pup' ? 'hop' : undefined}>{DECO[d]}</g>)}
           <Husky x={292} y={202} s={1.2} flip />
         </svg>}
-        {gift && <button type="button" className="fm-gift" onClick={() => { const n = giftCoins(farm.visits); if (play({ op: 'gift' })) setSay(`${boss} brought you ${n} coins. Come back tomorrow for another present.`) }}>{xmas ? <Pic id="box" /> : <svg viewBox="0 0 64 64" aria-hidden="true"><Gift /></svg>}Open today’s present</button>}
+        {gift && <button type="button" className="fm-gift" onClick={learnt ? open : learn}>{xmas ? <Pic id="box" /> : <svg viewBox="0 0 64 64" aria-hidden="true"><Gift /></svg>}{learnt ? 'Open today’s present' : '5 words for a present'}</button>}
       </div>
 
       <div className="fm-order">
@@ -99,6 +107,8 @@ export default function FarmBoard({ first, now0, season }: { first: Farm; now0: 
         <div><b>{boss} would like {farm.order.n} {want.many}</b><p>{full ? 'All here. Thank you!' : `${farm.order.have} of ${farm.order.n} harvested`} · {pay.coins} coins</p></div>
         <button type="button" className="fm-go" disabled={!full} onClick={() => { if (play({ op: 'order' })) setSay(`${boss} is so happy. You got ${pay.coins} coins.`) }}>Give</button>
       </div>
+
+      <button type="button" className="fm-words" onClick={learn}><span><b>{learnt ? 'Today’s Malay words, all done' : 'Today’s 5 Malay words'}</b><small lang="ms">{five.map(i => WORDS[i].w).join(', ')}</small></span><i aria-hidden="true">›</i></button>
 
       <div className="fm-seeds pick" role="group" aria-label="Seeds">
         {seeds(season).map(c => { const shut = c.level > level; return (
@@ -144,6 +154,7 @@ export default function FarmBoard({ first, now0, season }: { first: Farm; now0: 
       </div>}
 
       {ride && <Ride paid={farm.ride === dayIn(now)} onDone={n => play({ op: 'ride', hearts: n })} onClose={() => setRide(false)} />}
+      {malay && <Malay {...malay} gift={gift} onDone={miss => play({ op: 'quiz', miss })} onGift={() => { setMalay(null); open() }} onClose={closeMalay} />}
       {up > 0 && <div className="fm-up" role="dialog" aria-modal="true" aria-label={`Level ${up}`} onClick={() => setUp(0)}><div>
         {xmas ? <Pic id="pup" /> : <svg viewBox="-50 -92 100 96" aria-hidden="true"><Husky x={0} y={0} /></svg>}
         <h2>Level {up}!</h2><p>{(() => { const n = seeds(season).filter(c => c.level === up); return n.length ? `New seeds: ${n.map(c => c.name).join(', ')}.` : 'Ginger is very proud of you.' })()}</p>

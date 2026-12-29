@@ -61,8 +61,8 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, next, need, check, moons, crew, snow, pins = [], wants = [],
-}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; snow?: boolean; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
+  data, me, next, need, check, moons, crew, snow, words, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; snow?: boolean; words?: string; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
@@ -367,6 +367,12 @@ export default function HorizonHome({
           <Link href="/trips" className="hz-next">
             ⏭️ <b>{next.label} {next.about ? 'about ' : ''}{new Date(next.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: next.tz })}</b>
             <span>{next.place === 'Doha' ? 'Doha time' : `${next.place} time`} · in {until(next.at - now)}</span>
+          </Link>
+        )}
+        {words && (
+          <Link href="/farm#malay" className="hz-next">
+            🎁 <b>5 Malay words today</b>
+            <span lang="ms">{words}</span>
           </Link>
         )}
         {together && (
