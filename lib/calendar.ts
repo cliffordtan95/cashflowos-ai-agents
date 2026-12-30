@@ -114,7 +114,7 @@ export async function feedFor(token: string): Promise<string | null> {
     const real = (await getCal(role)).token
     if (!real || real.length !== token.length || !timingSafeEqual(Buffer.from(real), Buffer.from(token))) continue
     const rows = await getRecords(), me = personOf(rows, role), now = Date.now(), from = now - 31 * DAY
-    const tasks = taskItems(rows, role, () => DOHA).filter(x => x.date >= localDate(from, DOHA)).map(x => ({ ...x, title: x.done ? `✓ ${x.title}` : x.title, note: x.done ? undefined : 'Tick it off in Ginger, Tasks.' }))
+    const tasks = taskItems(rows, role, () => DOHA).filter(x => !x.done && x.date >= localDate(from, DOHA)).map(x => ({ ...x, note: 'Tick it off in Ginger, Tasks.' })) // a done one leaves the phone too
     const outs: Item[] = await getTrainer(role).then(t => outsOf(t?.log ?? {})).then(l => l.filter(x => x.end > from).map(x => ({ id: `out-${x.start}`, kind: 'event' as const, title: x.what || 'Going out', tz: DOHA, date: localDate(x.start, DOHA), start: x.start, end: x.end })))
     return writeIcs('Ginger', [...(me ? dutyItems(rows, me.person, from, now + 120 * DAY) : []), ...outs, ...tasks], now)
   }
