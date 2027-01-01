@@ -307,8 +307,9 @@ export default function HorizonHome({
       : { lead: '❤️ Both home in', big: longCountdown(tg.start - now), tail: `${clock(tg.start, 'Asia/Qatar')} · ${Math.round(((tg.end - tg.start) / HOUR) * 2) / 2}h together` }
     : null
 
-  // 📞 The other person's local time and whether it's a good moment to call.
-  const calls = places
+  // 📞 The other person's local time and whether it's a good moment to call. Not when you are both at home.
+  const bothHome = places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work)
+  const calls = (bothHome ? [] : places)
     .filter(p => p.p.name !== me && places.length > 1)
     .map(o => {
       const st = callStatus({ w: o.w, name: o.p.name }, data, now)
@@ -358,7 +359,7 @@ export default function HorizonHome({
       <div className="hz-top">
         <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications"><Icon name="bell" size={20} /></Link>
         <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
-        {!narrow && places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
+        {!narrow && bothHome ? <span>❤️ Both home</span> : null}
       </div>
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
