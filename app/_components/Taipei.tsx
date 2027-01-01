@@ -7,11 +7,11 @@ import meadow from '../farm/meadow.webp'
 // the countryside (farm). One still picture each, brought to life on a canvas above it: the flames really flicker (the
 // picture's own flames, bent row by row), the lanterns breathe, light runs up the tower and sparks rise. It rests when
 // it is not on screen. Every place is in % of the picture.
-type Scene = { pic: typeof street; label: string; flames: number[][]; lamps: number[][]; tower?: number[]; wet?: number; sparks: number } // flames: middle x, y, width, height. lamps: x, y, size
+type Scene = { pic: typeof street; label: string; flames: number[][]; lamps: number[][]; tower?: number[]; wet?: number; sparks: number } // flames: middle x, y, width, height. lamps: x, y, size. tower: left, tip, right, bottom, where its floors start
 const SCENES: Record<'street' | 'meadow', Scene> = {
-  street: { pic: street, label: 'A couple in baby blue and their husky in a lantern lane in Taipei, with Taipei 101 shining and fire goats running straight to them', sparks: 40, wet: 16, tower: [43.2, 4, 50.2, 32],
-    flames: [[47.7, 55.7, 4.1, 4.6], [52.6, 56.1, 4.6, 4], [57.5, 54.6, 3.4, 3.4], [64.7, 55.4, 3.9, 4.8]],
-    lamps: [[28.2, 32, 3.2], [33.3, 32.9, 3.2], [38.6, 33.4, 3.2], [43.9, 33.7, 3.2], [49.2, 33.7, 3.2], [54.5, 33.7, 3.2], [59.6, 33.5, 3.2], [64.6, 33, 3.2], [69.6, 32.3, 3.2], [36.3, 40.3, 1.8], [38.8, 40.7, 1.8], [41.3, 41, 1.8], [43.9, 41.2, 1.8], [46.7, 41.3, 1.8], [49.4, 41.3, 1.8], [54.7, 41, 1.8], [57.5, 40.6, 1.8], [60.2, 40.2, 1.8]] },
+  street: { pic: street, label: 'A couple in baby blue, their husky and a border collie in a lantern lane in Taipei, with Taipei 101 shining and fire goats running straight to them', sparks: 40, wet: 12, tower: [52.1, 6, 59.5, 28.8, 17.2],
+    flames: [[45.2, 59.5, 4.6, 5.2], [52.9, 59.6, 3.9, 7], [56.6, 57, 4.1, 4.8], [64.4, 60.2, 3.7, 5.6]],
+    lamps: [[16.7, 24.7, 5.9], [27.3, 27.5, 5.5], [36.9, 29.2, 5.3], [45.8, 30, 5], [54, 31.1, 4.8], [61.8, 31.3, 4.8], [68.6, 31.6, 4.6], [72.5, 32.9, 3.7], [75.1, 31.1, 4.3], [8.1, 39.4, 4.6], [12.2, 40.9, 4.6], [16.1, 41.9, 4.1], [33.6, 38, 3], [38, 38.1, 3.1], [42.9, 38.2, 3.2], [48.1, 37.9, 3.4], [53.7, 37.2, 3.4], [59.7, 36.1, 3.7], [65.9, 34.7, 3.9], [86.4, 41.7, 4.3], [90.3, 40.7, 4.8], [94.3, 39, 4.6], [44.1, 40.7, 2.5], [48.7, 41.3, 2.5], [53.1, 41.5, 2.5], [57.3, 41.6, 2.5], [61.4, 41.6, 2.5], [65.4, 41.3, 2.5]] },
   meadow: { pic: meadow, label: 'Ginger the husky and three fire goats on a green hillside at dusk', sparks: 26,
     flames: [[44.8, 59.1, 6.4, 9.3], [66.8, 51.9, 4.2, 8.1], [79, 55.3, 8.6, 11.6]],
     lamps: [[61, 21.2, 6.4], [77.3, 26.3, 5.2], [89.3, 28.5, 4]] },
@@ -74,9 +74,9 @@ export default function Taipei({ at = 'street' }: { at?: keyof typeof SCENES }) 
       })
       // A band of light that climbs the tower, and single windows that twinkle.
       if (tower) {
-      const [l, tp, r, b] = tower, run = (t * 0.16) % 1.5, at = b - (b - tp) * run
-      for (let k = 3; k < 10; k++) { // its floors dim and light up in turn (not the thin tip, where the sky would show a box)
-        const fl = (b - tp) / 10, y = tp + k * fl, v = Math.sin(t * 1.7 - k * 0.75)
+      const [l, tp, r, b, body] = tower, run = (t * 0.16) % 1.5, at = b - (b - tp) * run
+      for (let k = 0; k < 7; k++) { // its floors dim and light up in turn (not the thin tip, where the sky would show a box)
+        const fl = (b - body) / 7, y = body + k * fl, v = Math.sin(t * 1.7 - k * 0.75)
         if (v < 0) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = -v * 0.5; c.fillStyle = '#10162C'; c.fillRect((l + 0.6) * X, y * Y, (r - l - 1.2) * X, fl * Y); c.globalCompositeOperation = 'lighter' }
         else { c.globalAlpha = v * 0.6; c.drawImage(im, (l / 100) * im.naturalWidth, (y / 100) * im.naturalHeight, ((r - l) / 100) * im.naturalWidth, (fl / 100) * im.naturalHeight, l * X, y * Y, (r - l) * X, fl * Y) }
       }
@@ -85,7 +85,7 @@ export default function Taipei({ at = 'street' }: { at?: keyof typeof SCENES }) 
         if (y < tp || y > b) continue
         c.globalAlpha = 0.5 * (1 - Math.abs(k) / 4); c.drawImage(im, (l / 100) * im.naturalWidth, (y / 100) * im.naturalHeight, ((r - l) / 100) * im.naturalWidth, im.naturalHeight * 0.015, l * X, y * Y, (r - l) * X, 1.5 * Y)
       }
-      for (let k = 0; k < 14; k++) { const s = Math.floor(t * 0.7 + k * 0.37), n = (Math.sin(s * 91.7 + k * 47.3) * 43758.5) % 1, e = (Math.sin(s * 27.1 + k * 13.9) * 9631.3) % 1; stamp((l + 1 + Math.abs(n) * (r - l - 2)) * X, (tp + 14 + Math.abs(e) * (b - tp - 18)) * Y, 3.4, 3.4, 1 * Math.sin(((t * 0.7 + k * 0.37) % 1) * Math.PI)) }
+      for (let k = 0; k < 14; k++) { const s = Math.floor(t * 0.7 + k * 0.37), n = (Math.sin(s * 91.7 + k * 47.3) * 43758.5) % 1, e = (Math.sin(s * 27.1 + k * 13.9) * 9631.3) % 1; stamp((l + 1 + Math.abs(n) * (r - l - 2)) * X, (body + 1 + Math.abs(e) * (b - body - 2)) * Y, 3.4, 3.4, 1 * Math.sin(((t * 0.7 + k * 0.37) % 1) * Math.PI)) }
       stamp(((l + r) / 2) * X, (tp + 1) * Y, 4 * X, 4 * X, 0.28 + 0.28 * Math.sin(t * 2.2))
       }
       if (sparks.length < most && Math.random() < 0.55) { const f = FLAMES[Math.floor(Math.random() * FLAMES.length)]; sparks.push({ x: (f[0] + (Math.random() - 0.5) * f[2] * 0.7) * X, y: (f[1] - 1) * Y, vx: 4 + Math.random() * 12, vy: -(20 + Math.random() * 34), age: 0, life: 1.4 + Math.random() * 2.4, r: 0.6 + Math.random() * 1.1 }) }
