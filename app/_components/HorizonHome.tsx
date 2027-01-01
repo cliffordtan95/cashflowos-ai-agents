@@ -4,6 +4,8 @@
 // section, small chips with local times and duty countdowns, and an Ask Ginger bar
 // (same brain and memory as the Telegram bot). Crew logins get the Trips moon only.
 import Snow from './Snow'
+import Taipei from './Taipei'
+import type { Season } from '@/lib/season'
 import Link from 'next/link'
 import Icon from './Icons'
 import type { NextDuty } from '@/lib/next-duty'
@@ -61,12 +63,13 @@ const safeHtml = (s: string) =>
     .replace(/\n/g, '<br>')
 
 export default function HorizonHome({
-  data, me, next, need, check, moons, crew, snow, words, pins = [], wants = [],
-}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; snow?: boolean; words?: string; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
+  data, me, next, need, check, moons, crew, scene, words, pins = [], wants = [],
+}: { data: CrewGlobeData; me: string; next?: NextDuty | null; need?: { flight: string; city: string } | null; scene?: Season; words?: string; check?: boolean; moons: Moon[]; crew: boolean; pins?: Pin[]; wants?: Pin[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(data.now) // the server's time first, so the first paint matches; live from then on
   const [narrow, setNarrow] = useState(false)
+  const [big, setBig] = useState(false) // New Year on a phone: a small globe over the street, a tap makes it big
   const [q, setQ] = useState('')
   const [chat, setChat] = useState<{ q: string; a: string | null }[]>([])
   const [install, setInstall] = useState<null | 'ios' | 'android'>(null)
@@ -95,6 +98,13 @@ export default function HorizonHome({
     return () => { clearInterval(t); ro?.disconnect(); window.removeEventListener('beforeinstallprompt', onPrompt) }
   }, [])
 
+  useEffect(() => {
+    if (!big) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(false) }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [big])
+
   // Where is everyone right now?
   const places = data.people.map((p, i) => {
     const w = whereIs(data, p.name, now)
@@ -117,7 +127,7 @@ export default function HorizonHome({
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(W * dpr) }
       x.setTransform(dpr, 0, 0, dpr, 0, 0)
-      const C = W / 2, R = W * 0.42
+      const C = W / 2, R = W * 0.42, mini = W < 140 // too small for hearts and the husky
       const pl = placesRef.current
 
       // Aim between Doha and everyone away, with a slow sway; dragging takes over for a few seconds.
@@ -145,7 +155,7 @@ export default function HorizonHome({
       drawOcean(x, C, C, R)
 
       // Land dots, brighter toward the middle of the globe.
-      const dot = Math.max(1.2, R / 120)
+      const dot = mini ? 0.7 : Math.max(1.2, R / 120)
       for (const ll of LAND) {
         const p = P(ll)
         if (p.z <= 0) continue
@@ -173,7 +183,7 @@ export default function HorizonHome({
 
       // ❤️ Places you've been together (from the Us page's travel map).
       x.textAlign = 'center'
-      for (const m of pinsRef.current) {
+      for (const m of mini ? [] : pinsRef.current) {
         const p = P([m.lat, m.lon])
         if (p.z <= 0.05) continue
         const s = Math.max(10, R * 0.055)
@@ -184,7 +194,7 @@ export default function HorizonHome({
       }
 
       // 🤍 Bucket-list places (not been yet) and 💞 a layover you'll share.
-      for (const m of wantsRef.current) {
+      for (const m of mini ? [] : wantsRef.current) {
         const p = P([m.lat, m.lon])
         if (p.z <= 0.05) continue
         const s = Math.max(9, R * 0.048)
@@ -193,7 +203,7 @@ export default function HorizonHome({
         x.fillText('🤍', p.x, p.y + s * 0.35)
         x.globalAlpha = 1
       }
-      for (const o of overlapsRef.current) {
+      for (const o of mini ? [] : overlapsRef.current) {
         if (o.end < Date.now()) continue
         const p = P(o.at)
         if (p.z <= 0.05) continue
@@ -204,7 +214,7 @@ export default function HorizonHome({
 
       // Ginger glowing at Doha HQ.
       const dh = P(DOHA)
-      if (dh.z > 0) {
+      if (dh.z > 0 && !mini) {
         x.fillStyle = 'rgba(243,176,122,.35)'
         x.beginPath(); x.arc(dh.x, dh.y, R * 0.07 + R * 0.015 * Math.sin(ts / 500), 0, 7); x.fill()
         // Ginger the husky sits just above-left of Doha, on a soft light disc.
@@ -220,9 +230,9 @@ export default function HorizonHome({
       for (const pl1 of pl) {
         let p = P(pl1.ll)
         if (p.z <= 0) continue
-        if (pl1.w.mode === 'home' && homeCount > 1) p = { ...p, x: p.x + (homeIdx++ - (homeCount - 1) / 2) * R * 0.22 }
+        if (pl1.w.mode === 'home' && homeCount > 1) p = { ...p, x: p.x + (homeIdx++ - (homeCount - 1) / 2) * (mini ? 17 : R * 0.22) }
         // Round portrait in uniform (his dark grey, hers burgundy), ringed in their colour.
-        const r = Math.max(16, R * 0.095)
+        const r = mini ? 10 : Math.max(16, R * 0.095)
         if (pl1.w.mode === 'fly') {
           // Flying: they sit on top of their aircraft, which points the way it's going.
           const lg = pl1.w.leg
@@ -232,7 +242,7 @@ export default function HorizonHome({
           airliner(x, p.x, p.y + r * 0.95, r * 1.7, ahead.x < P(pl1.ll).x, planeColor(pl1.p.look, pl1.color))
         }
         x.fillStyle = pl1.color
-        x.beginPath(); x.arc(p.x, p.y, r + 3, 0, 7); x.fill()
+        x.beginPath(); x.arc(p.x, p.y, r + (mini ? 1.5 : 3), 0, 7); x.fill()
         x.save()
         x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.clip()
         x.fillStyle = '#F4E6D6'
@@ -336,21 +346,24 @@ export default function HorizonHome({
     }
   }
 
+  const small = narrow && scene === 'cny'
   return (
     <div ref={wrapRef} className={`hz${narrow ? ' hz-narrow' : ''}`}>
       <style>{CSS}</style>
       <div className="hz-glow" />
       <div className="hz-stars" />
-      {snow && <Snow />}
+      {scene === 'xmas' && <Snow />}
+      {scene === 'cny' && <Taipei />}
       <Link href="/brief" className="hz-brief"><Icon name="sun" size={18} />Today&apos;s brief</Link>
       <div className="hz-top">
         <Link href="/notifications" className="hz-brief hz-bell" aria-label="Notifications"><Icon name="bell" size={20} /></Link>
         <span>Doha {clock(now, 'Asia/Qatar').split(' ')[1]}</span>
-        {places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
+        {!narrow && places.length > 1 && places.every(p => p.w.mode === 'home' && !p.w.work) ? <span>❤️ Both home</span> : null}
       </div>
       <div className="hz-hello">
         <h1>{greet(now)}{me ? `, ${me}` : ''}</h1>
         {sub && <p>{sub}</p>}
+        {scene === 'cny' && <div className="hz-lane" />}
         {need && (
           <Link href="/trips#ask" className="hz-next">
             ❓ <b>What time does {need.flight} leave {need.city}?</b>
@@ -400,7 +413,10 @@ export default function HorizonHome({
         </div>
       )}
       <div className="hz-shadow" />
-      <canvas ref={canvasRef} className="hz-globe" aria-label="Globe showing where each of you is right now" role="img" />
+      {small && big && <div className="hz-dim" onClick={() => setBig(false)} />}
+      <canvas ref={canvasRef} className={`hz-globe${small ? (big ? ' hz-big' : ' hz-mini') : ''}`} aria-label="Globe showing where each of you is right now" role="img" />
+      {small && !big && <button type="button" className="hz-open" aria-label="Open the globe" onClick={() => setBig(true)} />}
+      {small && big && <><p className="hz-where">{sub}</p><button type="button" className="hz-shut" autoFocus onClick={() => setBig(false)}>Close</button></>}
 
       <nav className={`hz-moons hz-n${moons.length}`}>
         {moons.map((m, i) => (
@@ -549,4 +565,17 @@ const CSS = `
   .hz-narrow .hz-globe { grid-column: 2; grid-row: 1 / span 4; width: 100%; align-self: center; margin: 0; }
   .hz-narrow .hz-shadow { display: none; }
 }
+/* New Year on a phone: the small globe, and the same globe opened in the middle of the screen. */
+.hz-narrow .hz-globe.hz-mini, .hz-open { position: absolute; top: 130px; right: 12px; left: auto; width: 90px; height: 90px; margin: 0; z-index: 2; }
+.hz-narrow .hz-globe.hz-mini { pointer-events: none; filter: drop-shadow(0 4px 12px rgba(0,0,0,.55)); }
+.hz-open { z-index: 3; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; } .hz-open:active { background: rgba(255,255,255,.14); }
+.hz-narrow:has(.hz-mini, .hz-big) .hz-shadow { display: none; }
+.hz-dim { position: fixed; inset: 0; z-index: 80; background: rgba(8,11,26,.86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none; animation: hz-in .25s ease-out; }
+.hz-narrow .hz-globe.hz-big { position: fixed; z-index: 81; left: 50%; top: 46%; width: min(94vw, 62dvh); margin: 0; transform: translate(-50%, -50%); animation: hz-grow .35s cubic-bezier(.2,.8,.3,1); }
+.hz-where, .hz-shut { position: fixed; z-index: 81; left: 50%; transform: translateX(-50%); animation: hz-in .35s ease-out; }
+.hz-where { top: calc(46% + min(47vw, 31dvh) + 4px); width: 88vw; margin: 0; text-align: center; font-size: 15px; color: #F4EAE0; }
+.hz-shut { bottom: calc(28px + env(safe-area-inset-bottom)); min-height: 48px; padding: 0 30px; border: 0; border-radius: 999px; background: #F4EAE0; color: #4A1216; font-size: 17px; font-weight: 600; cursor: pointer; }
+@keyframes hz-in { from { opacity: 0; } } @keyframes hz-grow { from { opacity: .3; transform: translate(-50%, -50%) scale(.25); } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { .hz-narrow .hz-globe.hz-mini, .hz-open { top: 66px; } .hz-narrow .hz-globe.hz-big { left: 38%; top: 50%; width: 88dvh; } .hz-where { left: 78%; top: 40%; width: 34vw; } .hz-shut { left: 78%; bottom: 26%; } }
+@media (prefers-reduced-motion: reduce) { .hz-dim, .hz-globe.hz-big, .hz-where, .hz-shut { animation: none !important; } }
 `

@@ -17,6 +17,7 @@ export type Role = 'owner' | 'crew'
 export type Trainer = { id: number; profile: Profile | null; log: Log; start?: Start; tune?: Tune }
 type Result = { ok: boolean; message?: string; tip?: string; check?: boolean }
 export const FOOD_PHOTOS_PER_DAY = 8
+export const FOOD_BACK = 7 // days back that food can still be added
 const KEEP_DAYS = 120
 
 export async function getTrainer(role: Role): Promise<Trainer | null> {
@@ -40,6 +41,8 @@ async function save(role: Role, t: Trainer | null, next: { profile: Profile | nu
 }
 
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.parse(d) - Date.now()) < 3 * 86_400_000
+// Food can be added (and taken away again) for the last 7 days, wherever they are.
+const isFoodDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= localDate(Date.now() - (FOOD_BACK + 1) * 86_400_000, 'Asia/Qatar') && d <= localDate(Date.now() + 86_400_000, 'Asia/Qatar')
 const num = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo }
 // When they really trained: HH:MM to HH:MM on that day where they were. null = left empty.
 function trainedAt(b: any): { time: [number, number]; tz: string } | string | null {
@@ -60,18 +63,18 @@ const FAIL: Result = { ok: false, message: 'Could not save. Please try again.' }
 // (+10, +10, -10) become one line. `before` = the day's total before this one.
 const FOODS = ['p', 'kcal', 'c', 'f'] as const
 const foodName = (v: unknown) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
-function noteEat(day: DayLog, before: Eaten, what: string, when?: unknown) {
+function noteEat(day: DayLog, before: Eaten, what: string, when?: unknown, late = false) {
   const now = Date.now(), list = [...(day.eats ?? [])], last = list[list.length - 1]
   const at = typeof when === 'number' && when <= now && now - when < 3 * 86_400_000 ? when : now
   const diff = (k: keyof Eaten) => day.food![k] - before[k]
   if (FOODS.every(k => !diff(k))) return
-  if (!what && last && !last.what && Math.abs(at - last.at) < 10 * 60_000) {
+  if (!what && last && !last.what && !!last.late === late && Math.abs(at - last.at) < 10 * 60_000) {
     for (const k of FOODS) last[k] += diff(k)
     if (FOODS.every(k => !last[k])) list.pop()
   } else {
     let id = at
     while (list.some(e => e.at === id)) id++
-    list.push({ at: id, what, p: diff('p'), kcal: diff('kcal'), c: diff('c'), f: diff('f') })
+    list.push({ at: id, what, p: diff('p'), kcal: diff('kcal'), c: diff('c'), f: diff('f'), ...(late ? { late: true as const } : {}) })
   }
   day.eats = list.sort((a, b) => a.at - b.at).slice(-30)
 }
@@ -121,7 +124,8 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
   }
   if (b?.op === 'out') return goOut(role, t, b)
   if (!t?.profile) return { ok: false, message: 'Please fill in the setup first.' }
-  if (!isDate(b?.date)) return { ok: false, message: 'Please reload the page.' }
+  const late = b?.op === 'food' && b.late === true
+  if (late || b?.op === 'uneat' ? !isFoodDate(b.date) : !isDate(b?.date)) return { ok: false, message: late ? `You can add food for the last ${FOOD_BACK} days.` : 'Please reload the page.' }
 
   const p = t.profile, startOf = t.start
   const day: DayLog = { ...(t.log[b.date] ?? {}) }
@@ -424,7 +428,7 @@ export async function trainerWrite(role: Role, b: any): Promise<Result> {
       const f = day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }
       const plus = (a: number, v: unknown, max: number) => Math.round(Math.max(0, Math.min(max, a + num(v, -max, max))))
       day.food = { p: plus(f.p, b.p ?? 0, 500), kcal: plus(f.kcal, b.kcal ?? 0, 9000), c: plus(f.c, b.c ?? 0, 1200), f: plus(f.f, b.f ?? 0, 500) }
-      noteEat(day, f, foodName(b.what), b.when)
+      noteEat(day, f, foodName(b.what), b.when, b.late === true)
       return put()
     }
     case 'uneat': { // take one line of today's food list away again

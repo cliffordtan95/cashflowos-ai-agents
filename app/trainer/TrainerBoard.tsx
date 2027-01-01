@@ -30,7 +30,7 @@ export type Board = {
   askNap: { at: number; end: number; tz: string; real: boolean; how: Rate['how'] | null; why: Rate['why'] | null } | null
   askDuty: { at: number; flight: string; how: 'light' | 'ok' | 'heavy' | null } | null; heavy: boolean; woke: number | null
   now: number
-  ahead: DayPlan['sleeps']; eats: Eat[]
+  ahead: DayPlan['sleeps']; eats: Eat[]; meals: { date: string; food: Food; eats: Eat[]; aim: { protein: number; kcal: number; hours: number | null } }[] // earlier days
   day: DayPlan
   session: Result
   past: (Result & { date: string })[]
@@ -341,7 +341,7 @@ function GoingOut({ board, busy, send }: { board: Board; busy: boolean; send: (b
 
 // ⏰ A web page cannot ring an iPhone by itself, so this hands the time to a shortcut that sets a real
 // alarm in the Clock app. The time is the phone's own clock, so it rings at the right moment.
-const alarmLink = (ms: number) => `shortcuts://run-shortcut?name=${encodeURIComponent('Ginger alarm')}&input=text&text=${encodeURIComponent(new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }))}`
+const alarmLink = (ms: number, three: boolean) => `shortcuts://run-shortcut?name=${encodeURIComponent('Ginger alarm')}&input=text&text=${encodeURIComponent((three ? [0, 2, 4] : [0]).map(m => new Date(ms + m * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })).join('\n'))}`
 function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
   const router = useRouter()
   const [note, setNote] = useState('')
@@ -351,18 +351,37 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
   const link = info.token ? `/api/feed/${info.token}/alarm` : null
   const copy = async () => { try { await navigator.clipboard.writeText(location.origin + link); setNote('Copied. Keep this link private.') } catch { setNote('Could not copy. Please try again.') } }
   const copySleep = async (act: 'on' | 'off') => { try { await navigator.clipboard.writeText(`${location.origin}/api/feed/${info.token}/sleep/${act}`); setNote(`Copied the “${act === 'on' ? 'asleep' : 'awake'}” link. Keep it private.`) } catch { setNote('Could not copy. Please try again.') } }
-  const make = async () => {
-    const r = await fetch('/api/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'feed' }) }).then(x => x.json()).catch(() => null)
-    if (r?.ok) router.refresh(); else setNote('Could not make the link. Please try again.')
+  const post = async (body: object, bad: string) => {
+    const r = await fetch('/api/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => null)
+    if (r?.ok) { setNote(''); router.refresh() } else setNote(bad)
   }
+  const make = () => post({ op: 'feed' }, 'Could not make the link. Please try again.')
+  const { three } = info, setThree = (on: boolean) => post({ op: 'three', on }, 'Could not save. Please try again.')
+  const times = (ms: number, z: string) => (three ? `${at(ms, z)}, ${at(ms + 120_000, z)}, ${at(ms + 240_000, z)}` : at(ms, z))
   return (
     <div className="tr-alarm">
       {w && <p className="tr-wake"><b>Wake up {day(dateIn(w.at, w.tz))} {at(w.at, w.tz)}</b> for {w.why}{w.sent && ' · sent to your iPhone'}</p>}
       <p>
-        {w && <button type="button" className="tr-link" onClick={() => { location.href = alarmLink(w.at) }}>⏰ Set alarm {at(w.at, w.tz)}</button>}
-        {tz && ends.map(e => <button type="button" className="tr-link" key={e} onClick={() => { location.href = alarmLink(e) }}>⏰ Set alarm {at(e, tz)}</button>)}
+        {w && <button type="button" className="tr-link" onClick={() => { location.href = alarmLink(w.at, three) }}>⏰ Set alarm{three && 's'} {times(w.at, w.tz)}</button>}
+        {tz && ends.map(e => <button type="button" className="tr-link" key={e} onClick={() => { location.href = alarmLink(e, three) }}>⏰ Set alarm{three && 's'} {times(e, tz)}</button>)}
       </p>
       {!w && !ends.length && <p>No wake-up to set in the next 23 hours. “Set alarm” shows here when there is one.</p>}
+      <details>
+        <summary>{three ? '3 alarms, 2 minutes apart: on' : 'Ring 3 times, 2 minutes apart'}</summary>
+        {three ? <>
+          <p>Every wake-up sets 3 alarms: at the wake-up time, then 2 and 4 minutes later.</p>
+          <p><button type="button" className="tr-link" onClick={() => setThree(false)}>Go back to 1 alarm</button> {note && <span role="status">{note}</span>}</p>
+        </> : <>
+          <p>Do steps 1 to 3 first. Without them your iPhone may set the alarms wrongly.</p>
+          <ol>
+            <li>In the <b>Shortcuts</b> app, hold <b>Ginger alarm</b> and tap <b>Edit</b>.</li>
+            <li>In <b>Add Alarm</b>, tap the word <b>Dates</b>, clear it, then choose <b>Select Variable</b> and tap <b>Repeat Item</b>.</li>
+            <li>Tap <b>Done</b>.</li>
+            <li>Come back here and tap <b>Turn on 3 alarms</b>. Then try “Set alarms” once, and check that the Clock app shows all 3.</li>
+          </ol>
+          <p><button type="button" className="tr-link" onClick={() => setThree(true)}>Turn on 3 alarms</button> {note && <span role="status">{note}</span>}</p>
+        </>}
+      </details>
       <details>
         <summary>Set up alarms on this iPhone</summary>
         <h3>1. The alarm shortcut</h3>
@@ -370,7 +389,7 @@ function Alarm({ list, info }: { list: DayPlan['sleeps']; info: AlarmInfo }) {
           <li>Open the <b>Shortcuts</b> app, tap <b>Library</b>, then <b>+</b>.</li>
           <li>Add <b>Get Dates from Input</b>. Set its input to <b>Shortcut Input</b>.</li>
           <li>Add <b>Repeat with Each</b>. Set its items to <b>Dates</b>.</li>
-          <li>Add <b>Add Alarm</b> and set its time to <b>Dates</b>. Then drag <b>End Repeat</b> down below it.</li>
+          <li>Add <b>Add Alarm</b> and set its time to <b>Repeat Item</b>. Then drag <b>End Repeat</b> down below it.</li>
           <li>Name it exactly <b>Ginger alarm</b> and tap <b>Done</b>. “Set alarm” above now works. If your iPhone asks, choose <b>Always Allow</b>.</li>
         </ol>
         <h3>2. Make it automatic</h3>
@@ -862,8 +881,10 @@ async function shrink(file: File): Promise<string> {
 }
 
 function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
-  const { food } = board
-  const t = board.aim!
+  // Another day can be picked, for a meal that was forgotten. A day that is no longer in the list = today.
+  const [pick, setPick] = useState('')
+  const old = board.meals.find(m => m.date === pick) ?? null, { food, aim } = old ?? board, t = aim!
+  const add = (b: Record<string, unknown>) => send({ op: 'food', ...b, ...(old ? { date: old.date, late: true } : {}) })
   const file = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
   const [grams, setGrams] = useState('')
@@ -883,15 +904,21 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
   return (
     <section className="tr-card">
       <div className="tr-title"><h2>Protein</h2><span>{food.kcal ? `${food.kcal.toLocaleString('en-US')} of ` : 'About '}{t.kcal.toLocaleString('en-US')} kcal</span></div>
+      <label className="tr-which">Day
+        <select id="food-day" value={old?.date ?? ''} onChange={e => setPick(e.target.value)}>
+          <option value="">Today</option>
+          {board.meals.map((m, i) => <option key={m.date} value={m.date}>{i ? '' : 'Yesterday, '}{day(m.date)}</option>)}
+        </select>
+      </label>
       <div className="tr-protein">
         <p><strong>{food.p}</strong> of {t.protein} g</p>
-        <button className="tr-round" aria-label="Take off 10 grams of protein" disabled={busy || !food.p} onClick={() => send({ op: 'food', p: -10 })}>−</button>
-        <button className="btn" disabled={busy} onClick={() => send({ op: 'food', p: 10 })}>+10 g</button>
+        <button className="tr-round" aria-label="Take off 10 grams of protein" disabled={busy || !food.p} onClick={() => add({ p: -10 })}>−</button>
+        <button className="btn" disabled={busy} onClick={() => add({ p: 10 })}>+10 g</button>
       </div>
       <div className="tr-meter" role="img" aria-label={`${food.p} of ${t.protein} grams`}><i style={{ width: `${Math.min(100, (food.p / t.protein) * 100)}%` }} /></div>
-      {t.hours && <p className="tr-note"><b>{t.hours < 24 ? 'Short' : 'Long'} travel day,</b> about {t.hours} hours. Your target is {t.protein} g instead of {board.targets!.protein} g.</p>}
+      {t.hours && <p className="tr-note"><b>{t.hours < 24 ? 'Short' : 'Long'} travel day,</b> about {t.hours} hours. {old ? 'The' : 'Your'} target {old ? 'was' : 'is'} {t.protein} g instead of {board.targets!.protein} g.</p>}
       {(food.c > 0 || food.f > 0) && <p className="tr-note">Carbs {food.c} g · fat {food.f} g</p>}
-      <form className="tr-eat" onSubmit={async e => { e.preventDefault(); if (Number(grams) > 0 && (await send({ op: 'food', p: Number(grams), what: note })).ok) { setGrams(''); setNote('') } }}>
+      <form className="tr-eat" onSubmit={async e => { e.preventDefault(); if (Number(grams) > 0 && (await add({ p: Number(grams), what: note })).ok) { setGrams(''); setNote('') } }}>
         <input id="food-note" value={note} maxLength={60} placeholder="What did you eat?" aria-label="What did you eat?" onChange={e => setNote(e.target.value)} />
         <input id="food-grams" inputMode="numeric" value={grams} maxLength={3} placeholder="g" aria-label="Grams of protein" onChange={e => setGrams(e.target.value.replace(/\D/g, ''))} />
         <button className="btn" disabled={busy || !Number(grams)}>Add</button>
@@ -907,29 +934,29 @@ function FoodCard({ board, busy, send, crew }: { crew: boolean; board: Board; bu
           <p>About {guess.p} g protein, {guess.kcal} kcal, {guess.c} g carbs, {guess.f} g fat</p>
           {guess.tip && <p className="tr-fine">{guess.tip}</p>}
           <div className="tr-actions">
-            <button className="btn" disabled={busy} onClick={async () => { if ((await send({ op: 'food', what: guess.name, p: guess.p, kcal: guess.kcal, c: guess.c, f: guess.f })).ok) { setGuess(null); setNote('') } }}>Add to today</button>
+            <button className="btn" disabled={busy} onClick={async () => { if ((await add({ what: guess.name, p: guess.p, kcal: guess.kcal, c: guess.c, f: guess.f })).ok) { setGuess(null); setNote('') } }}>Add to {old ? day(old.date) : 'today'}</button>
             <button className="btn ghost" onClick={() => setGuess(null)}>Not right</button>
           </div>
         </div>
       )}
-      <FoodList eats={board.eats} total={food.p} tz={board.day.tz} busy={busy} send={send} />
+      <FoodList eats={old?.eats ?? board.eats} total={food.p} tz={board.day.tz} on={old ? day(old.date) : ''} busy={busy} send={b => send({ ...b, ...(old ? { date: old.date } : {}) })} />
       <p className="tr-fine">Photo numbers are rough guesses. Photos aren&apos;t saved.{crew ? ' Know the amount? Send Ginger “protein 40 chicken” on Telegram.' : ' This button uses a little API credit. Free way: send the photo to Ginger on Telegram with the caption “food”.'}</p>
     </section>
   )
 }
 
-// What was added today and when, newest first.
-function FoodList({ eats, total, tz, busy, send }: { eats: Eat[]; total: number; tz: string; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
+// What was added on that day and when, newest first. Something added afterwards has no time.
+function FoodList({ eats, total, tz, on, busy, send }: { eats: Eat[]; total: number; tz: string; on: string; busy: boolean; send: (b: Record<string, unknown>) => Promise<Reply> }) {
   const unknown = total - eats.reduce((n, e) => n + e.p, 0)
   if (!eats.length && unknown <= 0) return null
   return (
     <div className="tr-eats">
-      <h3>Added today</h3>
+      <h3>{on ? `Added for ${on}` : 'Added today'}</h3>
       <ul>
         {[...eats].reverse().map(e => (
           <li key={e.at}>
-            <time>{at(e.at, tz)}</time>
-            <span>{e.what || (e.p < 0 ? 'Taken off' : 'Quick add')}{e.kcal > 0 && <small>{e.kcal} kcal</small>}</span>
+            <time>{e.late ? '–' : at(e.at, tz)}</time>
+            <span>{e.what || (e.p < 0 ? 'Taken off' : 'Quick add')}{e.kcal > 0 && <small>{e.kcal} kcal</small>}{e.late && <small>Added later</small>}</span>
             <b>{e.p < 0 ? `−${-e.p}` : e.p} g</b>
             <button className="tr-link" aria-label={`Remove ${e.what || 'quick add'}, ${e.p} grams`} disabled={busy} onClick={() => send({ op: 'uneat', at: e.at })}>Remove</button>
           </li>

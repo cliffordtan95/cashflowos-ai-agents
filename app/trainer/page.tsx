@@ -1,6 +1,6 @@
 import { getRecords } from '@/lib/records'
 import { getRole } from '@/lib/role'
-import { getTrainer, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
+import { getTrainer, FOOD_BACK, FOOD_PHOTOS_PER_DAY } from '@/lib/trainer'
 import AskTimes from '@/app/_components/AskTimes'
 import { dayHours, kcalOn, proteinOn, heavyDuty, lastMain, missingTimes, lastRest, choicesOf, libraryOf, workoutMins, workoutName, type DayLog, addDays, asleepSince, landingCheck, restCheck, sessionName, sessionRows, targets, isStrength, feelOf, needsEasier, outsOf, placeAt, review, trendOf, weighIns } from '@/lib/trainer-plan'
 import { busyFor, warmCalendar, zonesOf } from '@/lib/calendar'
@@ -87,6 +87,8 @@ export default async function Trainer() {
       now, ahead, eats: day.eats ?? [], day: d, session: result(id, log[d.date]?.done ? day.place ?? place : place, d.date), past, instead, onTop, more, go: !day.done && day.go && now - day.go < 5 * 3_600_000 ? day.go : null, cups: s.cups, partner: other, reports: reports(p, log, d.date, adj, len), nextReport: nextReport(d.date), review: results, easier: isStrength(id) && needsEasier(log, d.date),
       done: !!day.done, tired: !!day.tired, food: day.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, photosLeft: FOOD_PHOTOS_PER_DAY - (day.ai ?? 0),
       targets: daily,
+      // The last 7 days, for a meal that was forgotten.
+      meals: daily ? Array.from({ length: FOOD_BACK }, (_, i) => addDays(d.date, -i - 1)).map(x => ({ date: x, food: log[x]?.food ?? { p: 0, kcal: 0, c: 0, f: 0 }, eats: log[x]?.eats ?? [], aim: { protein: proteinOn(daily.protein, len[x]), kcal: kcalOn(daily.kcal, len[x]), hours: len[x] ?? null } })) : [],
       aim: daily && { protein: proteinOn(daily.protein, hours), kcal: kcalOn(daily.kcal, hours), hours: hours ?? null },
       weight: p.careful ? null : { list: weighIns(log).slice(-12), perWeek: trendOf(weighIns(log, addDays(d.date, -35))), tune: mine!.tune ?? null, base: targets(p)!.kcal, goal: p.goal, now: p.weight },
       week: s.days.slice(1).map(x => ({ date: x.date, headline: x.headline, fresh: x.fresh, why: x.why, pre: x.pre, event: x.event, gym: x.gym, together: x.together, tz: x.tz, sleeps: x.sleeps, standby: x.standby, session: sessionName(p, ids[x.date]) })),

@@ -17,7 +17,7 @@
 .fm-field { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .fm-plot { position: relative; aspect-ratio: 1.12; padding: 0; border: 0; border-radius: 18px; background: none; cursor: pointer; touch-action: manipulation; }
 .fm-soil { position: absolute; inset: 26% 0 0; border-radius: 18px; background: repeating-linear-gradient(90deg, #7A4A2B 0 14px, #6B3F24 14px 28px); box-shadow: inset 0 0 0 4px #5B3520; } .fm-pic { position: relative; }
-.fm.xmas .fm-soil { box-shadow: inset 0 0 0 4px #5B3520, 0 0 0 3px #fff, 0 5px 0 3px #D3E3EC; }
+.fm .fm-soil { box-shadow: inset 0 0 0 4px #5B3520, 0 0 0 3px #fff, 0 5px 0 3px #D3E3EC; }
 .fm-crop { position: absolute; inset: 0 10% 14%; } .fm-crop svg { width: 100%; height: 100%; transform-origin: 50% 90%; }
 .fm-plot.ready .fm-crop svg { animation: fmsway 1.8s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(255,214,107,.95)); }
 @keyframes fmsway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg) scale(1.05); } }
@@ -52,22 +52,22 @@
 .fm-end img { display: block; width: 100%; max-height: 44vh; object-fit: cover; object-position: 50% 30%; border-radius: 18px; margin-bottom: 16px; }
 .fm-end { position: absolute; left: 24px; right: 24px; top: calc(70px + env(safe-area-inset-top)); max-height: calc(100% - 90px); overflow-y: auto; touch-action: pan-y; max-width: 340px; margin: 0 auto; background: var(--card); border-radius: 26px; padding: 24px; text-align: center; animation: fmin .35s ease-out; } .fm-end h2 { margin: 0 0 8px; font-size: 28px; } .fm-end p { margin: 0 0 18px; font-size: 17px; line-height: 1.45; color: var(--ink-soft); } .fm-end .fm-go { width: 100%; min-height: 48px; font-size: 17px; } .fm-end .fm-shop { margin-top: 10px; }
 
-/* 📷 The pictures (Christmas). Each is one ninth of a sheet, shown slightly larger so no edge can show. */
+/* 📷 The pictures. Each is one ninth of a sheet, shown slightly larger so no edge can show. */
 .fm-photo { position: absolute; inset: -4%; background-size: 300% 300%; }
 .fm-tile, .fm-pic.photo { position: relative; display: block; overflow: hidden; border-radius: 14px; }
-.fm.xmas .fm-plot { aspect-ratio: 1; border-radius: 20px; overflow: hidden; background: #DCE7F2; box-shadow: 0 1px 0 #fff inset, 0 4px 14px rgba(40,70,100,.16); transition: transform .12s; } .fm.xmas .fm-plot:active { transform: scale(.95); }
-.fm.xmas .fm-plot .fm-tile { position: absolute; inset: 0; border-radius: 0; animation: fmgrow .5s ease-out; } @keyframes fmgrow { from { opacity: 0; transform: scale(1.12); } }
-.fm.xmas .fm-plus { inset: 0; } .fm.xmas .fm-plus { width: 34px; height: 34px; margin: auto; border-radius: 50%; background: rgba(255,255,255,.9); color: #1E5A3A; font-size: 24px; line-height: 1; }
-.fm.xmas .fm-field { gap: 8px; } .fm.xmas .fm-pop { top: 36%; }
-.fm.xmas .fm-plot.ready { box-shadow: 0 0 0 3px #F5BE3B, 0 6px 20px rgba(245,190,59,.45); } .fm.xmas .fm-plot.ready .fm-tile { animation: fmgrow .5s ease-out, fmbreathe 2.2s ease-in-out .5s infinite; } @keyframes fmbreathe { 50% { transform: scale(1.06); } }
-.fm-spark { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%) no-repeat; background-size: 250% 100%; animation: fmshine 2.8s ease-in-out infinite; } .fm:not(.xmas) .fm-spark { display: none; } @keyframes fmshine { from { background-position: 130% 0; } 60%, to { background-position: -60% 0; } }
+.fm .fm-plot { aspect-ratio: 1; border-radius: 20px; overflow: hidden; background: #DCE7F2; box-shadow: 0 1px 0 #fff inset, 0 4px 14px rgba(40,70,100,.16); transition: transform .12s; } .fm .fm-plot:active { transform: scale(.95); }
+.fm .fm-plot .fm-tile { position: absolute; inset: 0; border-radius: 0; animation: fmgrow .5s ease-out; } @keyframes fmgrow { from { opacity: 0; transform: scale(1.12); } }
+.fm .fm-plus { inset: 0; } .fm .fm-plus { width: 34px; height: 34px; margin: auto; border-radius: 50%; background: rgba(255,255,255,.9); color: #1E5A3A; font-size: 24px; line-height: 1; }
+.fm .fm-field { gap: 8px; } .fm .fm-pop { top: 36%; }
+.fm .fm-plot.ready { box-shadow: 0 0 0 3px #F5BE3B, 0 6px 20px rgba(245,190,59,.45); } .fm .fm-plot.ready .fm-tile { animation: fmgrow .5s ease-out, fmbreathe 2.2s ease-in-out .5s infinite; } @keyframes fmbreathe { 50% { transform: scale(1.06); } }
+.fm-spark { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%) no-repeat; background-size: 250% 100%; animation: fmshine 2.8s ease-in-out infinite; } @keyframes fmshine { from { background-position: 130% 0; } 60%, to { background-position: -60% 0; } }
 .fm-scene video { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #23406B; }
 .fm.xmas .fm-gift { left: 12px; top: auto; bottom: 12px; transform: none; padding: 5px 16px 5px 5px; } .fm-gift .fm-pic.photo { width: 38px; height: 38px; border-radius: 50%; }
-.fm.xmas .fm-order .fm-pic { width: 60px; height: 60px; } .fm-seeds .fm-pic.photo { width: 100%; height: auto; aspect-ratio: 1.15; } .fm.xmas .fm-seeds button { padding: 6px 6px 10px; } .fm.xmas .fm-seeds:not(.wrap) button { flex-basis: 104px; } .fm-seeds .fm-pic.photo + b { margin-top: 5px; }
+.fm .fm-order .fm-pic { width: 60px; height: 60px; } .fm-seeds .fm-pic.photo { width: 100%; height: auto; aspect-ratio: 1.15; } .fm .fm-seeds button { padding: 6px 6px 10px; } .fm .fm-seeds:not(.wrap) button { flex-basis: 104px; } .fm-seeds .fm-pic.photo + b { margin-top: 5px; }
 .fm-yard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .fm-yard .fm-tile { aspect-ratio: 1; border-radius: 20px; animation: fmgrow .5s ease-out; }
 .fm-up .fm-pic.photo { width: 170px; height: 170px; margin: 0 auto; border-radius: 24px; }
 .fm-shop { margin-top: 20px; } .fm h2 { margin: 18px 0 8px; } .fm-say { margin: 8px 0; }
-.fm-order .fm-photo, .fm-seeds .fm-photo { inset: -13%; } .fm-seeds.pick { margin-top: 12px; padding-bottom: 4px; align-items: flex-start; } .fm.xmas .fm-seeds.pick .fm-pic.photo { aspect-ratio: 1.2; } .fm.xmas .fm-seeds.pick button { min-height: 0; height: auto; padding-bottom: 8px; } .fm.xmas .fm-say { min-height: 26px; margin: 8px 0; }
+.fm-order .fm-photo, .fm-seeds .fm-photo { inset: -13%; } .fm-seeds.pick { margin-top: 12px; padding-bottom: 4px; align-items: flex-start; } .fm .fm-seeds.pick .fm-pic.photo { aspect-ratio: 1.2; } .fm .fm-seeds.pick button { min-height: 0; height: auto; padding-bottom: 8px; } .fm .fm-say { min-height: 26px; margin: 8px 0; }
 
 /* 🇲🇾 Today's Malay words and the quiz. */
 .fm-words { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-top: 12px; padding: 10px 16px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; } .fm-words span { flex: 1; min-width: 0; } .fm-words b { display: block; font-size: 15px; } .fm-words small { font-size: 13px; color: var(--ink-soft); } .fm-words i { font-style: normal; font-size: 24px; color: var(--ink-soft); }
@@ -77,3 +77,10 @@
 .fm-ms li button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--paper-2); color: var(--ink); display: grid; place-items: center; cursor: pointer; } .fm-ms li svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .fm-ms small { font-size: 13px; color: var(--ink-soft); } .fm-ms > div > .fm-go { width: 100%; min-height: 50px; font-size: 17px; } .fm-ms > div > p { margin: 14px 0 18px; font-size: 15px; line-height: 1.45; }
 .fm-pick { display: grid; gap: 10px; } .fm-pick button { min-height: 52px; padding: 8px 14px; border: 2px solid var(--paper-2); border-radius: 16px; background: var(--card); color: var(--ink); font-size: 17px; font-weight: 600; cursor: pointer; } .fm-pick .no { opacity: .45; text-decoration: line-through; } .fm-pick .yes { background: #1E6B42; border-color: #1E6B42; color: #fff; }
+
+/* 🏮 After Christmas: Ginger and the fire goats in the countryside, with the title and level in the evening sky. */
+.fm.cny .fm-top, .fm.cny .fm-level { position: relative; z-index: 2; padding: 0 16px; color: #F6E9DC; } .fm.cny .fm-top { padding-top: 14px; } .fm.cny .fm-top h1 { color: #FFF8F0; text-shadow: 0 1px 8px rgba(12,18,38,.6); } .fm.cny .fm-level { margin-bottom: 0; text-shadow: 0 1px 6px rgba(12,18,38,.8); } .fm.cny .fm-bar { background: rgba(255,255,255,.3); } .fm.cny .fm-bar i { background: #F5BE3B; }
+.fm.cny .fm-scene { margin-top: -84px; aspect-ratio: 1100 / 946; background: #3D4A63; } .fm.cny .fm-scene::after { content: ""; position: absolute; inset: 0 0 60%; background: linear-gradient(rgba(16,24,48,.72), transparent); }
+.fm.cny .fm-scene .hz-taipei { inset: 0; width: 100%; height: 100%; aspect-ratio: auto; -webkit-mask-image: none; mask-image: none; }
+.fm.cny .fm-gift { z-index: 2; left: 12px; top: 92px; transform: none; font-size: 14px; padding: 3px 14px 3px 3px; }
+.fm.cny .fm-plot { background: #5E7A34; box-shadow: 0 4px 14px rgba(70,50,20,.2); } .fm.cny .fm-plot.ready { box-shadow: 0 0 0 3px #F5BE3B, 0 6px 20px rgba(245,190,59,.45); } .fm.cny .fm-plus { color: #8E1F24; }

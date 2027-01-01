@@ -19,7 +19,7 @@ import { DOHA, dutyItems, readIcs, writeIcs, type Item } from '@/lib/calendar-pl
 const DAY = 86_400_000
 const MAX_LINKS = 3
 type Link = { url: string; name: string }
-type Cal = { token?: string; links?: Link[] }
+type Cal = { token?: string; links?: Link[]; three?: boolean } // three: this phone's alarm shortcut can take 3 times (lib/alarm.ts)
 type Result = { ok: boolean; message?: string }
 const key = (role: Role) => (role === 'crew' ? 'crew' : 'owner')
 
@@ -79,7 +79,9 @@ export async function calendarWrite(role: Role, b: any): Promise<Result> {
     case 'feed': // switch on, or a new secret address (the old one stops working)
       return saveCal(role, { ...cal, token: randomBytes(24).toString('hex') })
     case 'feedOff':
-      return saveCal(role, { links })
+      return saveCal(role, { links, three: cal.three })
+    case 'three': // 3 alarms, 2 minutes apart: switched on once the shortcut on that phone is ready for it
+      return saveCal(role, { ...cal, three: b.on === true })
     case 'link': {
       const url = cleanLink(b.url)
       if (!url) return { ok: false, message: 'That is not a calendar link I can use. It should start with webcal:// (iPhone) or https://calendar.google.com.' }

@@ -10,9 +10,12 @@ import type { Role } from '@/lib/tasks'
 // ⏰ The next wake-up for work, for the iPhone's own Clock app. A shortcut on the phone asks
 // /api/feed/<secret>/alarm, and each wake-up is given once, so the phone never gets it twice.
 // Only real times: a keyed-in pick-up or wake-up call, or a home standby. Estimates never ring.
+// 3 alarms (the wake-up, then 2 and 4 minutes later) go out as one time a line, but only after that person says
+// their shortcut is ready: an older one can only set a single time, and a missed alarm is worse than one alarm.
 const DOHA = 'Asia/Qatar', HOUR = 3_600_000
 export type Wake = { at: number; tz: string; why: string }
-export type AlarmInfo = { next: (Wake & { sent: boolean }) | null; token: string | null }
+export type AlarmInfo = { next: (Wake & { sent: boolean }) | null; token: string | null; three: boolean }
+type Cals = Record<string, { token?: string; three?: boolean }> | undefined
 
 export function nextWake(rows: Rec[], person: string, now: number): Wake | null {
   const all: Wake[] = []
@@ -38,7 +41,7 @@ type Sent = Record<string, number>
 export async function alarmInfo(role: Role, rows: Rec[], person: string | null, now: number): Promise<AlarmInfo> {
   const [cal, sent] = await Promise.all([getSetting('cal'), getSetting('alarm')]).catch(() => [undefined, undefined])
   const next = person ? nextWake(rows, person, now) : null
-  return { token: (cal as Record<string, { token?: string }> | undefined)?.[key(role)]?.token ?? null, next: next && { ...next, sent: (sent as Sent | undefined)?.[key(role)] === next.at } }
+  return { token: (cal as Cals)?.[key(role)]?.token ?? null, three: !!(cal as Cals)?.[key(role)]?.three, next: next && { ...next, sent: (sent as Sent | undefined)?.[key(role)] === next.at } }
 }
 
 // Whose secret this is. null: unknown.
@@ -49,7 +52,7 @@ export async function roleOfToken(token: string): Promise<Role | null> {
   return same(cal?.owner?.token) ? 'owner' : same(cal?.crew?.token) ? 'crew' : null
 }
 
-// What the phone gets: "03:45", or "none". null: the secret is unknown.
+// What the phone gets: "03:45" (or three lines of it), or "none". null: the secret is unknown.
 export async function alarmFor(token: string, now = Date.now()): Promise<string | null> {
   const role = await roleOfToken(token)
   if (!role) return null
@@ -58,6 +61,7 @@ export async function alarmFor(token: string, now = Date.now()): Promise<string 
   if (!w || w.at > now + 23 * HOUR || clock(w.at, w.tz) !== clock(w.at, placeAt(rows, person!, now, 3)(now).tz)) return 'none'
   const sent = ((await getSetting('alarm')) ?? {}) as Sent
   if (sent[key(role)] === w.at) return 'none'
+  const three = !!((await getSetting('cal')) as Cals)?.[key(role)]?.three
   if (!(await saveSetting('alarm', { ...sent, [key(role)]: w.at }))) throw new Error('not saved')
-  return clock(w.at, w.tz)
+  return (three ? [0, 2, 4] : [0]).map(m => clock(w.at + m * 60_000, w.tz)).join('\n')
 }

@@ -446,11 +446,19 @@ html[data-season=xmas] .main .hz { background: #16294A; }
 @media (prefers-reduced-motion: reduce) { .hz-cosy i { animation: none; } }
 html[data-season=xmas] .main .hz-glow { display: none; }
 .hz-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-html[data-season=cny] .main .hz { background: linear-gradient(180deg, #2A0710 0%, #6E1419 38%, #B32A23 66%, #E0843A 88%, #F3BE68 100%); }
+/* Chinese New Year: the lantern lane in Taipei under the greeting (app/_components/Taipei.tsx), then deep red. */
+html[data-season=cny] .main .hz { background: linear-gradient(180deg, #11182F 0, #11182F 130px, #24101B 560px, #5A1418 78%, #8E2420 100%); }
+html[data-season=cny] .main .hz-glow { background: radial-gradient(ellipse at 50% 100%, rgba(240,170,80,.38), rgba(200,80,40,.14) 45%, transparent 70%); }
+.hz-taipei { position: absolute; pointer-events: none; aspect-ratio: 1060 / 1210; right: 0; bottom: 0; height: min(100%, 720px); -webkit-mask-image: linear-gradient(transparent, #000 14%), linear-gradient(90deg, transparent, #000 26%); mask-image: linear-gradient(transparent, #000 14%), linear-gradient(90deg, transparent, #000 26%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.hz-taipei img, .hz-taipei canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+@media (max-width: 599px) { .hz-taipei { left: 0; right: 0; top: 110px; bottom: auto; height: auto; -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 9%, #000 92%, transparent); } }
+.hz-lane { display: none; } @media (max-width: 599px) { .hz-lane { display: block; aspect-ratio: 1060 / 1150; margin: 0 -16px; } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { .hz-taipei { top: 0; bottom: auto; height: 460px; -webkit-mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 26%); mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 26%); } html[data-season=cny] .main .hz-narrow { min-height: 460px; } }
+html[data-season=cny] .main .hz-hello { text-shadow: 0 1px 10px rgba(10,12,28,.8); }
 .season { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; overflow: hidden; z-index: 3; pointer-events: none; }
 .season-top { flex: 0 0 100%; height: 36px; } @media (min-width: 600px) { .season-top { flex-basis: 392px; } }
 .season .blink { animation: blink 2.4s ease-in-out infinite; } .season .sway { animation: sway 4s ease-in-out infinite; transform-box: fill-box; }
 @keyframes blink { 50% { opacity: .45; } } @keyframes sway { 50% { opacity: .92; } }
-html[data-season] .main { padding-top: 38px; }
+html[data-season=xmas] .main { padding-top: 38px; }
 @media (min-width: 769px) and (min-height: 501px) { .season { left: 220px; } }
 @media (prefers-reduced-motion: reduce) { .season * { animation: none !important; } }

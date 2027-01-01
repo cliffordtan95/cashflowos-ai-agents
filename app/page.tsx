@@ -1,4 +1,4 @@
-import { herSeason } from '@/lib/season'
+import { herSeason, seasonOf } from '@/lib/season'
 import HorizonHome, { type Moon } from '@/app/_components/HorizonHome'
 import { getRecords } from '@/lib/records'
 import { globeData } from '@/lib/globe'
@@ -43,5 +43,5 @@ export default async function Home() {
         { href: '/trainer', label: 'Trainer', icon: '🏋️', color: '#CF8164' },
       ]
 
-  return <HorizonHome data={await globeData(rows, { crew })} me={me} next={nextDuty(rows, me)} need={me ? missingTimes(rows, me, Date.now()).find(x => x.what === 'dep') ?? null : null} check={rosterChecks(rows, me, Date.now()).length > 0} moons={moons} snow={crew && herSeason(Date.now()) === 'xmas'} crew={crew} words={words} pins={memories(rows).map(m => ({ lat: m.lat, lon: m.lon, city: m.city }))} wants={buckets(rows).filter(b => !b.visited).map(b => ({ lat: b.lat, lon: b.lon, city: b.city }))} />
+  return <HorizonHome data={await globeData(rows, { crew })} me={me} next={nextDuty(rows, me)} need={me ? missingTimes(rows, me, Date.now()).find(x => x.what === 'dep') ?? null : null} check={rosterChecks(rows, me, Date.now()).length > 0} moons={moons} scene={seasonOf(crew, Date.now())} crew={crew} words={words} pins={memories(rows).map(m => ({ lat: m.lat, lon: m.lon, city: m.city }))} wants={buckets(rows).filter(b => !b.visited).map(b => ({ lat: b.lat, lon: b.lon, city: b.city }))} />
 }

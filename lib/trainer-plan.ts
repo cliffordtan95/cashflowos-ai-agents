@@ -188,7 +188,8 @@ export type Effort = 'easy' | 'hard' // not set = about right
 // entries, one answer for the whole session. place: where it was done, so it can still be edited later.
 // kg: a weigh-in. was: the profile's weight before it, so it can be undone.
 // One thing eaten: when it was added, what it was and how much.
-export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number }
+// late: added afterwards for an earlier day, so "at" is when it was typed in, not when it was eaten.
+export type Eat = { at: number; what: string; p: number; kcal: number; c: number; f: number; late?: true }
 // pulse: resting pulse in beats a minute, one for each long sleep, whatever the date or time zone: at = when it was
 // counted, s = when that sleep started (0 = no sleep logged). hr: the older way, one a day.
 export type Beat = { at: number; v: number; s: number }
